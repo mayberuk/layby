@@ -67,7 +67,8 @@ export async function createKeeper(
       live,
       away,
       restored: new Set(used),
-      moved,
+      // Not the live set: a later event is about a change this answer may not show.
+      moved: movedByAnswer,
       // Reloading Layby also forgets the session, but the tabs keep their ids.
       newSession: !isSessionKnown && unknown.length === live.length,
       closing,

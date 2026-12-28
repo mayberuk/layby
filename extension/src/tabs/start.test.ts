@@ -578,3 +578,23 @@ test('a page asking "Leave site?" doesn\'t stop other tabs being recorded', asyn
     `${BIRCH} duplicate`,
   ]);
 });
+
+test("a tab pinned after Chrome has answered a comparison isn't marked as moved", async () => {
+  await begin();
+  const tabId = idOf(ACME);
+  // The pin's event arrives once the comparison has Chrome's answer, which shows the tab unpinned.
+  let reads = 0;
+  const moved = new (class extends Set<number> {
+    override *[Symbol.iterator](): SetIterator<number> {
+      yield* super.values();
+      if (++reads === 2) this.add(tabId);
+    }
+  })();
+  const keeper = await createKeeper(new Set(), moved);
+  await keeper.sync();
+  await setPinned(tabId, true);
+  await keeper.sync();
+
+  const acme = (await (await openStore()).open()).find((tab) => tab.url === ACME);
+  expect([acme?.pinned, acme?.movedByHand]).toEqual([true, false]);
+});
