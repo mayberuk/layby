@@ -287,7 +287,7 @@ installed("a rule pins open and new tabs, and unpins them once it's deleted", as
 const FIR = "https://fir.example/";
 
 for (const [name, on, place] of [
-  ["leaves the group with the checkbox off", false, "no group"],
+  ["stays in the group with the checkbox off", false, "Work, purple"],
   ["stays in the group with the checkbox on", true, "Work, purple"],
 ] as const) {
   installed(`a link's tab ${name}`, async ({ panel, context }) => {

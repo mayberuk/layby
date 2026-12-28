@@ -7,7 +7,6 @@ import {
   refusal,
   setGroup,
   setPinned,
-  ungroupTabs,
 } from "../chrome/tabs";
 import type { Keeper } from "./keeper";
 import type { Group } from "./saved-tab";
@@ -19,7 +18,6 @@ export type Step =
       tabIds: number[];
       into: number | { title: string; color: string; collapsed: boolean; windowId: number };
     }
-  | { do: "ungroup"; tabIds: number[] }
   | { do: "move-tab"; tabId: number; index: number }
   | { do: "move-group"; groupId: number; index: number }
   | { do: "set-group"; groupId: number; title?: string; collapsed?: boolean };
@@ -70,10 +68,7 @@ function remaining(step: Step, live: LiveTab[], free: LiveTab[]): Step | null {
         tabs.every(({ group }) => group?.id === first.group?.id);
       return isDone ? null : { ...step, tabIds: idsOf(tabs) };
     }
-    case "ungroup": {
-      const tabs = free.filter(({ tabId, group }) => group && step.tabIds.includes(tabId));
-      return tabs.length > 0 ? { ...step, tabIds: idsOf(tabs) } : null;
-    }
+
     case "move-tab": {
       const tab = free.find(({ tabId }) => tabId === step.tabId);
       return tab && tab.index !== placeForTab(step.index, tab, live) ? step : null;
@@ -100,7 +95,6 @@ function movedBy(step: Step, live: LiveTab[]): number[] {
     case "move-tab":
       return [step.tabId];
     case "group":
-    case "ungroup":
       return step.tabIds;
     case "move-group":
       return idsOf(membersOf(step.groupId, live));
@@ -116,8 +110,7 @@ async function take(step: Step): Promise<void> {
     case "group":
       await groupTabs(step.tabIds, step.into);
       return;
-    case "ungroup":
-      return ungroupTabs(step.tabIds);
+
     case "move-tab":
       return moveTab(step.tabId, step.index);
     case "move-group":

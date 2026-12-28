@@ -218,9 +218,10 @@ Capital letters never matter. For "address is like", the address is shown in par
 ### Groups
 
 - **(new)** Tabs in a group you made stay there, even when a rule matches them. Layby only moves or pins a grouped tab if it put the tab in that group, or a link opened the tab there from one it had. A group you rename in the tab bar becomes yours.
-- Renaming a group updates every rule that uses it.
+- **(new)** Rules never take a tab out of a group. When you delete or undo a rule, or a tab's address stops matching, the tab stays in its group. It leaves only when a rule pins it or gives it another group.
+- Renaming a group updates every rule that uses it. **(new)** If the group in the tab bar holds a tab the new name isn't for, that tab keeps the old group, and the others move to a new one.
 - Giving a group a name that's already taken merges the two.
-- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group.
+- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and it stays there. With the box on, Layby also remembers the group, so the tab follows a rename and returns to it when reopened.
 - **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical.
 
 ### Suggestions

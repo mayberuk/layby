@@ -85,8 +85,6 @@ function taken(tabs: OpenTab[], wanted: Step[]): OpenTab[] {
     if (step.do === "pin") {
       const { tabId, pinned } = step;
       change([tabId], { pinned, group: null, putIn: undefined, pinnedBy: pinned ? "rule" : null });
-    } else if (step.do === "ungroup") {
-      change(step.tabIds, { group: null, putIn: undefined });
     } else if (step.do === "group" && typeof step.into === "number") {
       const group = after.find((each) => each.group?.id === step.into)?.group;
       if (!group) throw new Error(`Group ${step.into} has gone.`);
@@ -291,9 +289,9 @@ describe("a link's tab whose group no rule has now", () => {
     expect(steps(tabs)).toEqual([{ do: "group", tabIds: [1, 2], into: 72 }]);
   });
 
-  test("leaves with the others when none of them has a group", () => {
+  test("stays with the others when none of them has a group to go to", () => {
     const tabs = [tab(1, CEDAR, beside), tab(2, fir, joined)];
-    expect(steps(tabs, newShared())).toEqual([{ do: "ungroup", tabIds: [1, 2] }]);
+    expect(steps(tabs, newShared())).toEqual([]);
   });
 
   test("stays when nothing says where it goes", () => {
@@ -309,22 +307,17 @@ describe("a link's tab whose group no rule has now", () => {
 describe("a tab with no group to be in", () => {
   const fir = "https://fir.example/";
 
-  test("is taken out of a group that Layby put it in", () => {
+  test("stays in a group that Layby put it in", () => {
     const tabs = [
       tab(1, ACME, { group: inWork }),
       tab(2, fir, by(inWork)),
       tab(3, fir, by(inTrees)),
     ];
-    expect(steps(tabs)).toEqual([{ do: "ungroup", tabIds: [2, 3] }]);
+    expect(steps(tabs)).toEqual([]);
   });
 
-  test("is taken out of one that no rule has now", () => {
-    const tabs = [
-      tab(1, fir, by(inWork)),
-      tab(2, fir, { group: inWork }),
-      tab(3, fir, { ...by(inWork), movedByHand: true }),
-    ];
-    expect(steps(tabs, newShared())).toEqual([{ do: "ungroup", tabIds: [1] }]);
+  test("stays in one that no rule has now", () => {
+    expect(steps([tab(1, fir, by(inWork))], newShared())).toEqual([]);
   });
 
   test.each([
@@ -333,7 +326,7 @@ describe("a tab with no group to be in", () => {
     ["a group with no name", { ...inTrip, title: "" }],
     ["a group whose name differs in capitals", { ...inWork, title: "work" }],
     ["Layby's Dormant group", { ...inTrip, title: "Dormant 2", color: "grey" }],
-  ])("is left in %s", (_, group) => {
+  ])("stays in %s", (_, group) => {
     expect(steps([tab(1, fir, { group })])).toEqual([]);
   });
 });
@@ -468,7 +461,7 @@ describe("nothing to do", () => {
       [2, "Trees"],
       [3, "pinned"],
       [4, "Trip"],
-      [5, undefined],
+      [5, "Trees"],
       [6, "Office"],
       [7, "Trees"],
     ]);

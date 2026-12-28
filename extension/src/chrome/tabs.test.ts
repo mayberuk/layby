@@ -17,7 +17,6 @@ import {
   setGroup,
   setPinned,
   type TabChange,
-  ungroupTabs,
   unloadTab,
 } from "./tabs";
 import { onTimer, soon } from "./timers";
@@ -26,6 +25,7 @@ import { markToolbar, onSnoozeKey, openPopup, popupView } from "./toolbar";
 const ACME = "https://acme.example/";
 const BIRCH = "https://birch.example/";
 const CEDAR = "https://cedar.example/";
+const DOGWOOD = "https://dogwood.example/";
 const MAIL = "https://mail.example/";
 
 let pretend: PretendChrome;
@@ -90,6 +90,33 @@ describe("putting a tab back in its place", () => {
     });
     expect(group?.id).not.toBe(place.group?.id);
   });
+
+  test.each([
+    ["is still there", [{ url: ACME, group: trees }]],
+    ["has gone", []],
+  ])(
+    "keeps it in its group, which %s, when its old place is now inside another",
+    async (_, own) => {
+      setUp([
+        { url: MAIL },
+        { url: BIRCH, group: trees },
+        ...own,
+        { url: CEDAR, group: orders },
+        { url: DOGWOOD, group: orders },
+      ]);
+      const { tabId, ...place } = await liveTab(BIRCH);
+      const other = (await liveTab(CEDAR)).group!;
+      await setPinned(tabId, true);
+      // Its old index, 1, is now between the two tabs of Orders.
+      await pretend.person.moveGroup("Orders", 1);
+
+      await placeTab(tabId, place);
+
+      const groupOf = async (url: string) => (await liveTab(url)).group;
+      expect(await groupOf(BIRCH)).toMatchObject(trees);
+      expect([await groupOf(CEDAR), await groupOf(DOGWOOD)]).toEqual([other, other]);
+    },
+  );
 
   test("takes it out of a group it wasn't in", async () => {
     setUp([{ url: ACME }, { url: BIRCH, group: trees }]);
@@ -280,16 +307,6 @@ describe("arranging tabs and groups", () => {
     });
   });
 
-  test("takes only the tabs given out of their group", async () => {
-    setUp([
-      { url: ACME, group: orders },
-      { url: BIRCH, group: orders },
-    ]);
-    await ungroupTabs([(await liveTab(ACME)).tabId]);
-
-    expect(await groupNames()).toEqual([null, "Orders"]);
-  });
-
   test("moves a tab to a place", async () => {
     setUp([{ url: ACME }, { url: BIRCH }, { url: CEDAR }]);
     await moveTab((await liveTab(CEDAR)).tabId, 0);
@@ -310,7 +327,7 @@ describe("arranging tabs and groups", () => {
     const { tabId, group } = await liveTab(BIRCH);
     const changes = {
       groupTabs: () => groupTabs([tabId], group!.id),
-      ungroupTabs: () => ungroupTabs([tabId]),
+
       moveTab: () => moveTab(tabId, 0),
       moveGroup: () => moveGroup(group!.id, 0),
       setGroup: () => setGroup(group!.id, { title: "Invoices" }),

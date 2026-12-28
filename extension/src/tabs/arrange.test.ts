@@ -202,14 +202,7 @@ const changes: Change[] = [
     byHand: [DOGWOOD, ELM],
     call: "tabs.group",
   },
-  {
-    name: "ungrouping a tab",
-    step: async () => ({ do: "ungroup", tabIds: [await idOf(CEDAR)] }),
-    person: async () => pretend.person.ungroup(await idOf(CEDAR)),
-    after: [...asStarted.slice(0, 3), ["cedar", null], ...asStarted.slice(4)],
-    byHand: [CEDAR],
-    call: "tabs.ungroup",
-  },
+
   {
     name: "unpinning a tab",
     step: async () => ({ do: "pin", tabId: await idOf(MAIL), pinned: false }),
@@ -353,7 +346,7 @@ describe("taking several steps", () => {
       { do: "pin", tabId: await idOf(MAIL), pinned: true },
       { do: "group", tabIds: [await idOf(ACME), await idOf(BIRCH)], into: groupId },
       { do: "group", tabIds: [await idOf(ACME)], into: { ...TREES, collapsed: true, windowId } },
-      { do: "ungroup", tabIds: [await idOf(ELM)] },
+
       { do: "move-tab", tabId: await idOf(BIRCH), index: 2 },
       { do: "move-tab", tabId: await idOf(ELM), index: -1 },
       { do: "move-tab", tabId: await idOf(ELM), index: 40 },
@@ -368,7 +361,7 @@ describe("taking several steps", () => {
       { do: "pin", tabId: 1, pinned: true },
       { do: "group", tabIds: [await idOf(ELM)], into: 1 },
       { do: "group", tabIds: [1], into: groupId },
-      { do: "ungroup", tabIds: [1] },
+
       { do: "move-tab", tabId: 1, index: 0 },
       { do: "move-group", groupId: 1, index: 0 },
       { do: "set-group", groupId: 1, title: "Gone" },
@@ -378,7 +371,6 @@ describe("taking several steps", () => {
         "save",
         "tabs.update",
         "tabs.group",
-        "tabs.ungroup",
         "tabs.move",
         "tabGroups.move",
         "tabGroups.update",
@@ -396,13 +388,13 @@ describe("taking several steps", () => {
     // Cedar is already at 3, so the last step matters only because of the one before it.
     await layby(
       { do: "pin", tabId: await idOf(MAIL), pinned: false },
-      { do: "ungroup", tabIds: [await idOf(ACME)] },
+
       { do: "move-tab", tabId: cedar, index: 2 },
       { do: "move-tab", tabId: cedar, index: 3 },
     );
     expect(strip()).toEqual([
       ["mail", null],
-      ["acme", null],
+      ["acme", "Trees"],
       ["birch", "Trees"],
       ["cedar", "Trees"],
       ["dogwood", null],
@@ -479,7 +471,7 @@ describe("when Chrome refuses", () => {
     await layby(
       { do: "pin", tabId: mail, pinned: false },
       { do: "move-tab", tabId: elm, index: 4 },
-      { do: "ungroup", tabIds: [await idOf(BIRCH)] },
+      { do: "set-group", groupId: await groupOf(ACME), title: "Woods" },
     );
     expect(answers).toEqual([message]);
     // The step before the refusal stays, and the ones after it weren't taken.
@@ -531,13 +523,13 @@ describe("what the person moved while the steps were worked out", () => {
   test("a tab they pin while an earlier step is taken stays pinned", async () => {
     await begin();
     const [dogwood, elm, into] = [await idOf(DOGWOOD), await idOf(ELM), await groupOf(ACME)];
-    const take = chromeTabs.ungroupTabs;
-    vi.spyOn(chromeTabs, "ungroupTabs").mockImplementationOnce((ids) => {
+    const take = chromeTabs.setGroup;
+    vi.spyOn(chromeTabs, "setGroup").mockImplementationOnce((groupId, look) => {
       void pretend.person.pin(dogwood, true);
-      return take(ids);
+      return take(groupId, look);
     });
     await layby(
-      { do: "ungroup", tabIds: [await idOf(CEDAR)] },
+      { do: "set-group", groupId: into, title: "Woods" },
       { do: "group", tabIds: [dogwood, elm], into },
     );
     expect((await live(DOGWOOD)).pinned).toBe(true);

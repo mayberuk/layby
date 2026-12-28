@@ -45,24 +45,22 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
 
   const ownGroup = (tab: OpenTab) => rules.settle(tab).group ?? byId.get(tab.joined ?? "") ?? null;
 
-  /** Where a tab goes that no rule groups. Undefined when nothing says, so that it's left alone. */
-  function linkGroup(tab: OpenTab): RuleGroup | null | undefined {
+  /** Where a link's tab goes that no rule groups. Undefined when nothing says. */
+  function linkGroup(tab: OpenTab): RuleGroup | undefined {
     const { joined, linked, putIn, group } = tab;
-    if (!putIn || (joined === null && !linked)) return null;
+    if (!putIn || (joined === null && !linked)) return undefined;
     const named = byName.get(putIn);
     if (named) return named;
     // An edit merged or renamed its group, or took it from the rules, so it goes where the rest go.
     const rest = inOrder.filter(
       (other) => other.group?.id === group?.id && other.putIn && !other.movedByHand,
     );
-    const known = rest.filter((other) => ownGroup(other) || (!other.joined && !other.linked));
-    const going = new Set(known.flatMap((other) => ownGroup(other) ?? []));
-    if (going.size === 0 && known.length > 0) return null;
+    const going = new Set(rest.flatMap((other) => ownGroup(other) ?? []));
     return going.size === 1 ? [...going][0] : undefined;
   }
 
-  /** Null for a tab that belongs in no group. One that is left alone, or pinned, isn't in here. */
-  const wanted = new Map<number, RuleGroup | null>();
+  /** A tab that is left alone or pinned, or that has no group to go to, isn't in here. */
+  const wanted = new Map<number, RuleGroup>();
   for (const tab of inOrder) {
     const { tabId, url } = tab;
     if (tab.movedByHand || tab.dormant || (tab.group && !tab.putIn)) continue;
@@ -75,7 +73,7 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
     }
     if (pin) continue;
     const target = ownGroup(tab) ?? linkGroup(tab);
-    if (target !== undefined) wanted.set(tabId, target);
+    if (target) wanted.set(tabId, target);
   }
 
   for (const group of groups.all) {
@@ -103,8 +101,5 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
     if (!there) groups.all.push(joined);
     groups.put(tabIds, joined);
   }
-
-  const leaving = inOrder.filter(({ tabId }) => groups.of(tabId) && wanted.get(tabId) === null);
-  if (leaving.length > 0) steps.push({ do: "ungroup", tabIds: leaving.map(({ tabId }) => tabId) });
   return steps;
 }

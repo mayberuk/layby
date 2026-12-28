@@ -198,6 +198,27 @@ export const chromeChecks: ChromeCheck[] = [
     expected: { inside: true, outside: -1 },
   },
   {
+    name: "a grouped tab moved between two of another group joins it, and can be put back",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      const c = await chrome.tabs.create({ url, active: false });
+      const d = await chrome.tabs.create({ url, active: false });
+      const own = await chrome.tabs.group({ tabIds: [a.id!, b.id!] });
+      const other = await chrome.tabs.group({ tabIds: [c.id!, d.id!] });
+      const moved = await chrome.tabs.move(b.id!, { index: c.index });
+      await chrome.tabs.group({ tabIds: b.id!, groupId: own });
+      const after = await Promise.all([a, b, c, d].map((tab) => chrome.tabs.get(tab.id!)));
+      await chrome.tabs.remove([a.id!, b.id!, c.id!, d.id!]);
+      return {
+        joined: moved.groupId === other,
+        back: after.map((tab) => [own, other].indexOf(tab.groupId)),
+      };
+    },
+    expected: { joined: true, back: [0, 0, 1, 1] },
+  },
+  {
     name: "closing a grouped tab says it left the group, then that it's gone",
     run: async () => {
       const url = chrome.runtime.getURL("icon/16.png");

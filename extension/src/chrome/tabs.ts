@@ -117,10 +117,6 @@ export async function groupTabs(
   return groupId;
 }
 
-export async function ungroupTabs(tabIds: number[]): Promise<void> {
-  await chrome.tabs.ungroup(tabIds as [number, ...number[]]);
-}
-
 export async function moveTab(tabId: number, index: number): Promise<void> {
   await chrome.tabs.move(tabId, { index });
 }
@@ -129,16 +125,16 @@ export async function moveGroup(groupId: number, index: number): Promise<void> {
   await chrome.tabGroups.move(groupId, { index });
 }
 
-async function joinGroup(tabId: number, windowId: number, group: Group): Promise<void> {
+/** Returns the id of the group the tab is now in, which is new when the old one has gone. */
+async function joinGroup(tabId: number, windowId: number, group: Group): Promise<number> {
   const groups = await chrome.tabGroups.query({});
   if (groups.some((live) => live.id === group.id && live.windowId === windowId)) {
-    await chrome.tabs.group({ tabIds: tabId, groupId: group.id });
-    return;
+    return chrome.tabs.group({ tabIds: tabId, groupId: group.id });
   }
   // Without a window, Chrome makes the group in the current one and moves the tab there.
   const tab = await chrome.tabs.get(tabId);
   const { title, color, collapsed } = group;
-  await groupTabs([tabId], { windowId: tab.windowId, title, color, collapsed });
+  return groupTabs([tabId], { windowId: tab.windowId, title, color, collapsed });
 }
 
 export async function placeTab(tabId: number, place: Place): Promise<void> {
@@ -148,11 +144,12 @@ export async function placeTab(tabId: number, place: Place): Promise<void> {
     await chrome.tabs.move(tabId, { windowId: place.windowId, index: -1 });
   }
   await chrome.tabs.update(tabId, { pinned: place.pinned });
-  if (place.group) await joinGroup(tabId, place.windowId, place.group);
-  else await chrome.tabs.ungroup(tabId);
+  const joined = place.group ? await joinGroup(tabId, place.windowId, place.group) : null;
+  if (!place.group) await chrome.tabs.ungroup(tabId);
   await chrome.tabs.move(tabId, { index: place.index });
-  // Tabs may have closed since the index was noted, and a move past a group's end leaves it.
-  if (place.group && (await chrome.tabs.get(tabId)).groupId === -1) {
+  // Tabs may have changed since the index was noted, so the move can leave the group, or join the
+  // one the index is now inside.
+  if (place.group && (await chrome.tabs.get(tabId)).groupId !== joined) {
     await joinGroup(tabId, place.windowId, place.group);
   }
 }
