@@ -384,8 +384,64 @@ test("what Chrome said moved is kept until a comparison that knew it is saved", 
   expect([...moved]).toEqual([idOf(ACME)]);
 });
 
+describe("a tab the person pins while a comparison waits for Chrome", () => {
+  const recordOf = async (url: string) =>
+    (await (await openStore()).open()).find((tab) => tab.url === url);
+
+  /** The question starts a comparison before Chrome tells of the pin. */
+  async function pinMeanwhile(url: string): Promise<void> {
+    // A tab first seen in a group counts as put there by hand.
+    await (await openStore()).write({ put: [{ ...(await recordOf(url))!, movedByHand: false }] });
+    const asked = ask({ do: "look" });
+    const pinned = pretend.person.pin(idOf(url), true);
+    expect(await asked).toEqual({ ok: true, undo: null });
+    await pinned;
+  }
+
+  test.each([
+    ["alone", CEDAR],
+    ["in a group", BIRCH],
+  ])("isn't marked as moved by hand when it was %s", async (_, url) => {
+    await begin();
+    await pretend.person.open(CEDAR);
+    await pinMeanwhile(url);
+    expect(await recordOf(url)).toMatchObject({ pinned: true, movedByHand: false });
+    await pretend.person.sound(idOf(ACME), true);
+    expect((await recordOf(url))?.movedByHand).toBe(false);
+  });
+
+  test("is marked when they move it afterwards", async () => {
+    await begin();
+    await pretend.person.pin(idOf(ACME), true);
+    await pinMeanwhile(BIRCH);
+    await pretend.person.move(idOf(BIRCH), 0);
+    expect(await recordOf(BIRCH)).toMatchObject({ pinned: true, index: 0, movedByHand: true });
+  });
+});
+
 describe("when the computer last woke", () => {
   const awakeSince = async () => (await loadWatch(0)).awakeSince;
+
+  test("is this start of Chrome, though saving it failed and then the code stopped", async () => {
+    const { feature, rounds } = watcher();
+    await begin();
+    await pretend.tick(HOUR);
+    pretend.quit();
+    await pretend.restart({ restore: true });
+    pretend.fail("storage.set");
+    await start(feature);
+    expectLogged(1);
+    expect(rounds).toEqual([]);
+    expect(await awakeSince()).toBe(NOON);
+
+    pretend.stop();
+    await start(feature);
+    expect(rounds.map(({ watch }) => watch.awakeSince)).toEqual([NOON + HOUR]);
+
+    await pretend.tick(HOUR);
+    await start(feature);
+    expect(await awakeSince()).toBe(NOON + HOUR);
+  });
 
   test("is when Chrome started, and every round knows it", async () => {
     const { feature, rounds } = watcher();

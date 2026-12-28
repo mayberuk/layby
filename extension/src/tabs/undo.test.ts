@@ -533,6 +533,23 @@ describe("undoing a pin", () => {
     expect(tabStrip()).toEqual(strip());
   });
 
+  test.each<[string, () => void, string, number]>([
+    ["a drag", () => pretend.drag(true), "dragging", 0],
+    ["a move Chrome refuses", () => pretend.fail("tabs.move"), "failed", 1],
+  ])("stopped by %s leaves the person's next move theirs", async (_, break_, problem, logs) => {
+    await begin([ACME, BIRCH, CEDAR]);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    break_();
+    expect(await undo(id)).toEqual({ ok: false, problem });
+    expectLogged(logs);
+    expect(await openRecord(BIRCH)).toMatchObject({ pinned: true, movedByHand: false });
+
+    pretend.drag(false);
+    await pretend.person.pin(await idOf(BIRCH), false);
+    expect(await openRecord(BIRCH)).toMatchObject({ pinned: false, movedByHand: true });
+  });
+
   test("has nothing to undo when the tab's record is gone", async () => {
     await begin([ACME, "chrome://newtab/"]);
     const { key } = await openRecord("chrome://newtab/");

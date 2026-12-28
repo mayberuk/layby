@@ -21,6 +21,20 @@ export async function loadWatch(now: number): Promise<Watch> {
   return watch;
 }
 
+/**
+ * Whether the time Chrome started is saved. Apart from `sessionKnown`, because tabs are still
+ * compared, which makes the session known, when saving this time fails.
+ */
+export async function startNoted(): Promise<boolean> {
+  const { startNoted: noted } = await chrome.storage.session.get("startNoted");
+  return noted !== undefined;
+}
+
+/** Call only after the time is saved. */
+export async function rememberStartNoted(): Promise<void> {
+  await chrome.storage.session.set({ startNoted: true });
+}
+
 export async function saveWatch(watch: Watch): Promise<void> {
   await chrome.storage.local.set({ watch });
   announce("settings");

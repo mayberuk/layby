@@ -50,6 +50,7 @@ export async function createKeeper(
     // One that moves while Chrome answers may be missing from the answer, so it's kept for the next.
     const movedBefore = [...moved];
     const live = await liveTabs();
+    const movedByAnswer = new Set(moved);
     const saved = await store.open();
     if (live.length === 0) return { saved, live, draggedGroups: [...draggedGroups] };
 
@@ -75,6 +76,15 @@ export async function createKeeper(
       ownPages,
     });
 
+    // Pinning moves a tab, and Chrome tells of that before it answers. The next comparison finds
+    // the tab already pinned, so it would take a move kept for it for the person's own.
+    const pinnedBefore = new Set(
+      [...saved, ...away].filter((tab) => tab.pinned).map((tab) => tab.key),
+    );
+    const movedByPin = put
+      .filter((tab) => tab.state === "open")
+      .filter((tab) => tab.pinned && !pinnedBefore.has(tab.key) && movedByAnswer.has(tab.tabId));
+
     if (isFirst) {
       const back = new Set(put.map((tab) => tab.key));
       const waiting = await store.reopening();
@@ -85,6 +95,7 @@ export async function createKeeper(
     isFirst = false;
     for (const id of used) restored.delete(id);
     for (const id of movedBefore) moved.delete(id);
+    for (const { tabId } of movedByPin) moved.delete(tabId);
     for (const id of dragged) draggedGroups.add(id);
     if (!isSessionKnown) {
       await rememberSession();

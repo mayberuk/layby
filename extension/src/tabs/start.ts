@@ -1,11 +1,10 @@
 import { readRules, wokeLate } from "@layby/shared";
 import { now } from "../chrome/clock";
 import { onAsk } from "../chrome/messages";
-import { sessionKnown } from "../chrome/session";
 import { loadSettings } from "../chrome/settings";
 import { onTabChange, refusal } from "../chrome/tabs";
 import { onTimer, setTimer, soon } from "../chrome/timers";
-import { loadWatch, saveWatch } from "../chrome/watch";
+import { loadWatch, rememberStartNoted, saveWatch, startNoted } from "../chrome/watch";
 import { answer } from "./actions";
 import { noticeStaying, resumeClosing } from "./close";
 import type { Feature, Round } from "./feature";
@@ -35,10 +34,11 @@ async function tryAgain(): Promise<void> {
 }
 
 /** Notes when Chrome started or the computer woke. Overdue tabs wait a while after that. */
-async function noteWaking(isNewSession: boolean): Promise<void> {
+async function noteWaking(isStartNoted: boolean): Promise<void> {
   const at = now();
   const watch = await loadWatch(at);
-  if (isNewSession || wokeLate(watch, at)) await saveWatch({ ...watch, awakeSince: at });
+  if (!isStartNoted || wokeLate(watch, at)) await saveWatch({ ...watch, awakeSince: at });
+  if (!isStartNoted) await rememberStartNoted();
 }
 
 /** Null when Chrome reports no tabs, which says nothing about them. */
@@ -118,13 +118,13 @@ export function startBackground(features: Feature[] = []): void {
   const moved = new Set<number>();
   let opening: Promise<Keeper> | null = null;
   let isQueued = false;
-  let isNewSession = false;
+  let isStartNoted = false;
 
   async function makeKeeper(): Promise<Keeper> {
     await loadSettings(now()).catch((error: unknown) => {
       console.error("Layby couldn't load its settings.", error);
     });
-    isNewSession = !(await sessionKnown());
+    isStartNoted = await startNoted();
     const keeper = noticeStaying(await createKeeper(restored, moved));
     await resumeClosing(keeper);
     // Chrome can lose timers, so this sets it again on every start.
@@ -144,9 +144,8 @@ export function startBackground(features: Feature[] = []): void {
   async function run(keeper: Keeper): Promise<void> {
     isQueued = false;
     try {
-      // Before the comparison, which makes the session known. A stop after that would lose this.
-      await noteWaking(isNewSession);
-      isNewSession = false;
+      await noteWaking(isStartNoted);
+      isStartNoted = true;
     } catch (error) {
       // Tabs are still recorded, but no feature may close any without knowing this.
       await keeper.sync();

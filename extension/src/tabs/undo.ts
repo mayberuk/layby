@@ -286,6 +286,9 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       // A comparison may have saved the tab as placed, and dropped marks that went with that.
       await store.write({ put: asMoving }).catch(() => {});
       for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
+      // A refused change causes no event, so nothing else would clear the marks before the
+      // person's next move.
+      await keeper.sync().catch(() => {});
       throw error;
     }
     if (put.length === 0) await dropUndo(keeper);
