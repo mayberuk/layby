@@ -9,8 +9,9 @@ export function isWebAddress(url: string): boolean {
   return protocol === "http:" || protocol === "https:";
 }
 
-function received({ arrival: _, ...tab }: OpenTab): OpenTab {
-  return { ...tab, fromApp: true };
+function received(tab: OpenTab): OpenTab {
+  const { arrival: _, ...rest } = tab;
+  return { ...rest, fromApp: true };
 }
 
 /** Two profiles can send each other the same page, and both would close it if this one counted. */

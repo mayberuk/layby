@@ -23,7 +23,7 @@ const refused = ({ requestId }: Expected) => ({ type: "answer", requestId, resul
 
 async function begin({ linksOn = false } = {}) {
   const pretend = pretendChrome({ windows: [[{ url: BIRCH }]] });
-  onTestFinished(pretend.remove);
+  onTestFinished(() => pretend.remove());
   pretend.helper.is("here");
   if (linksOn) await saveSettings({ version: 1, installedAt: 0, shared: newShared(), linksOn });
   let current: Round;

@@ -15,10 +15,10 @@ const HOME = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
 
 async function begin(url = ACME, installed = true) {
   const pretend = pretendChrome({ now: NOON, windows: [[{ url: BIRCH }, { url }]] });
-  onTestFinished(pretend.remove);
+  onTestFinished(() => pretend.remove());
   if (installed) pretend.helper.is("here");
   const keeper = await createKeeper();
-  const { saved } = await keeper.inTurn(keeper.sync);
+  const { saved } = await keeper.inTurn(() => keeper.sync());
   const tab = saved.find((record) => record.url === url)!;
   keeper.profiles = createProfiles(keeper, () => {});
   keeper.profiles.connect();
@@ -150,7 +150,7 @@ test("a sending mark that couldn't be cleared goes at the next comparison", asyn
   await failed;
   expect((await record())?.sending).toEqual({ to: HOME, at: NOON });
 
-  await keeper.inTurn(keeper.sync);
+  await keeper.inTurn(() => keeper.sync());
   expect(await record()).toEqual(tab);
   void send();
   await pretend.settle();
@@ -185,7 +185,7 @@ test("a new background forgets the pending send and ignores a late done", async 
   keeper.profiles = createProfiles(keeper, () => {});
   keeper.profiles.connect();
   await pretend.settle();
-  const { saved } = await keeper.inTurn(keeper.sync);
+  const { saved } = await keeper.inTurn(() => keeper.sync());
   expect(saved.find((each) => each.key === tab.key)).toEqual(tab);
   await welcome();
   await answer("done");
