@@ -1,0 +1,147 @@
+# The helper
+
+Chrome keeps profiles apart. The helper is a small program on your computer that connects them. Through it, Layby in one profile can see your other profiles, share one set of rules with them, and open an address in one of them, even when it's closed.
+
+Chrome starts one helper for each profile and talks to it over standard input and output. The messages are defined in [messages.ts](../shared/src/protocol/messages.ts).
+
+The extension in this repo doesn't connect to the helper yet. It doesn't ask Chrome for the `nativeMessaging` permission, so installing the helper changes nothing you can see.
+
+## Build, install and remove
+
+You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command. Run these from the top of the checkout.
+
+Build the program into `helper/dist/layby-helper`:
+
+```sh
+vp install
+vp run helper
+```
+
+Load Layby in Chrome, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`.
+
+Install the helper. Replace `<id>` with the ID on Layby's card on that page.
+
+```sh
+./helper/dist/layby-helper install --extension <id>
+```
+
+Remove it:
+
+```sh
+./helper/dist/layby-helper uninstall
+```
+
+- Both act on every Chrome, Chrome Beta and Chromium folder they find. Add `--browser-folder <folder>` to act on one browser data folder only, including one that isn't in the list below.
+- Chrome runs the program from where you installed it. If you move or delete the checkout, install again.
+- Installing again replaces the start script and the allowed extension, and keeps the saved profiles and rules.
+- Restart the browser after reinstalling, or profiles that were open while you removed the helper stay hidden from the others.
+- Removing takes away what makes Chrome run the helper. The saved profiles and the helper's copy of the rules stay in the browser folder's `Layby` folder; delete it by hand if you want them gone.
+
+## How the helpers find each other
+
+```mermaid
+flowchart LR
+  A[Layby in Acme] <-->|standard input and output| HA[Helper for Acme]
+  B[Layby in Freelance] <-->|standard input and output| HB[Helper for Freelance]
+  HA <-->|socket file in Layby/v1/live| HB
+```
+
+Each helper makes its own socket file in one folder, and connects to every other socket file there. It deletes one that refuses the connection, because its helper has gone.
+
+No helper is in charge, so nothing has to take over when one stops. Only profiles of the same browser are connected.
+
+## The files in `src`
+
+| File | What it does |
+| --- | --- |
+| `main.ts` | Reads the command line: `install`, `uninstall` or `connect` (which Chrome runs) |
+| `connect.ts` | Runs one profile's helper, passing messages between Layby and the other helpers |
+| `frames.ts` | Reads and writes messages, each with its length in front |
+| `peers.ts` | Makes the socket file and talks to the other helpers |
+| `peer-messages.ts` | Checks the shape of what another helper sends |
+| `profile-folder.ts` | Finds which folder in the browser's data folder is this profile's |
+| `records.ts` | Saves the known profiles and the newest shared rules |
+| `browser.ts` | Checks an address, and starts the browser with it |
+| `requests.ts` | Gives each request to open an address one answer, with time limits |
+| `install.ts` | Writes and removes the files that tell Chrome about the helper |
+| `testing/peer.ts` | Runs one end of the helper-to-helper connection for tests |
+| `testing/pretend-browser.ts` | Stands in for Chrome in tests |
+| `testing/programs.ts` | Builds the programs for tests and talks to them as Chrome would |
+
+Each `*.test.ts` file tests the file it's named after.
+
+## What is written where
+
+Everything is written inside the browser's own data folder:
+
+| Browser | Linux | macOS |
+| --- | --- | --- |
+| Chrome | `~/.config/google-chrome` | `~/Library/Application Support/Google/Chrome` |
+| Chrome Beta | `~/.config/google-chrome-beta` | `~/Library/Application Support/Google/Chrome Beta` |
+| Chromium | `~/.config/chromium` | `~/Library/Application Support/Chromium` |
+
+On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
+
+| File in that folder | What it is |
+| --- | --- |
+| `NativeMessagingHosts/layby.helper.json` | Tells Chrome where the start script is, and which one extension may use it |
+| `Layby/start` | The start script: `#!/bin/sh`, then `exec '<program>' connect '<browser folder>' "$@"` |
+| `Layby/v1/live/*.sock` | One for each connected profile. Made while running |
+| `Layby/v1/profiles/<id>.json` | A profile's `{ id, name, folder }`. Made while running |
+| `Layby/v1/shared-*.json` | The newest shared rules. Made while running |
+
+## What it reads from Chrome's folder
+
+The helper needs to know which profile folder it's serving, so it can open that profile later. Chrome doesn't say.
+
+So Layby saves a random one-time mark in its own storage, then sends the same mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` in each profile for it. The folder that has the mark is the right one.
+
+It uses nothing else in those files, and never writes to them. It also checks which profile folders still exist, so a deleted profile leaves the list.
+
+## What keeps it private
+
+- **One extension.** Chrome refuses every other one. The helper checks too, and stops if the extension isn't the one in the install file.
+- **Files only you can read.** This covers everything in the tables above.
+- **Only `http` and `https`.** It refuses to open any other kind of address.
+- **No network connection of any kind.** Helpers talk through socket files on your computer.
+
+## How a request ends
+
+Layby asks the helper to open an address in another profile. It gets one answer, unless the connection ends first.
+
+| Answer | Meaning |
+| --- | --- |
+| `done` | The other profile has the tab in front of it |
+| `refused` | The address isn't `http` or `https`, or Layby in the other profile said no |
+| `no-such-profile` | The profile isn't known, is the one asking, or its folder is gone |
+| `cannot-start` | The browser couldn't be started for it |
+| `no-answer` | Nothing came within 10 seconds from an open profile or 60 from a closed one, or an open one went away first |
+
+**A tab is never lost,** because Layby may close the old tab only after `done`. Anything else leaves it open. The page may then be open in both profiles, which is the safe way to be wrong.
+
+A closed profile is opened by starting the browser with the address. When it connects, the helper tells it to expect that address, so Layby doesn't treat it as a new link from another app. This still happens for up to 5 minutes, even after `no-answer`, as long as the profile that asked stays open.
+
+## See its messages
+
+The helper writes messages to standard error, which goes to the browser. Quit the browser completely, then start it from a terminal, for example with `google-chrome` or `chromium`. The messages appear there. They never include an address, a title or a rule.
+
+## Go back to the ordinary Bun build
+
+The program is built with `bun compile --trim`, which makes it much smaller. Bun calls this experimental. If it causes trouble, change the `build` line in [package.json](package.json) from `bun compile --trim` to `bun build --compile`, then run `vp run helper` again.
+
+## What was tried and what wasn't
+
+- **Linux:** tried with Chromium 161.
+- **macOS:** Runs on GitHub's Mac runner for every pull request. On 28 December 2026, with macOS 26.7.3 and Chromium 161.0.8219.4, the labels were:
+
+  | Page opened by | Labels |
+  | --- | --- |
+  | Another app, browser open | `start_page`, no qualifiers |
+  | Another app, browser closed | `start_page`, no qualifiers |
+  | A click in a page | `link`, no qualifiers |
+  | A tab the extension opened | `link`, no qualifiers |
+
+- **Not tried:**
+  - Google's own Chrome
+  - Flatpak or Snap versions of a browser
+  - a home folder on a network drive

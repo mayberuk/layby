@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Layby link probe",
+  "version": "1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtWEiPolB8YRqxC1J3jVTyG4G9Wh2S5JBpOhDYIEuk9a1wE3MPHuzCcb1+GDMgjD1aDwMd5I8pz+nElUK/6zjMfgthokCjV5LU+g+U94znBqMseTfbDIdBqDbBkcyQ+QEJKBDyhfJAMQeiJz30aQQEWFAYMyueqeCJs9qFF1F4R00a+urd7Du9T91jHCCbmMNH7uIxIVCD/jDjMD1QLXVc4AfZsmgbp6PSbpx4zWSDsBbeU1wczWNGxZSsEOXPNYc15ZHbkvpUsMF+VlmbDo948h91K3ldWll/6YlngmfzaWgiuMcPuxhve/ssbfSJ/oBcHl8KURZw6LoSpik+4DwFQIDAQAB",
+  "permissions": ["webNavigation", "storage", "tabs"],
+  "background": { "service_worker": "background.js" }
+}

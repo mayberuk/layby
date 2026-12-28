@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun build --compile src/main.ts --outfile dist/layby-helper"
+    "build": "bun compile --trim src/main.ts --outfile dist/layby-helper",
+    "e2e": "vp run build && playwright test -c e2e",
+    "e2e:smoke": "vp run build && playwright test -c e2e --grep @smoke"
   },
   "dependencies": {
     "@layby/shared": "workspace:*",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/bun": "^1.3.0"
   }
 }

@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "vp run --filter @layby/extension dev",
     "build": "vp run --filter @layby/extension build",
-    "e2e": "vp run --filter @layby/extension e2e",
-    "e2e:smoke": "vp run --filter @layby/extension e2e:smoke",
+    "e2e": "vp run --filter @layby/extension e2e && vp run --filter @layby/helper e2e",
+    "e2e:smoke": "vp run --filter @layby/extension e2e:smoke && vp run --filter @layby/helper e2e:smoke",
     "helper": "vp run --filter @layby/helper build",
     "mocks": "vp run --filter @layby/prototype build",
     "screens": "vp run --filter @layby/extension screens"
