@@ -1,0 +1,13 @@
+node_modules/
+.wxt/
+.output/
+dist/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+.env*
+.claude/settings.local.json
+
+# Some global ignore files skip Markdown. The docs here are part of the project.
+!*.md

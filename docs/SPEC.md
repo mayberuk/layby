@@ -1,0 +1,481 @@
+# Layby: product spec
+
+<img src="logo.svg" alt="Layby logo" width="64">
+
+Status: draft for version 1, written 27 December 2026. No features are built yet, only the project setup. The mocks are a clickable prototype with made-up tabs.
+
+**Try it first:** [open the full prototype](mocks/index.html). It has three screens (Tabs, Links, Rules), a dark mode switch, and a demo clock for skipping ahead. GitHub shows these pages as code, so clone the repo and open them in a browser.
+
+## Summary
+
+Layby is a Chrome extension that looks after your tabs so you don't have to.
+
+People keep tabs open because each one is a to-do, a reminder, or something they're afraid to lose. Layby remembers those things, so closing a tab costs nothing:
+
+- **Tabs you stop using close by themselves**, and every one of them can be found again.
+- **Snoozed tabs** leave now and come back when you need them.
+- **Rules** sort tabs into groups, pin them, order them, and decide how long they last.
+- **Dormant tabs** that no rule covers wait in one collapsed group.
+- **Links from other apps** open in the right Chrome profile.
+
+It should feel calm. Layby lives behind one toolbar icon. The only thing it ever shows on a page is a small card about a link you just opened, and only if you turn link handling on.
+
+**Who it's for:** someone with more than one Chrome profile, dozens of tabs, and links arriving all day from chat and email.
+
+### What's in version 1
+
+| Feature | What it does | Mock |
+| --- | --- | --- |
+| [Popup](#1-the-popup) | Lists tabs by when they'll close | [Tabs](mocks/index.html) |
+| [Automatic closing](#2-automatic-closing) | Closes tabs you've stopped using | [After a night away](mocks/back.html) |
+| [Finding closed tabs](#3-finding-closed-tabs) | Searches open, snoozed and closed tabs | [Search](mocks/search.html), [closed list](mocks/closed.html) |
+| [Snooze](#4-snooze) | Sends a tab away until a time you pick | [Snooze](mocks/snooze.html) |
+| [Rules](#5-rules) | Groups, pins, places and closes tabs | [Rules](mocks/rules.html), [editor](mocks/rule-editor.html) |
+| [Pinning and order](#6-pinning-and-tab-order) | Keeps tabs and groups where you want them | [Pinned](mocks/pinned.html) |
+| [Dormant tabs](#7-dormant-tabs) | Tucks away unused tabs with no rule | [Dormant](mocks/dormant.html) |
+| [Links from other apps](#8-links-from-other-apps) | Opens each link in the right profile | [Wrong profile?](mocks/link-wrong-profile.html) |
+| [No duplicates](#9-no-duplicates) | Goes to the tab you already have | [Already open](mocks/link-already-open.html) |
+
+## How to read this spec
+
+- Behaviour comes from the prototype unless it's marked **(new)**. Those are details the prototype didn't settle. The answer here is a suggestion the owner hasn't confirmed, so change any of them freely.
+- Where version 1 should differ from what the mocks show, [Differences from the mocks](#differences-from-the-mocks) says so.
+- A **profile** is a Chrome profile: its own window, sign-ins and extensions. Layby makes no assumption about how many you have or what they're called. The mocks use Acme, Freelance and Home.
+
+---
+
+## 1. The popup
+
+![The Layby popup, listing tabs by when they close](mocks/tabs.png)
+
+[Open this mock](mocks/index.html) · [Dark mode](mocks/dark.html) · [Move to another profile](mocks/move.html)
+
+Clicking the toolbar icon opens the popup. From top to bottom it shows:
+
+1. **Search**, for any tab, open or closed.
+2. **The current tab**, its group, when it closes, and a link to **Edit rule** or **Make a rule**.
+3. **Four buttons:**
+   - **Snooze** sends it away until later.
+   - **Keep** never closes it, and leaves it where it is.
+   - **Pin** pins it to the start of the tab bar.
+   - **Move** closes it here and opens it in another profile.
+4. **Your other tabs**, soonest to close first, under these headings. Empty ones are hidden.
+   - **Just back:** snoozed tabs that have returned.
+   - **Coming back:** tabs that are still snoozed.
+   - **Closes today**, **Closes tomorrow** and **Later**.
+5. **Closed tabs**, with a count.
+
+Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. Clicking a row goes to that tab.
+
+Pinning, snoozing, moving and reopening each show a short message with **Undo**.
+
+**Keyboard:** Alt+S opens Snooze. In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back.
+
+**Done when**
+- Opening the popup shows every open tab in this profile once, in the right section.
+- Each button works from the keyboard as well as the mouse.
+- Undo puts the tab back in its earlier place and state.
+
+## 2. Automatic closing
+
+![The next morning: one tab is back and three have closed](mocks/back.png)
+
+[Open this mock](mocks/back.html)
+
+A tab closes when it hasn't been used for its time limit. "Used" means you were looking at it.
+
+- The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
+- The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
+- Pinned and kept tabs never close. Neither does the tab you're on, or your last open tab.
+- If a rule change makes a tab overdue, it still gets 15 minutes. **(new)** The same applies after Chrome starts or the computer wakes, so you never return to tabs vanishing at once.
+- **(new)** Tabs playing sound are left alone. So are incognito windows.
+- **(new)** Time counts by the clock, including nights and weekends.
+
+**Done when**
+- A tab past its limit closes within a minute and appears in Closed tabs with the reason.
+- Restarting Chrome doesn't reset how long a tab has been unused.
+- No pinned, kept, current or playing tab is ever closed.
+
+## 3. Finding closed tabs
+
+![Search results across open, dormant and closed tabs](mocks/search.png)
+
+[Open search](mocks/search.html) · [Open the closed tabs list](mocks/closed.html)
+
+Closing is only safe if finding is easy, so this ships before automatic closing does.
+
+- Search covers the title, address and group of open, dormant, snoozed and closed tabs. Each result says which it is, and the matching text is highlighted.
+- The Closed tabs list shows the newest first and says why each one closed, such as "Unused for 3 days" or "Same address as another tab".
+- Clicking a closed tab opens it again, and rules then apply as usual.
+- **(new)** Tabs you close yourself are listed too.
+- **(new)** Layby keeps the latest 10,000 closed tabs. That keeps search quick, and they can be cleared at any time.
+- **(new)** Reopening loads the address again. It doesn't restore scroll position or back history.
+
+**Done when**
+- Any tab Layby closed can be found by a word from its title or address, and reopened.
+- Results appear as you type with 10,000 closed tabs stored.
+
+## 4. Snooze
+
+![The snooze view with "fri 2pm" typed and Friday 2 pm selected](mocks/snooze.png)
+
+[Open this mock](mocks/snooze.html) · [A tab that has come back](mocks/back.html)
+
+Type a time or press a square in the week grid. Both stay in step, and the button always spells out the result: "Snooze until Friday, 2:00 pm".
+
+| You type | It means |
+| --- | --- |
+| `fri 2pm` | The next Friday at 2 pm (a week from now, if today is Friday) |
+| `tomorrow` | Tomorrow at 9 am |
+| `tonight` | Today at 8 pm |
+| `in 3 hours` | Three hours from now. Minutes and days work too |
+| `5:10pm` | Today, or tomorrow if that time has passed |
+| `fri 2` | Friday at 2 pm. Hours before 7 with no am or pm mean the afternoon |
+
+- The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am.
+- A time that can't be read does nothing and shows examples.
+- When the time comes, the tab opens **in the background**. The toolbar icon is marked, and the tab is listed under "Just back". You stay on the tab you're using.
+- **(new)** If Chrome was closed at that time, the tab comes back the next time it starts.
+- **When its pipeline finishes** appears only on merge request pages. See [open question 2](#open-questions).
+
+**Done when**
+- Every example in the table gives the time shown.
+- A snoozed tab returns after a Chrome restart, and never takes focus.
+
+## 5. Rules
+
+![The Rules page, with rules written as sentences](mocks/rules.png)
+
+[Open the Rules page](mocks/rules.html)
+
+Rules read as sentences: *Site is **localhost** → **Claude**, closes after 12 hours*. The page has three parts:
+
+- **Links from other apps:** which profile a link opens in.
+- **Tabs:** what happens to tabs in general.
+- **Tab order:** how groups are arranged.
+
+### Writing a rule
+
+![The rule editor, with conditions, actions and live matches](mocks/rule-editor.png)
+
+[Tab rule](mocks/rule-editor.html) · [Link rule](mocks/rule-link.html) · [Start a new rule](mocks/rule-new.html)
+
+The editor completes one sentence: **When I open** [a tab / a link from another app] **where** … **Then** …
+
+**Conditions**, joined by "and" or "or":
+
+| Condition | Matches |
+| --- | --- |
+| site is | That exact site, on any port. `example.com` doesn't include `docs.example.com` |
+| address is like | The whole address, where `*` means anything |
+| title contains | Any part of the title |
+| address matches regex | A regular expression, anywhere in the address |
+| title matches regex | A regular expression, anywhere in the title |
+
+Capital letters never matter. For "address is like", the address is shown in parts, and pressing a part switches it to "anything". You can also type the pattern.
+
+**Actions:**
+
+| Action | Notes |
+| --- | --- |
+| Put it in the group | Pick from a list, or choose "New group…" |
+| Pin it | Replaces the other actions, except the profile |
+| Place it at the start or end | Of its group, or of the tab bar if it has none |
+| Close it after | One of the time limits above |
+| Never close it | Can't be combined with "Close it after" |
+| Open it in the profile | Link rules only |
+
+### How rules behave
+
+- **The higher rule wins, one action at a time.** If one rule sets the group and a lower one sets the time limit, a tab matching both gets both. Link rules are checked before tab rules.
+- **Rules apply** when a tab opens, when its address or title changes, and when you edit a rule.
+- **Your own moves win.** If you move a tab by hand, rules leave it there. **(new)** This lasts until the tab closes.
+- **Matches appear as you type**, including closed tabs. If a higher rule already groups one, it says so.
+- **An unfinished regular expression** matches nothing, and the editor says why.
+- **New rules** can start from an open tab. Layby suggests a pattern in which address parts containing numbers become "anything". New rules go to the top.
+- **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved.
+
+### Groups
+
+- Renaming a group updates every rule that uses it.
+- Giving a group a name that's already taken merges the two.
+- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group.
+- **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical.
+
+### Suggestions
+
+When a rule's tabs keep closing and you never go back to them, a line appears under that rule: "**Close these sooner?** 118 closed last week and you reopened none."
+
+- Accepting moves to the next shorter limit, and can be undone.
+- **(new)** It appears after at least 20 closed in seven days with none reopened. "No thanks" stops it for that rule.
+
+**Done when**
+- Every condition and action does what its table says, tested with rules that overlap.
+- Editing a rule updates the open tabs without a reload.
+- A tab moved by hand is never moved back.
+
+## 6. Pinning and tab order
+
+![A tab just pinned, with the option to always pin that site](mocks/pinned.png)
+
+[Pin a tab](mocks/pinned.html) · [A rule that pins](mocks/rule-pin.html) · [Tab order, at the bottom of the Rules page](mocks/rules.html)
+
+**Pinning**
+- Pin a tab from the popup, or with a rule such as "Site is **calendar.google.com** → pinned".
+- After you pin one by hand, Layby offers **Always pin this site**, which writes the rule.
+- Pinned tabs come first, sit outside groups and never close. You can unpin a tab by hand even if a rule pinned it.
+
+**Order**
+- Drag groups in the tab bar, or drag their chips on the Rules page. The arrow keys work there too. Both places always agree.
+- The order also includes "Other tabs" (tabs with no group) and "Dormant". New groups go just before "Other tabs".
+- **(new)** Each window is ordered on its own. Rules never move a tab between windows.
+
+**Done when**
+- The tab bar and the Rules page show the same order after a change in either.
+- A change made while you're dragging a tab waits until you let go, because Chrome refuses changes during a drag.
+
+## 7. Dormant tabs
+
+![The Dormant group opened to show two tabs](mocks/dormant.png)
+
+[Open this mock](mocks/dormant.html)
+
+A tab becomes dormant when you haven't used it for **12 hours** and nothing else decides what happens to it. That means no tab rule matches it, and it isn't pinned, kept or in a group.
+
+- Dormant tabs sit in one collapsed grey group called "Dormant 2", where the number is a count.
+- Clicking one wakes it. It returns to its usual place, and its 12 hours start again.
+- They still close on the "Any other tab" limit.
+- Both times are set on the "Any other tab" line of the Rules page. Either can be "never", and closing always comes later than dormant.
+- **(new)** Each window has its own Dormant group.
+
+**Done when**
+- A tab that any tab rule matches never becomes dormant.
+- Opening the group to look inside doesn't wake anything. Only clicking a tab does.
+
+## 8. Links from other apps
+
+![A small card asking whether the link opened in the wrong profile](mocks/link-wrong-profile.png)
+
+Chrome opens a link from chat or email in whichever profile you used last. Layby sends it to the right one.
+
+| When you click a link | What happens | Mock |
+| --- | --- | --- |
+| A rule matches | It opens in that profile, with no card | [Link rule](mocks/rule-link.html) |
+| No rule matches | It opens in the last-used profile and asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
+| This profile can't open the page | The same question, which stays until you answer | [No access](mocks/link-no-access.html) |
+| It's already open | You go to that tab | [Already open](mocks/link-already-open.html) |
+
+**The "Wrong profile?" card**
+- It sits inside the page, at the top right, and doesn't take the keyboard. Typing carries on in the page.
+- It stays open if you click elsewhere on the page.
+- Some pages don't allow it, such as Chrome's own. There, the toolbar icon is marked, and clicking it shows the same question.
+- It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
+- It goes away after 8 seconds, and waits while you hover over it or use it.
+- After moving, it asks whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
+
+**Any other link** on the Rules page can open in the last-used profile or in one you choose.
+
+This feature needs a small helper app on the computer, because Chrome keeps profiles apart. See [How it's built](#how-its-built).
+
+**Done when**
+- A link with a rule ends up in the right profile, whichever profile was used last and even if the right one isn't open.
+- A tab you opened inside Chrome never triggers the question.
+- Typing in the page while the card is showing goes to the page.
+- Without the helper, everything else in Layby still works.
+
+## 9. No duplicates
+
+![A card saying the page was already open](mocks/link-already-open.png)
+
+[Open this mock](mocks/link-already-open.html)
+
+- Opening a link that's already open takes you to that tab, with a card offering **Open another copy** for when you want two.
+- The whole address must match, including anything after `?`, because different values there often mean different pages.
+- If you reach a duplicate by browsing, Layby doesn't interrupt. **(new)** The copy you used less recently closes after an hour unused, unless it's pinned or kept.
+- A copy you asked for is left alone.
+
+**Done when**
+- Two addresses that differ only after `?` are treated as different pages.
+- "Open another copy" never leads to that copy being closed as a duplicate.
+
+---
+
+## Look and feel
+
+| | |
+| --- | --- |
+| Name | Layby, a place at the side of the road to stop for a while |
+| Logo | A side track leaving the main line, which also looks a little like a tab: [logo.svg](logo.svg) |
+| Main colour | Lime `#E4F222` with near-black `#0C0A08` on top |
+| Lime as text | `#5A6100` in light mode, because lime on white is too faint. Lime itself in dark mode |
+| Font | Hanken Grotesk |
+| Icons | Lucide |
+| Modes | Light and dark, following the system |
+
+- Lime marks the main button and the current selection, and nothing else.
+- Normal things stay quiet. There are no badges, streaks or statistics pages.
+- Labels say what happens: "Move", "Always pin this site", "Snooze until Friday, 2:00 pm".
+
+The full design guide is [DESIGN.md](DESIGN.md). Before any store release, shift the lime slightly, because another company already uses this exact shade. The name has had a web search but no trademark check.
+
+## How it's built
+
+**The extension** runs separately in each Chrome profile. It does everything except moving links and tabs between profiles.
+
+**The helper** is a small program on your computer that Chrome starts and talks to directly (Chrome calls this native messaging). It passes messages between the profiles, and makes no network requests.
+
+```mermaid
+flowchart LR
+  A[Layby in Acme] <--> H[Helper on your computer]
+  B[Layby in Freelance] <--> H
+  C[Layby in Home] <--> H
+```
+
+An open-source extension, [Tabstack](https://github.com/Ruyven/tabstack), describes the same arrangement working on macOS and Linux, including sending listed sites to a profile. Its description has been read, but it hasn't been run. It's the best reference for the helper.
+
+**What's stored where (new)**
+
+| Data | Where |
+| --- | --- |
+| Open, snoozed and closed tabs | In that profile only |
+| Rules, groups, order and time limits | Shared by all profiles through the helper. Each keeps its own copy, so it works without the helper |
+
+macOS and Linux come first **(new)**.
+
+### Tools
+
+| Job | Tool |
+| --- | --- |
+| Packages | Bun |
+| Builds, linting, formatting, type checks, unit tests | Vite+, which bundles Vite, Oxlint, Oxfmt, tsrs (the type checker) and Vitest behind one command, `vp` |
+| Extension structure | WXT, which builds with Vite |
+| Interface | React with React Compiler |
+| Controls | Base UI, styled with CSS Modules from the mocks' colours and sizes |
+| Icons and font | `lucide-react` and Hanken Grotesk, bundled in |
+| Live tab data | A small store on React's `useSyncExternalStore`, fed by Chrome's tab events |
+| Rules and settings | Chrome's extension storage, checked with Valibot |
+| Closed tabs | IndexedDB through `idb`, so adding one doesn't rewrite the whole list |
+| Search, snooze times and dragging | Our own code, starting from the prototype |
+| Tests in a real browser | Playwright with Chromium |
+| Helper | Runs on Bun, compiled to a single file and installed with Homebrew |
+
+**The everyday commands:** `vp check` for formatting, linting and types, `vp test` for unit tests, `vp run dev` or `vp run build` for the extension, and `vp run e2e` for the browser tests. The ones with `run` are scripts that call WXT, because it has its own commands and doesn't use `vp dev` or `vp build`.
+
+**Why WXT:** each part of the extension has a set place, the manifest is generated, and it reloads while you work. Extension.js reloads too, but leaves the folder layout to us.
+
+**Why Bun for the helper:** it can share the rule code with the extension. If it causes trouble, rewrite only the helper in Go.
+
+A small trial build of this stack worked in Chromium 161 on Linux, with Vite+ 1.12, WXT 0.21.5 and Bun 1.5: live tabs, a styled dropdown, the in-page card, React Compiler, and messages to and from a Bun helper. The helper answered in about 10 ms and used about 17 MB of memory. Its file was 40 MB with Bun's experimental `--trim` option, which has to be built separately on Mac and Linux, and 161 MB with the standard build.
+
+### Code layout
+
+```text
+layby/
+  extension/
+    src/
+      entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
+      features/      one folder per feature: closing, snooze, rules, order, links, closed-tabs
+      ui/            shared buttons, dropdowns and colours
+      chrome/        the only code that calls Chrome
+  helper/            the program that connects profiles
+  shared/            rule matching, snooze times, message types. No Chrome, no React
+```
+
+Three rules keep it tidy, and `vp check` enforces them:
+- Only `chrome/` calls Chrome. The background file in `entrypoints/` is the one exception.
+- A feature never imports from another feature. Shared code moves to `shared/` or `ui/`.
+- `shared/` stays plain TypeScript, so it can be tested without a browser.
+
+### What Chrome allows
+
+| Fact | What it means for Layby |
+| --- | --- |
+| Chrome records when each tab was last active, from Chrome 121 | Used to work out how long a tab has been unused. That makes Chrome 121 the minimum |
+| An extension's background code stops after about 30 seconds idle | Everything must be saved straight away, never held in memory |
+| Timers can be lost when Chrome restarts | Layby sets them again on every start |
+| Timers can run every 30 seconds at most | Closing and snoozing are accurate to about a minute |
+| Changes to tabs fail while you're dragging one | Layby tries again once the drag ends |
+
+These come from Chrome's documentation, apart from the consequences on the right.
+
+**Why the card is inside the page:** both ways were tested in Chromium 161 on Linux. When an extension opens its own toolbar popup, the popup takes the keyboard, and it closes as soon as you click the page. A card inside the page did neither.
+
+### Permissions and privacy
+
+- Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to the helper.
+- **Access to web pages is asked for only when you turn on link handling.** The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
+- Layby adds the card to a page only when it has something to ask. Nothing runs on other pages.
+- If you say no, tab rules, snoozing and closing all still work. Link rules still work too, and questions appear as a mark on the toolbar icon.
+- Nothing leaves your computer. There's no account, server or usage tracking.
+- **(new)** You can remove one closed tab from the list, or clear them all.
+
+## Differences from the mocks
+
+- **"You'd typed: …" is not in version 1.** The mocks show unfinished text saved with a closed tab. Saving it would mean reading what you type on every site, and Layby's access to pages is only for the link card. It could return later as something you switch on for chosen sites.
+- **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
+- **The line of text under the browser on the Links screen**, the demo clock and the link buttons are only there to explain the prototype.
+
+### Not drawn yet
+
+- Turning on link handling, and asking for access to pages.
+- First run: naming your profiles, installing the helper, and choosing a few starter rules.
+- What the Links section looks like when the helper is missing or stops responding.
+- Removing or clearing closed tabs.
+
+## Open questions
+
+Settle the first one before building anything else, because the answer could change the design.
+
+1. **Can Layby tell that a link came from another app?** Chrome's documentation shows no direct signal for it. The likely approach is to notice a new tab that no other tab opened, but bookmarks and typed addresses may look the same. If that isn't reliable, the helper could become your default browser and pass links on. That's certain, but it's a bigger thing to ask of people.
+2. **How does Layby know a pipeline has finished?** It needs access to your GitLab site. The suggestion is to ask for that one site the first time you use the option, and build it last.
+3. **How does it recognise "You need access" pages?** The title or address may be enough for common sites. If not, page access would let it check the page's text. When it can't tell, it shows the ordinary 8-second question.
+
+## Build order
+
+1. **A quick experiment** for open question 1, with throwaway code.
+2. **Popup, closed tabs and search.** Layby records what you close, but closes nothing itself.
+3. **Rules, groups, pinning and order.**
+4. **Automatic closing and dormant tabs.** For the first week it only lists what it *would* have closed, so you can fix your rules before anything goes.
+5. **Snooze by time.**
+6. **The helper**, then Move, link rules, "Wrong profile?" and already-open links.
+7. **Suggestions**, first run, and snoozing until a pipeline finishes.
+
+Steps 2 to 5 are useful without the helper.
+
+## Later, maybe, and no
+
+**After version 1**
+- Interrupt key: one press parks what you're doing, and another brings it back.
+
+**Maybe**
+- Tabs opened by AI agents: grouped by session, and cleaned up afterwards.
+- Unloading dormant tabs to save memory. The page reloads when you return, so half-typed text could be lost.
+- Saving unfinished text on sites you choose.
+
+**Decided against**
+- A Slack integration, a morning window, a "production is red" warning, ticket bundles and a weekly summary page. Layby manages your tabs, not your day.
+
+## All mocks
+
+Each page opens in that state and stays clickable.
+
+| Screen | Page | Picture |
+| --- | --- | --- |
+| Full prototype | [open](mocks/index.html) | [view](mocks/tabs.png) |
+| Dark mode | [open](mocks/dark.html) | [view](mocks/dark.png) |
+| Search | [open](mocks/search.html) | [view](mocks/search.png) |
+| Closed tabs | [open](mocks/closed.html) | [view](mocks/closed.png) |
+| Move to another profile | [open](mocks/move.html) | [view](mocks/move.png) |
+| Snooze | [open](mocks/snooze.html) | [view](mocks/snooze.png) |
+| Tab back from snooze | [open](mocks/back.html) | [view](mocks/back.png) |
+| Pinned tab | [open](mocks/pinned.html) | [view](mocks/pinned.png) |
+| Dormant group | [open](mocks/dormant.html) | [view](mocks/dormant.png) |
+| Link: wrong profile? | [open](mocks/link-wrong-profile.html) | [view](mocks/link-wrong-profile.png) |
+| Link: moved | [open](mocks/link-moved.html) | [view](mocks/link-moved.png) |
+| Link: no access | [open](mocks/link-no-access.html) | [view](mocks/link-no-access.png) |
+| Link: already open | [open](mocks/link-already-open.html) | [view](mocks/link-already-open.png) |
+| Rules | [open](mocks/rules.html) | [view](mocks/rules.png) |
+| Rule editor | [open](mocks/rule-editor.html) | [view](mocks/rule-editor.png) |
+| New rule | [open](mocks/rule-new.html) | [view](mocks/rule-new.png) |
+| Link rule | [open](mocks/rule-link.html) | [view](mocks/rule-link.png) |
+| Pin rule | [open](mocks/rule-pin.html) | [view](mocks/rule-pin.png) |

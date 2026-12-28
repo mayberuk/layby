@@ -1,0 +1,49 @@
+# Layby
+
+A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md](HANDOFF.md) first. No features are built yet, and building starts only when the owner says so.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `vp install` | Installs packages with Bun and generates the extension's types |
+| `vp check` | Checks formatting, lint and types. Add `--fix` to repair what it can |
+| `vp test run` | Runs unit tests once (`*.test.ts` beside the code) |
+| `vp run dev` | Builds the extension for development and reloads it as you edit |
+| `vp run build` | Builds the extension into `extension/.output/chrome-mv3` |
+| `vp run e2e` | Builds, then tests the extension in Chromium. First time: `vp -C extension exec playwright install chromium` |
+| `vp run helper` | Compiles the helper into `helper/dist` |
+| `vp run mocks` | Runs the prototype's checks, then redraws `docs/mocks` |
+
+Use `vp run dev` and `vp run build`, not `vp dev` and `vp build`. The extension framework, [WXT](https://wxt.dev), has its own build commands, and only the `run` versions call them.
+
+Vite+ docs for the installed version are in `node_modules/vite-plus/docs`. Import test functions from `vite-plus/test`.
+
+## Where code goes
+
+```text
+extension/src/
+  entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
+  features/      one folder per feature: closing, snooze, rules, order, links, closed-tabs
+  ui/            shared controls, and the colours in tokens.css
+  chrome/        the only code that calls Chrome
+helper/          the program that connects Chrome profiles
+shared/          rule matching, snooze times, message types
+docs/prototype/  source of the mocks. Not product code
+```
+
+`vp check` enforces these three. The owner's earlier extensions became hard to follow, and this is what prevents it.
+
+- Only `extension/src/chrome/` and `entrypoints/background.ts` call Chrome, so features can be tested without a browser.
+- A feature never imports from another feature, so each can be changed or removed alone. Shared code goes in `ui/` or `shared/`.
+- `shared/` is plain TypeScript with no Chrome, React or Bun, because the extension and the helper both run it.
+
+## Rules
+
+- **Follow [docs/SPEC.md](docs/SPEC.md) and the mocks.** If behaviour has to change, update the spec in the same commit, so it stays true.
+- **Match [docs/DESIGN.md](docs/DESIGN.md).** Take colours from `ui/tokens.css`, never a literal value, or dark mode breaks.
+- **Save state straight away.** Chrome stops the background code after about 30 seconds idle, and anything held in memory is lost.
+- **Add a permission only with the feature that uses it.** People see each one when they install, and stores question unused ones.
+- **Make no network requests and add no tracking.** The spec promises that nothing leaves the computer.
+- **Use made-up names in mocks, tests and docs**, such as `acme.example`. This repo is public.
+- **Comment only what the code can't say**, such as a Chrome quirk or why the obvious way is wrong.

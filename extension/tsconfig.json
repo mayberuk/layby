@@ -1,0 +1,5 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": { "jsx": "react-jsx", "types": ["chrome"] },
+  "exclude": ["e2e", ".output", "node_modules"]
+}

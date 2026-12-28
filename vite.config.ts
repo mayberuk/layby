@@ -1,0 +1,70 @@
+import { defineConfig } from "vite-plus";
+
+const generated = ["**/.wxt/**", "**/.output/**", "**/dist/**", "docs/mocks/**"];
+const prototype = ["docs/prototype/*.{js,css,html}"];
+
+const chromeImports = {
+  group: ["wxt/browser", "@wxt-dev/browser"],
+  message: "Only src/chrome/ calls Chrome.",
+};
+
+export default defineConfig({
+  test: {
+    include: ["{extension,helper,shared}/src/**/*.test.{ts,tsx}"],
+    passWithNoTests: true,
+  },
+  fmt: { ignorePatterns: [...generated, ...prototype, "**/*.md"] },
+  lint: {
+    ignorePatterns: [...generated, ...prototype],
+    plugins: ["typescript", "react", "import"],
+    options: { typeAware: true, typeCheck: true, denyWarnings: true },
+    rules: {
+      "no-restricted-globals": ["error", "chrome", "browser"],
+      "no-restricted-imports": ["error", { patterns: [chromeImports] }],
+    },
+    overrides: [
+      {
+        files: ["extension/src/chrome/**", "extension/src/entrypoints/background.ts"],
+        rules: { "no-restricted-globals": "off", "no-restricted-imports": "off" },
+      },
+      {
+        files: ["extension/src/features/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                chromeImports,
+                {
+                  regex: "^\\.\\./[^.]|(^|/)features/",
+                  message: "A feature never imports another feature. Use ui/ or @layby/shared.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        // Playwright reads a fixture's dependencies from this pattern, so `{}` is required.
+        files: ["extension/e2e/**"],
+        rules: { "no-empty-pattern": "off" },
+      },
+      {
+        files: ["shared/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^(react|react-dom|wxt|@wxt-dev|bun|node:)",
+                  message: "shared/ is plain TypeScript, so it runs anywhere.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+});

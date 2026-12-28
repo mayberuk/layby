@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light dark;
+  --accent: #e4f222;
+  --on-accent: #0c0a08;
+  --page: #eceef0;
+  --surface: #fdfdfd;
+  --ink: #1c1f22;
+  --muted: #5a6067;
+  --line: #dfe2e6;
+  --hover: #f0f2f4;
+  --accent-text: #5a6100;
+  --highlight: #eef79a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1012;
+    --surface: #1a1c1f;
+    --ink: #eaebed;
+    --muted: #9da2a9;
+    --line: #303338;
+    --hover: #25282c;
+    --accent-text: #e4f222;
+    --highlight: #4d5310;
+  }
+}
