@@ -1,3 +1,4 @@
+import { EXTENSION_ID } from "@layby/shared/protocol";
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, idFromKey, test } from "./extension.ts";
@@ -32,6 +33,8 @@ test("the extension has the id its key gives, and asks for no access to web page
   >;
 
   expect(origin).toBe(`chrome-extension://${await idFromKey(build)}`);
+  // The helper's install allows this one, without being told.
+  expect(await idFromKey(build)).toBe(EXTENSION_ID);
   expect((manifest.permissions as string[]).toSorted()).toEqual([
     "alarms",
     "favicon",

@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Profile, SharedCopy } from "@layby/shared/protocol";
+import { EXTENSION_ID, type Profile, type SharedCopy } from "@layby/shared/protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 
 import { buildPrograms, start } from "./testing/programs";
@@ -127,11 +127,23 @@ test("an explicit folder becomes absolute and the start script keeps the typed l
   expect(existsSync(join(folder, "NativeMessagingHosts/layby.helper.json"))).toBe(false);
 });
 
+test("installing without an id allows Layby's own", () => {
+  expect(run("install", "--browser-folder", ".")).toEqual({
+    status: 0,
+    stdout: `Installed in ${folder}\n`,
+    stderr: "",
+  });
+  const file = join(folder, "NativeMessagingHosts/layby.helper.json");
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+    allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
+  });
+});
+
 const usage =
-  "layby-helper install --extension <id> [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\n";
+  "layby-helper install [--extension <id>] [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\n";
 const missing = "No Chrome or Chromium found. Name its folder with --browser-folder.\n";
 test.each([
-  { args: ["install"], status: 1, stderr: "Add --extension with Layby's id.\n" },
+  { args: ["install"], status: 1, stderr: missing },
   { args: ["install", "--extension"], status: 1, stderr: "Add --extension with Layby's id.\n" },
   { args: ["install", "--extension", extension], status: 1, stderr: missing },
   {
@@ -232,6 +244,43 @@ describe("connected helper", () => {
     } finally {
       chmodSync(folder, 0o700);
     }
+  });
+
+  test("a profile is listed under the name Chrome has for it", async () => {
+    const info_cache = { Default: { name: "Acme shop" }, "Profile 1": { name: "Side work" } };
+    writeFileSync(join(folder, "Local State"), JSON.stringify({ profile: { info_cache } }));
+    const a = profile({ ...acme, name: "Unnamed profile" }, "Default");
+    expect(await a.next()).toEqual(welcome);
+    const b = profile({ ...home, name: "Unnamed profile" }, "Profile 1");
+
+    expect(await b.next()).toEqual({
+      ...welcome,
+      others: [online({ ...acme, name: "Acme shop" })],
+    });
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [online({ ...home, name: "Side work" })],
+    });
+    await b.stop();
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [offline({ ...home, name: "Side work" })],
+    });
+  });
+
+  test.each([
+    ["missing", null],
+    ["broken", '{"profile":'],
+  ])("with Local State %s, a profile stays unnamed", async (_, localState) => {
+    if (localState !== null) writeFileSync(join(folder, "Local State"), localState);
+    const a = profile({ ...acme, name: "Unnamed profile" }, "Default");
+    expect(await a.next()).toEqual(welcome);
+    profile({ ...home, name: "Unnamed profile" }, "Profile 1");
+
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [online({ ...home, name: "Unnamed profile" })],
+    });
   });
 
   test("a rename survives leaving, returning without a mark and deleting the closed folder", async () => {

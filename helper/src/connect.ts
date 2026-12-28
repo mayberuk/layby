@@ -16,6 +16,7 @@ import { createReader, frame } from "./frames";
 import { allowedExtension } from "./install";
 import { meet, type PeerMessage } from "./peers";
 import { findProfileFolder } from "./profile-folder";
+import { readProfileName } from "./profile-name";
 import { openRecords } from "./records";
 import { createRequests } from "./requests";
 
@@ -75,8 +76,9 @@ async function joinProfiles(
   hello: Hello,
   send: Send,
 ) {
-  const profile = hello.profile;
   const folder = findProfileFolder(browserFolder, extension, hello.mark);
+  const chromeName = folder ? readProfileName(browserFolder, folder) : null;
+  const profile = { ...hello.profile, name: chromeName ?? hello.profile.name };
   const records = openRecords(browserFolder);
   records.save({ ...profile, folder });
   const saved = records.shared();

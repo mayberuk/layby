@@ -3,16 +3,18 @@ import * as v from "valibot";
 export const HELPER_NAME = "layby.helper";
 export const PROTOCOL = 1;
 export const MARK_KEY = "helper.mark";
+/** The id Chrome works out from the manifest's `key` in `extension/wxt.config.ts`. */
+export const EXTENSION_ID = "bddidajohkffmeoaggnnodbeljhibgae";
 
 const Id = v.pipe(v.string(), v.uuid());
-const Name = v.pipe(v.string(), v.minLength(1), v.maxLength(100));
+export const NameSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(100));
 
 export const SharedCopySchema = v.object({
   changedAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
   value: v.unknown(),
 });
-const ProfileSchema = v.object({ id: Id, name: Name });
-const OtherProfileSchema = v.object({ id: Id, name: Name, here: v.boolean() });
+const ProfileSchema = v.object({ id: Id, name: NameSchema });
+const OtherProfileSchema = v.object({ id: Id, name: NameSchema, here: v.boolean() });
 export const ReasonSchema = v.picklist(["rule", "card", "move"]);
 // Older versions send no reason, which is why PROTOCOL can stay as it is.
 const reason = v.optional(ReasonSchema, "rule");
@@ -33,7 +35,7 @@ export const ToHelperSchema = v.variant("type", [
     mark: Id,
     shared: v.nullable(SharedCopySchema),
   }),
-  v.object({ type: v.literal("rename"), name: Name }),
+  v.object({ type: v.literal("rename"), name: NameSchema }),
   v.object({ type: v.literal("share"), shared: SharedCopySchema }),
   v.object({ type: v.literal("open"), requestId: Id, to: Id, url: v.string(), reason }),
   v.object({ type: v.literal("answer"), requestId: Id, result: v.picklist(["done", "refused"]) }),

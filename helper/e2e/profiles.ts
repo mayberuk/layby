@@ -1,6 +1,7 @@
 import { chromium, expect, test as base, type BrowserContext, type Worker } from "@playwright/test";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FromHelper, SharedCopy } from "@layby/shared/protocol";
 
@@ -25,6 +26,7 @@ const helper = fileURLToPath(new URL("../dist/layby-helper", import.meta.url));
 
 type Member = {
   id: string;
+  /** What the others list this profile as. */
   name: string;
   ask(to: string, url: string): Promise<Answer>;
   share(shared: SharedCopy): Promise<void>;
@@ -33,6 +35,8 @@ type Member = {
   closeWindows(): Promise<void>;
   stopBackground(): Promise<void>;
 };
+
+type LocalState = { profile: { info_cache: Record<string, { name: string }> } };
 
 type Profiles = {
   folder: string;
@@ -73,7 +77,7 @@ async function members(context: BrowserContext) {
     return found!;
   }
 
-  return async function member(start: () => Promise<Worker>): Promise<Member> {
+  return async function member(start: () => Promise<Worker>, name: string): Promise<Member> {
     const before = await backgrounds();
     const worker = await start();
     // The worker can appear before its script has run.
@@ -85,7 +89,7 @@ async function members(context: BrowserContext) {
       );
     await poll(settled).toBe(true);
     const started = (await backgrounds()).filter((target) => !before.includes(target));
-    const { id, name } = (await savedProfile(worker))!;
+    const { id } = (await savedProfile(worker))!;
     owners.set(worker, id);
     return {
       id,
@@ -148,8 +152,11 @@ export const test = base.extend<{ allowed: string; profiles: Profiles }>({
     const starts: ChildProcess[] = [];
     try {
       const member = await members(context);
+      const localState = readFileSync(join(folder, "Local State"), "utf8");
+      const { info_cache } = (JSON.parse(localState) as LocalState).profile;
       const first = await member(
         async () => context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker")),
+        info_cache["Default"]!.name,
       );
       const openSecond = () =>
         member(async () => {
@@ -162,7 +169,7 @@ export const test = base.extend<{ allowed: string; profiles: Profiles }>({
           ];
           starts.push(spawn(chromiumProgram, args, { stdio: "ignore", env: environment }));
           return coming;
-        });
+        }, info_cache["Profile 1"]!.name);
       await use({ folder, first, openSecond });
     } finally {
       for (const start of starts) start.kill();
