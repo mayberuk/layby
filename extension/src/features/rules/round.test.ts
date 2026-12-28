@@ -440,6 +440,17 @@ describe("a link opened from a group", () => {
     expect((await records()).map(({ joined }) => joined)).toEqual([null, null, null, null]);
   });
 
+  test("stays where a rule moved it once its address stops matching", async () => {
+    await begin([[FIR, ACME]], acmeToWork, birchToTrees, linksJoin);
+    await pretend.person.link(idOf(ACME), ELM);
+    expect((await recordOf(ELM)).joined).toBe(work.id);
+    await pretend.person.navigate(idOf(ELM), BIRCH);
+    expect(placeOf(BIRCH)).toBe("Trees");
+    await pretend.person.navigate(idOf(BIRCH), "https://gum.example/");
+    expect(placeOf("https://gum.example/")).toBe("Trees");
+    expect(await marked()).toEqual([]);
+  });
+
   test.each([
     ["at once", async () => {}],
     [
@@ -545,6 +556,16 @@ describe("renaming a group on the Rules page", () => {
     expect(await groups()).toEqual([group]);
     expect([placeOf(ACME), placeOf(BIRCH)]).toEqual(["Work", "Work"]);
     expect(await marked()).toEqual([]);
+  });
+
+  test("renames one the person gave another colour, which it keeps", async () => {
+    await begin([[FIR, ACME, ACME_TWO]], acmeToWork);
+    const [group] = await groups();
+    await chromeTabs.setGroup(group!.id, { color: "red" });
+    await pretend.settle();
+    await edit(toOffice);
+    expect(await groups()).toEqual([{ ...group, title: "Office", color: "red" }]);
+    expect([placeOf(ACME), placeOf(ACME_TWO)]).toEqual(["Office", "Office"]);
   });
 
   test("undone at once, before the new name was noticed, renames it back", async () => {

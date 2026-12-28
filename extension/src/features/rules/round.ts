@@ -5,11 +5,15 @@ import type { Keeper } from "../../tabs/keeper";
 import type { OpenTab, SavedTab } from "../../tabs/saved-tab";
 import { sort } from "./sort";
 
-/** Settles whether a link's new tab joins the group it opened in. Others are the same objects. */
+/**
+ * Settles whether a link's new tab joins the group it opened in, and ends that once a rule gives
+ * the tab another. Others are the same objects.
+ */
 function settleLinks({ saved, rules }: Round, { groups, linksJoinGroup }: Shared): OpenTab[] {
   return saved.map((tab) => {
-    if (!tab.linked) return tab;
+    if (!tab.linked && tab.joined === null) return tab;
     const { group, pin } = rules.settle(tab);
+    if (!tab.linked) return group && group.id !== tab.joined ? { ...tab, joined: null } : tab;
     if (!linksJoinGroup || !tab.putIn || group || pin) return { ...tab, linked: false };
     // An edit may have renamed the group first. Then this waits until the tab has followed it.
     const joined = groups.find(({ name }) => name === tab.putIn);

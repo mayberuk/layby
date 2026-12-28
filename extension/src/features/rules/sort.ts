@@ -77,8 +77,10 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
 
   for (const group of groups.all) {
     const [first, ...others] = groups.members(group).map(({ tabId }) => wanted.get(tabId));
-    // A step can't change the colour, so a group of another colour is made new instead.
-    if (!first || first.name === group.title || first.color !== group.color) continue;
+    if (!first || first.name === group.title) continue;
+    // A step can't change the colour. But a name the rules don't have now was renamed on the Rules
+    // page, so there another colour is one the person chose.
+    if (first.color !== group.color && byName.has(group.title)) continue;
     if (others.some((other) => other?.name !== first.name)) continue;
     if (groups.named(first.name, group.windowId)) continue;
     steps.push({ do: "set-group", groupId: group.id, title: first.name });
