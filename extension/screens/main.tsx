@@ -1,6 +1,10 @@
+import { newShared } from "@layby/shared";
 import { createRoot } from "react-dom/client";
+import { saveSettings } from "../src/chrome/settings";
 import { openStore } from "../src/chrome/store";
 import { Popup } from "../src/entrypoints/popup/Popup";
+import { RulesPage } from "../src/entrypoints/rules/RulesPage";
+import { features } from "../src/features";
 import { startBackground } from "../src/tabs/start";
 import { pretendChrome } from "../src/testing/pretend-chrome";
 import "../src/ui/base.css";
@@ -53,30 +57,60 @@ async function play(scene: Scene): Promise<void> {
     }
   };
   const pretend = pretendChrome({ now: NOW, windows: scene.windows });
-  await pretend.start(startBackground);
-  await (await openStore()).write({ put: scene.closed });
+  if (scene.rules) {
+    await saveSettings({ version: 1, installedAt: NOW, shared: scene.rules });
+  } else {
+    const installedAt = scene.installedAt ?? NOW - 30 * 24 * 60 * 60_000;
+    await saveSettings({ version: 1, installedAt, shared: scene.shared ?? newShared() });
+  }
+  const start = () => pretend.start(() => startBackground(features));
+  await start();
+  // Layby counts a tab it has no record of as used now, so it starts again once it has these ages.
+  const used = new Map(scene.windows.flat().map((tab) => [tab.url, tab.lastAccessed]));
+  const first = await openStore();
+  const recorded = await first.open();
+  await first.write({
+    put: recorded.map((tab) => ({ ...tab, lastUsed: used.get(tab.url) ?? NOW })),
+  });
+  await start();
+  const store = await openStore();
+  await store.write({ put: [...scene.closed, ...(scene.snoozed ?? [])] });
+  await pretend.settle();
+  const marked = (await store.open()).flatMap((tab) => {
+    const mark = scene.marks?.[tab.title];
+    return mark ? [{ ...tab, ...mark }] : [];
+  });
+  await store.write({ put: marked });
   await pretend.settle();
   if (scene.unreadable) pretend.fail("database.open");
 
   setTheme(theme === "dark");
   document.body.style.cssText =
     "background: var(--page); padding: 24px; min-height: 100vh; box-sizing: border-box";
+  if (scene.at) history.replaceState(null, "", `#${scene.at}`);
+  if (scene.rules) document.body.style.padding = "0";
   root.render(
-    <div
-      style={{
-        width: 372,
-        margin: "0 auto",
-        overflow: "hidden",
-        borderRadius: 12,
-        boxShadow:
-          "0 14px 36px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 1px var(--line)",
-      }}
-    >
-      <Popup />
-    </div>,
+    scene.rules ? (
+      <RulesPage />
+    ) : (
+      <div
+        style={{
+          width: 372,
+          margin: "0 auto",
+          overflow: "hidden",
+          borderRadius: 12,
+          boxShadow:
+            "0 14px 36px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 1px var(--line)",
+        }}
+      >
+        <Popup />
+      </div>
+    ),
   );
   if (scene.type) typeInto(await until(() => document.querySelector("input")), scene.type);
-  await until(() => document.querySelector("[data-popup]")?.textContent?.includes(scene.shows));
+  await until(() =>
+    document.querySelector("[data-popup], [data-rules]")?.textContent?.includes(scene.shows),
+  );
   await document.fonts.ready;
   document.documentElement.dataset.scene = name;
 }

@@ -343,10 +343,10 @@ describe("stopping and starting the background code", () => {
     const remove = (from: string) => void chrome.tabs.remove(id).finally(() => answered.push(from));
     await pretend.start(() => remove("old"));
     pretend.stop();
+    // A second call closes the page that is still asking.
     await pretend.start(() => remove("new"));
-    expect(answered).toEqual([]);
+    await pretend.settle();
 
-    await pretend.answerLeaving(id, true);
     expect(addresses()).toEqual(["https://acme.example/"]);
     expect(answered).toEqual(["new"]);
   });
@@ -483,7 +483,9 @@ describe("dragging", () => {
       move: () => chrome.tabs.move(id, { index: 0 }),
       group: () => chrome.tabs.group({ tabIds: id, groupId }),
       groupUpdate: () => chrome.tabGroups.update(groupId, { title: "Orders" }),
+      groupMove: () => chrome.tabGroups.move(groupId, { index: 0 }),
       ungroup: () => chrome.tabs.ungroup(id),
+      discard: () => chrome.tabs.discard(id),
       remove: async () => {
         const [last] = (await chrome.tabs.query({})).slice(-1);
         await chrome.tabs.remove(last?.id ?? 0);
@@ -718,6 +720,46 @@ describe("quitting and starting Chrome", () => {
 });
 
 describe("what a person does", () => {
+  const ACME = "https://acme.example/";
+  const BIRCH = "https://birch.example/";
+  const groupsOf = () => pretend.tabs().map((tab) => tab.group);
+  const lookOf = async (title: string) => (await chrome.tabGroups.query({ title }))[0];
+
+  test("groups tabs, moves and renames the group, looks inside and ungroups", async () => {
+    const acme = idOf(ACME);
+    const birch = await pretend.person.open(BIRCH);
+    const cedar = await pretend.person.open("https://cedar.example/");
+
+    await pretend.person.group([birch], "Orders");
+    await pretend.person.group([cedar], "Orders");
+    expect(groupsOf()).toEqual([null, "Orders", "Orders"]);
+
+    await pretend.person.moveGroup("Orders", 0);
+    expect(pretend.tabs().map((tab) => tab.tabId)).toEqual([birch, cedar, acme]);
+
+    await pretend.person.renameGroup("Orders", "Invoices");
+    await pretend.person.openGroup("Invoices", false);
+    expect(await lookOf("Invoices")).toMatchObject({ collapsed: true });
+    await pretend.person.openGroup("Invoices", true);
+    expect(await lookOf("Invoices")).toMatchObject({ collapsed: false });
+
+    await pretend.person.ungroup(birch);
+    expect(groupsOf()).toEqual([null, "Invoices", null]);
+  });
+
+  test("pins a tab, and sound starts and stops", async () => {
+    const id = idOf(ACME);
+    const heard: unknown[] = [];
+    chrome.tabs.onUpdated.addListener((_, change) => heard.push(change));
+
+    await pretend.person.pin(id, true);
+    await pretend.person.sound(id, true);
+    await pretend.person.sound(id, true);
+    await pretend.person.sound(id, false);
+
+    expect(heard).toEqual([{ pinned: true }, { audible: true }, { audible: false }]);
+  });
+
   const events = () => {
     const heard: unknown[] = [];
     chrome.tabs.onCreated.addListener((tab) => heard.push(["created", tab.url, tab.pendingUrl]));
@@ -968,6 +1010,63 @@ describe("what a person does", () => {
   });
 });
 
+describe("a computer that sleeps", () => {
+  function watch() {
+    const fired: [string, number][] = [];
+    const note = (name: string) => fired.push([name, Date.now() - NOON]);
+    chrome.alarms.onAlarm.addListener((alarm) => note(alarm.name));
+    return { fired, note };
+  }
+
+  test("fires what fell due once it wakes, earliest first and not before", async () => {
+    const { fired, note } = watch();
+    await chrome.alarms.create("later", { when: NOON + 3 * MINUTE });
+    await chrome.alarms.create("tonight", { when: NOON + 90 * MINUTE });
+    setTimeout(note, MINUTE, "timeout");
+
+    pretend.sleep(60 * MINUTE);
+    expect(Date.now()).toBe(NOON + 60 * MINUTE);
+    expect(fired).toEqual([]);
+    await pretend.settle();
+
+    expect(fired).toEqual([
+      ["timeout", 60 * MINUTE],
+      ["later", 60 * MINUTE],
+    ]);
+  });
+
+  test("moves the clock on while the background code is stopped", async () => {
+    pretend.stop();
+    pretend.sleep(MINUTE);
+    expect(Date.now()).toBe(NOON + MINUTE);
+  });
+});
+
+describe("a timeout of a second or longer", () => {
+  test("waits for the pretend clock, and can be called off", async () => {
+    const fired: string[] = [];
+    setTimeout(() => fired.push("kept"), 5000);
+    const dropped = setTimeout(() => fired.push("dropped"), 5000);
+    clearTimeout(dropped);
+
+    await pretend.tick(4999);
+    expect(fired).toEqual([]);
+    await pretend.tick(1);
+    expect(fired).toEqual(["kept"]);
+  });
+
+  test("is lost when the background code stops", async () => {
+    const fired: string[] = [];
+    await pretend.start(() => void setTimeout(() => fired.push("old"), 5000));
+    pretend.stop();
+    await pretend.start(() => {});
+
+    await pretend.tick(MINUTE);
+
+    expect(fired).toEqual([]);
+  });
+});
+
 describe("messages", () => {
   test("reach a listener in the same page, which can answer later", async () => {
     chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
@@ -1061,7 +1160,7 @@ describe("what isn't covered", () => {
     ["chrome.storage.sync.get", () => chrome.storage.sync.get()],
     ["chrome.tabs.onZoomChange.addListener", () => chrome.tabs.onZoomChange.addListener(() => {})],
     ["chrome.tabs.query with audible", () => chrome.tabs.query({ audible: true })],
-    ["chrome.tabs.update with url", () => chrome.tabs.update(1, { url: "https://a.example/" })],
+    ["chrome.tabs.update with openerTabId", () => chrome.tabs.update(1, { openerTabId: 2 })],
     [
       "chrome.alarms.create with periodInMinutes",
       () => chrome.alarms.create({ periodInMinutes: 1 }),
@@ -1082,4 +1181,26 @@ test("removing it puts the real globals back", () => {
   expect([Date.now, globalThis.indexedDB, globalThis.chrome, globalThis.IDBKeyRange]).toEqual(
     before,
   );
+});
+
+test("unloading a tab asks nothing, though its page would ask before closing", async () => {
+  const id = await pretend.person.open("https://form.example/", { active: false });
+  pretend.asksBeforeLeaving(id);
+
+  const unloaded = await chrome.tabs.discard(id);
+
+  expect(unloaded).toMatchObject({ discarded: true, status: "unloaded" });
+});
+
+test("a second removal closes a page that is asking", async () => {
+  const id = await pretend.person.open("https://form.example/", { active: false });
+  pretend.asksBeforeLeaving(id);
+  const first = chrome.tabs.remove(id);
+  await pretend.settle();
+  expect(addresses()).toContain("https://form.example/");
+
+  await chrome.tabs.remove(id);
+  await first;
+
+  expect(addresses()).toEqual(["https://acme.example/"]);
 });

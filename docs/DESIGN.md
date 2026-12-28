@@ -8,7 +8,7 @@ Layby should feel calm and work well. It's a tool people glance at many times a 
 | --- | --- |
 | ![The popup in light mode](mocks/tabs.png) | ![The popup in dark mode](mocks/dark.png) |
 
-The review screens show the built popup with made-up tabs in light and dark. [Open the review screens](../HANDOFF.md#review-the-popup).
+The review screens show the built popup and Rules page with made-up tabs in light and dark. [Open the review screens](../HANDOFF.md#review-the-screens).
 
 ## Principles
 
@@ -42,7 +42,7 @@ A side track leaving the main line, which also looks a little like a browser tab
 - Never put lime text on a light surface. It's too faint to read, so use `--accent-text`.
 - The prototype's checks confirm 4.5:1 contrast or better for the text pairs in both modes.
 - Light or dark follows the system. The switch in the prototype is only for looking at both.
-- Tab groups use Chrome's own colours, because Chrome allows only nine. Grey is kept for Dormant.
+- Tab groups use Chrome's own colours, because Chrome allows only nine. Grey is kept for Dormant. A new group takes the first of orange, purple, blue, pink, green, yellow, red and cyan that isn't in use.
 - **Before a store release,** shift the lime slightly. Another company already uses this exact shade.
 
 ## Type and icons
@@ -70,6 +70,9 @@ A side track leaving the main line, which also looks a little like a browser tab
 | Rule | A sentence: "Site is **localhost** → **Claude**, closes after 12 hours" | [rules](mocks/rules.png) |
 | Rule editor | Finishes the same sentence with dropdowns, and shows live matches beside it | [editor](mocks/rule-editor.png) |
 | Snooze grid | Seven days by three times. Typing and pressing stay in step | [snooze](mocks/snooze.png) |
+| Order chips | Drag one, or press Left and Right to move the focused chip. Its new place is read out | [rules](mocks/rules.png) |
+| Toolbar dot | A lime dot on near-black when a snoozed tab returns. It goes when the popup opens | |
+| First week's list | "Closing starts on Monday, 2:00 pm.", then rows like the closed list, each saying why, such as "Unused for 3 days" | No mock |
 
 Dropdowns in the mocks are the browser's own. In the product they're Base UI, styled to look the same.
 

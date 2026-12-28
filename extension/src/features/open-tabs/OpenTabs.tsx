@@ -1,35 +1,38 @@
-import { now } from "../../chrome/clock";
+import { shownAddress } from "@layby/shared";
 import { faviconUrl } from "../../chrome/favicon";
-import type { OpenTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";
-import { ago } from "./ago";
+import css from "./OpenTabs.module.css";
+import type { Section } from "./sections";
 
-export function OpenTabs(props: { tabs: OpenTab[]; onOpen: (key: string) => void }) {
-  if (props.tabs.length === 0) return null;
-  const time = now();
-  // The current tab isn't in this list, so an active one is in front in another window.
-  const used = (tab: OpenTab) => (tab.active ? time : tab.lastUsed);
-  return (
-    <section>
-      <h2>Recently used</h2>
+export function OpenTabs(props: {
+  sections: Section[];
+  onOpen: (key: string) => void;
+  /** Opens a snoozed tab now. */
+  onWake: (key: string, title: string) => void;
+}) {
+  return props.sections.map(({ title: heading, rows }) => (
+    <section key={heading}>
+      <h2>{heading}</h2>
       <RowList
-        rows={props.tabs.toSorted((a, b) => used(b) - used(a))}
-        keyOf={(tab) => tab.key}
-        render={(tab) => {
+        rows={rows}
+        keyOf={({ tab }) => `${tab.state}:${tab.key}`}
+        render={({ tab, value, soon, dormant }) => {
           const title = tab.title || shownAddress(tab.url);
           return (
             <TabRow
               icon={faviconUrl(tab.url)}
               title={title}
               titleText={title}
-              value={tab.pinned ? "Pinned" : ago(used(tab), time)}
-              onOpen={() => props.onOpen(tab.key)}
+              detail={dormant ? "Dormant" : undefined}
+              value={soon ? <span className={css.soon}>{value}</span> : value}
+              onOpen={() =>
+                tab.state === "open" ? props.onOpen(tab.key) : props.onWake(tab.key, title)
+              }
             />
           );
         }}
       />
     </section>
-  );
+  ));
 }

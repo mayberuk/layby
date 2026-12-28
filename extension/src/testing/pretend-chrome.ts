@@ -1,9 +1,11 @@
+import { createAction } from "./action";
 import { createAlarms } from "./alarms";
 import { covered } from "./covered";
 import { createDatabase } from "./database";
 import { createRuntime, drawIcons } from "./runtime";
 import { createStorage } from "./storage";
 import { createTabs, type PretendTab } from "./tabs";
+import { createTimeouts } from "./timeouts";
 import { type Call, createWire } from "./wire";
 
 export type { Call, PretendTab };
@@ -15,6 +17,8 @@ export type PretendChrome = {
   settle(): Promise<void>;
   /** Moves the clock, firing each timer at its own time. With no background code, timers wait. */
   tick(ms: number): Promise<void>;
+  /** The computer sleeps. Timers that fell due meanwhile fire once it wakes. */
+  sleep(ms: number): void;
   stop(): void;
   /** Stops the background code the next time it makes this call. */
   stopAt(call: Call, when: "before" | "after"): void;
@@ -45,6 +49,18 @@ export type PretendChrome = {
     close(tabId: number): Promise<void>;
     closeWindow(windowId: number): Promise<void>;
     reopenLast(): Promise<number>;
+    /** Opens a link behind, as Ctrl-click does. */
+    link(fromTabId: number, url: string): Promise<number>;
+    group(tabIds: number[], title: string): Promise<void>;
+    ungroup(tabId: number): Promise<void>;
+    moveGroup(title: string, index: number): Promise<void>;
+    renameGroup(title: string, to: string): Promise<void>;
+    /** Opens or closes a group. Looking inside makes no tab active. */
+    openGroup(title: string, open: boolean): Promise<void>;
+    pin(tabId: number, pinned: boolean): Promise<void>;
+    sound(tabId: number, on: boolean): Promise<void>;
+    /** Presses a keyboard shortcut, by its name in the manifest. */
+    command(name: string): Promise<void>;
   };
   /** Puts the real globals back. */
   remove(): void;
@@ -70,7 +86,10 @@ function replaceGlobals(replacements: Record<string, unknown>): () => void {
   };
 }
 
-/** Replaces `chrome`, `indexedDB`, `Date.now()` and the `href` of icons until `remove` is called. */
+/**
+ * Replaces `chrome`, `indexedDB`, `Date.now()`, long timeouts and the `href` of icons until
+ * `remove` is called.
+ */
 export function pretendChrome(
   start: { now?: number; windows?: PretendTab[][] } = {},
 ): PretendChrome {
@@ -84,9 +103,12 @@ export function pretendChrome(
   const local = createStorage(wire);
   const session = createStorage(wire);
   const runtime = createRuntime(wire);
+  const action = createAction(wire);
+  const timeouts = createTimeouts(now);
   let background: "never started" | "running" | "stopped" | "after restart" = "never started";
   wire.onStop(() => {
     background = "stopped";
+    timeouts.empty();
   });
 
   const realNow = Date.now;
@@ -97,24 +119,35 @@ export function pretendChrome(
       windows: covered("chrome.windows", tabs.windowsApi),
       alarms: covered("chrome.alarms", alarms.api),
       runtime: covered("chrome.runtime", runtime.api),
+      action: covered("chrome.action", action.actionApi),
+      commands: covered("chrome.commands", action.commandsApi),
       storage: covered("chrome.storage", {
         local: covered("chrome.storage.local", local.api),
         session: covered("chrome.storage.session", session.api),
       }),
     }),
     ...createDatabase(wire),
+    ...timeouts.globals,
   });
   Date.now = now;
   const stopDrawingIcons = drawIcons();
 
-  async function fireUntil(time: number): Promise<void> {
-    for (;;) {
-      const alarm = wire.isStopped() ? undefined : alarms.due(time);
-      if (!alarm) return;
+  /** Fires the next alarm or timeout due by `time`, if there is one. */
+  function fireNext(time: number): boolean {
+    if (wire.isStopped()) return false;
+    const alarm = alarms.due(time);
+    const timeout = timeouts.due(time);
+    if (alarm && (!timeout || alarm.scheduledTime <= timeout.at)) {
       clock = Math.max(clock, alarm.scheduledTime);
       alarms.fire(alarm);
-      await wire.settle();
+    } else if (timeout) {
+      clock = Math.max(clock, timeout.at);
+      timeouts.remove(timeout.id);
+      wire.post(timeout.run);
+    } else {
+      return false;
     }
+    return true;
   }
 
   async function byHand<T>(act: () => T): Promise<T> {
@@ -141,8 +174,12 @@ export function pretendChrome(
     async tick(ms) {
       const until = clock + ms;
       await wire.settle();
-      await fireUntil(until);
+      while (fireNext(until)) await wire.settle();
       clock = until;
+    },
+    sleep(ms) {
+      clock += ms;
+      while (fireNext(clock));
     },
     stop: () => wire.stop(),
     stopAt: wire.stopAt,
@@ -168,6 +205,15 @@ export function pretendChrome(
       close: (tabId) => byHand(() => tabs.person.close(tabId)),
       closeWindow: (windowId) => byHand(() => tabs.person.closeWindow(windowId)),
       reopenLast: () => byHand(() => tabs.person.reopenLast()),
+      link: (fromTabId, url) => byHand(() => tabs.person.link(fromTabId, url)),
+      group: (tabIds, title) => byHand(() => tabs.person.group(tabIds, title)),
+      ungroup: (tabId) => byHand(() => tabs.person.ungroup(tabId)),
+      moveGroup: (title, index) => byHand(() => tabs.person.moveGroup(title, index)),
+      renameGroup: (title, to) => byHand(() => tabs.person.renameGroup(title, to)),
+      openGroup: (title, open) => byHand(() => tabs.person.openGroup(title, open)),
+      pin: (tabId, pinned) => byHand(() => tabs.person.pin(tabId, pinned)),
+      sound: (tabId, on) => byHand(() => tabs.person.sound(tabId, on)),
+      command: (name) => byHand(() => action.command(name)),
     },
     remove() {
       if (current !== chrome) return;

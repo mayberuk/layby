@@ -1,4 +1,4 @@
-export type Changed = "open" | "closed";
+export type Changed = "open" | "closed" | "settings";
 
 const CHANNEL = "layby";
 

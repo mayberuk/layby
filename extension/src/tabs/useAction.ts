@@ -1,0 +1,112 @@
+import type { Edit } from "@layby/shared";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ask } from "../chrome/messages";
+import type { Answer, Ask, Problem } from "./messages";
+
+const PROBLEMS: Record<Problem, string> = {
+  gone: "That tab is no longer there.",
+  moved: "You’ve grouped that tab since, so it stays there.",
+  dragging: "Chrome is busy while a tab is dragged. Try again.",
+  "cannot-open": "Chrome won’t open this address.",
+  "not-saved": "That couldn’t be saved, so nothing changed.",
+  failed: "That didn’t work. Try again.",
+};
+
+function editDone(edit: Edit): string {
+  switch (edit.type) {
+    case "delete-rule":
+      return "Rule deleted.";
+    case "move-rule":
+      return "Rule moved.";
+    case "order":
+    case "move-chip":
+      return "Tab order saved.";
+    case "limits":
+      return "Time limits saved.";
+    case "links-join":
+      return "Links setting saved.";
+    case "batch":
+      return edit.edits.some(({ type }) => type === "delete-rule")
+        ? "Rule deleted."
+        : "Rule saved.";
+    case "pin-site":
+      return "This site is always pinned now.";
+    case "save-rule":
+    case "rename-group":
+      return "Rule saved.";
+  }
+}
+
+type Extra = { label: string; onPress: () => void };
+type Shown = { text: string; undo: string | null; extra?: Extra };
+
+const failed: Answer = { ok: false, problem: "failed" };
+// A Chrome call can hang for good, and every later press waits on this one.
+const GIVE_UP_AFTER = 10_000;
+
+const answerTo = (message: Ask) =>
+  Promise.race([
+    ask(message),
+    new Promise<Answer>((resolve) => setTimeout(resolve, GIVE_UP_AFTER, failed)),
+  ]);
+
+export function useAction() {
+  const [shown, setShown] = useState<Shown | null>(null);
+  /** The last action asked for, until it's answered. */
+  const waiting = useRef<Promise<boolean> | null>(null);
+
+  async function send(
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+  ): Promise<boolean> {
+    let asked: Ask | null = null;
+    const answer = await Promise.resolve()
+      .then(message)
+      .then((ready) => answerTo((asked = ready)))
+      .catch(() => failed);
+    let next: Shown | null = null;
+    if (!answer.ok) {
+      // A failed undo is kept by the background code, so it has to stay on offer.
+      const sent = asked as Ask | null;
+      const isFinal = answer.problem === "gone" || answer.problem === "moved";
+      const retry = sent?.do === "undo" && !isFinal ? sent.id : null;
+      next = { text: PROBLEMS[answer.problem], undo: retry };
+    } else if (answer.undo !== null) next = { text: done, undo: answer.undo, extra };
+    // An edit that changed nothing leaves the last change's Undo on offer.
+    const isUnchanged = answer.ok && answer.undo === null && (asked as Ask | null)?.do === "edit";
+    // Rendered before returning, so that the caller can move the focus to Undo.
+    flushSync(() => setShown((last) => (isUnchanged && last?.undo ? last : next)));
+    return answer.ok;
+  }
+
+  function inTurn(
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+  ): Promise<boolean> {
+    const before = waiting.current;
+    const mine = before
+      ? before.then(() => send(message, done, extra))
+      : send(message, done, extra);
+    waiting.current = mine;
+    // Registered before the caller's own handler, so the caller can ask for the next one at once.
+    void mine.finally(() => {
+      if (waiting.current === mine) waiting.current = null;
+    });
+    return mine;
+  }
+
+  /** False when the action failed, or was dropped because another is still waiting. */
+  const run = (message: () => Ask | Promise<Ask>, done: string, extra?: Extra): Promise<boolean> =>
+    waiting.current ? Promise.resolve(false) : inTurn(message, done, extra);
+
+  /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
+  const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
+
+  /** A message about something the popup decided itself, so there's nothing to undo. */
+  const say = (text: string) => setShown({ text, undo: null });
+
+  return { shown, run, edit, say, hide: () => setShown(null) };
+}

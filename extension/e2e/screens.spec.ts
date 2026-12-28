@@ -28,6 +28,9 @@ for (const scene of [
   "closed-cleared",
   "pinned",
   "reopened",
+  "snooze",
+  "back",
+  "first-week",
 ]) {
   for (const { suffix, surface, scheme } of themes) {
     test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
@@ -46,23 +49,167 @@ for (const scene of [
   }
 }
 
-test("the other open tabs are listed last used first", async ({ page }) => {
+const rulesScenes = ["rules", "rule-editor", "rule-new", "rule-pin", "rules-empty", "rules-long"];
+
+for (const scene of rulesScenes) {
+  for (const { suffix, surface, scheme } of themes) {
+    test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const errors = await open(page, `${scene}${suffix}`);
+
+      await expect(page.locator("[data-rules]")).toHaveCSS("background-color", surface);
+      // A dropdown's hidden input isn't pressed, and a checkbox is pressed by its whole label.
+      const sizes = await page
+        .locator(
+          'button, input:not([aria-hidden="true"]):not([type="checkbox"]), a[href], select, label:has(input[type="checkbox"])',
+        )
+        .evaluateAll((found) => found.map((each) => each.getBoundingClientRect().toJSON()));
+      expect(sizes.length).toBeGreaterThan(0);
+      expect(sizes.filter(({ width, height }) => width < 24 || height < 24)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+const savedRows = (page: Page) => page.locator("[data-rule]");
+const anyOther = (page: Page) => page.getByRole("listitem").filter({ hasText: "Any other tab" });
+
+test("the Rules page lists the made-up rules, what they match, and the order", async ({ page }) => {
+  await open(page, "rules");
+
+  await expect(savedRows(page)).toHaveText([
+    /gitlab\.acme\.example\/pay\/\*.*Reviews.*closes after 3 days.*3 open$/,
+    /localhost.*Claude.*closes after 12 hours.*1 open$/,
+    /docs\.example\.com or pgnotes\.example.*Reading.*closes after 2 weeks.*1 open$/,
+    /on sale.*Errands.*closes after 3 days.*1 open$/,
+    /search\.example.*closes after 2 hours.*1 open$/,
+    /calendar\.example.*pinned.*1 open$/,
+  ]);
+  await expect(anyOther(page)).toContainText("2 open");
+  await expect(page.locator("button[draggable=true]")).toHaveText([
+    "Reviews",
+    "Claude",
+    "Reading",
+    "Errands",
+    "Other tabs",
+    "Dormant",
+  ]);
+  await expect(page.getByText("Links from other apps")).toHaveCount(0);
+});
+
+test("the editor scene has the mock's two conditions and their matches", async ({ page }) => {
+  await open(page, "rule-editor");
+
+  await expect(page.getByRole("button", { name: "anything" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Value for “title contains”" })).toHaveValue(
+    "retry",
+  );
+  await expect(page.getByRole("combobox", { name: "And or or" })).toHaveText("or");
+  await expect(page.locator("li", { hasText: /(Open|Closed)$/ })).toHaveText([
+    "!471 Retry backoffOpen",
+    "!482 Fix flaky testOpen",
+    "!479 Rate limitsOpen",
+    "Retry design docOpen",
+    "!465 Idempotency keysClosed",
+  ]);
+});
+
+test("the new-rule scene offers the open tabs, and the pin scene the pinning rule", async ({
+  page,
+}) => {
+  await open(page, "rule-new");
+  await expect(page.getByRole("heading", { name: "Start from a tab" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Go time package/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Has a rule$/ })).toHaveCount(8);
+
+  await open(page, "rule-pin");
+  await expect(page.getByText("Pinned tabs come first")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Value for “site is”" })).toHaveValue(
+    "calendar.example",
+  );
+});
+
+test("with no rules only the Any other tab row and the button show", async ({ page }) => {
+  await open(page, "rules-empty");
+
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(anyOther(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "New tab rule" })).toBeVisible();
+});
+
+test("a very long pattern and group name stay inside a narrow page", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await open(page, "rules-long");
+
+  const widest = await page.evaluate(() =>
+    Math.max(
+      ...[...document.querySelectorAll("main *")].map((each) => each.getBoundingClientRect().right),
+    ),
+  );
+  expect(widest).toBeLessThanOrEqual(600);
+});
+
+test("the other open tabs are listed by when they close", async ({ page }) => {
   await open(page, "tabs");
 
   await expect(page.getByRole("region", { name: "Current tab" })).toHaveText(
-    "!471 Retry backoffReviewsPin",
+    "!471 Retry backoffReviews, closes after 3 days unusedEdit ruleSnoozeKeepPin",
   );
-  await expect(page.getByRole("heading", { name: "Recently used" })).toBeVisible();
+  await expect(page.getByRole("heading")).toHaveText(["Closes today", "Closes tomorrow", "Later"]);
   await expect(page.locator("[data-row]")).toHaveText([
-    "Go time packageJust now",
-    "jitter vs backoff1 h ago",
-    "localhost:41003 h ago",
+    "jitter vs backoff42 min",
+    "localhost:41009 h",
+    "!479 Rate limits14 h",
+    "Q1 keyboard, on sale2 days",
+    "Backoff in Go, explainedDormant2 days",
+    "!482 Fix flaky test3 days",
+    "Go time package3 days",
+    "Retry design doc12 days",
     "Calendar, this weekPinned",
-    "!482 Fix flaky test9 h ago",
-    "Backoff in Go, explained16 h ago",
-    "Q1 keyboard, on sale1 day ago",
-    "Retry design doc1 day ago",
-    "!479 Rate limits2 days ago",
+  ]);
+  // Times under 10 hours are ink and heavier.
+  await expect(page.getByText("42 min")).toHaveCSS("font-weight", "600");
+  await expect(page.getByText("14 h")).toHaveCSS("font-weight", "400");
+});
+
+test("a returned tab is first, and search says which tabs are dormant", async ({ page }) => {
+  await open(page, "back");
+
+  await expect(page.getByRole("heading").first()).toHaveText("Just back");
+  await expect(page.locator("[data-row]").first()).toHaveText(
+    "!471 Retry backoffSnoozed until now",
+  );
+
+  await page.getByRole("textbox").fill("explained");
+  await expect(page.locator("[data-row]").first()).toHaveText(/Dormant$/);
+});
+
+test("the snooze scene spells out tomorrow morning", async ({ page }) => {
+  await open(page, "snooze");
+
+  await expect(page.getByRole("button", { name: "Snooze until tomorrow, 9:00 am" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Find any tab, open or closed" })).toHaveCount(0);
+});
+
+test("the last open tab is not snoozed", async ({ page }) => {
+  await open(page, "empty");
+
+  await page.getByRole("button", { name: "Snooze", exact: true }).click();
+  await page.getByRole("button", { name: "Snooze until tomorrow, 9:00 am" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("That’s your last open tab, so it stays.");
+  await expect(page.getByRole("region", { name: "Current tab" })).toContainText("Retry backoff");
+});
+
+test("the first week's list says when closing starts and why each is on it", async ({ page }) => {
+  await open(page, "first-week");
+
+  await expect(page.getByRole("heading", { name: "Would have closed" })).toBeVisible();
+  // Two days into the week that began on Sunday 27 December.
+  await expect(page.getByText("Closing starts on Sunday, 2:10 pm.")).toBeVisible();
+  await expect(page.locator("[data-row]")).toHaveText([
+    "Invoice 2041 for Bright CoUnused for 3 days",
+    "Connection pool limits, explainedUnused for 3 days",
   ]);
 });
 
@@ -72,9 +219,16 @@ test("search results show title, address and state, open ones first", async ({ p
   await expect(page.locator("li")).toHaveText([
     "!471 Retry backoffgitlab.acme.example/pay/471Open",
     "jitter vs backoffsearch.example/?q=jitterOpen",
+    "Backoff with jittergoblog.example/jitterSnoozed",
     "Backoff in Go, explainedgoblog.example/backoffClosed",
   ]);
-  await expect(page.locator("mark")).toHaveText(["backoff", "backoff", "Backoff", "backoff"]);
+  await expect(page.locator("mark")).toHaveText([
+    "backoff",
+    "backoff",
+    "Backoff",
+    "Backoff",
+    "backoff",
+  ]);
 });
 
 test("with no other tabs there is only the current one, and no heading", async ({ page }) => {
@@ -111,20 +265,20 @@ test("the closed list is newest first and says why each closed", async ({ page }
 test("after Clear all there is one line of text and the message with Undo", async ({ page }) => {
   await open(page, "closed-cleared");
 
-  await expect(page.getByText("Tabs you close are kept here.")).toBeVisible();
+  await expect(page.getByText("Tabs you or the timer close are kept here.")).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("4 closed tabs cleared.Undo");
   await expect(page.getByRole("button", { name: "Clear all" })).toHaveCount(0);
   await expect(page.locator("li")).toHaveCount(0);
 });
 
-test("a pinned current tab has its button pressed and offers Undo", async ({ page }) => {
+test("a pinned current tab has its button pressed and offers to pin the site", async ({ page }) => {
   await open(page, "pinned");
 
   await expect(page.getByRole("button", { name: "Pinned", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("status")).toHaveText("Pinned.Undo");
+  await expect(page.getByRole("status")).toHaveText("Pinned.Always pin this siteUndo");
 });
 
 test("reopening goes back to the tabs with a message", async ({ page }) => {

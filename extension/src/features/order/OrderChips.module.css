@@ -1,0 +1,69 @@
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pinned,
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.pinned {
+  color: var(--muted);
+}
+
+.chip {
+  max-width: 100%;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: inherit;
+  font-family: inherit;
+  cursor: grab;
+}
+
+.chip:hover {
+  background: var(--hover);
+}
+
+.chip.over {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.chip svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.group {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--group);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* Read out, not seen. */
+.said {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

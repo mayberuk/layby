@@ -15,6 +15,37 @@
 
 .actions {
   display: flex;
+  gap: 8px;
+}
+
+.actions > * {
+  flex: 1;
+}
+
+.under {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rule {
+  flex: none;
+  min-height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rule:hover {
+  color: var(--ink);
 }
 
 .icon {
@@ -42,6 +73,8 @@
 }
 
 .detail {
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
   font-size: 12.5px;
 }

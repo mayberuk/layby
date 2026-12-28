@@ -19,6 +19,8 @@ export type Store = {
   /** Newest first. */
   closed(): Promise<ClosedTab[]>;
   closedCount(): Promise<number>;
+  /** Soonest first. */
+  snoozed(): Promise<SnoozedTab[]>;
   get(keys: string[]): Promise<SavedTab[]>;
   /** Closed and snoozed tabs with one of these addresses, newest first. */
   away(urls: string[]): Promise<(ClosedTab | SnoozedTab)[]>;
@@ -74,6 +76,11 @@ export async function openStore(): Promise<Store> {
     },
 
     closed,
+
+    async snoozed() {
+      const rows = await db.getAllFromIndex("tabs", "until");
+      return readAll(rows).filter((tab) => tab.state === "snoozed");
+    },
 
     async closedCount() {
       // Not the index's count, which includes rows that can't be read.

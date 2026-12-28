@@ -1,0 +1,22 @@
+.section {
+  margin-top: 28px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 650;
+}
+
+.note {
+  margin: -8px 0 12px;
+  color: var(--muted);
+}

@@ -1,13 +1,30 @@
 import { safeParse } from "valibot";
 import { expect, test } from "vite-plus/test";
-import { newSettings, SettingsSchema } from "./index";
+import { COLORS, LIMITS, newSettings, newShared, SettingsSchema, SharedSchema } from "./index";
 
-test("new settings store version 1 and the supplied installation time", () => {
-  const expected = { version: 1, installedAt: 5 };
+const untouched = {
+  changedAt: 0,
+  rules: [],
+  groups: [],
+  order: ["other", "dormant"],
+  dormantAfter: 43_200_000,
+  closeAfter: 259_200_000,
+  linksJoinGroup: false,
+};
+
+test("new settings store version 1, the supplied installation time and untouched rules", () => {
+  const expected = { version: 1, installedAt: 5, shared: untouched };
   const { success, output } = safeParse(SettingsSchema, expected);
 
   expect(newSettings(5)).toStrictEqual(expected);
   expect({ success, output }).toStrictEqual({ success: true, output: expected });
+});
+
+test("a stored value without shared settings gets untouched ones", () => {
+  const { output } = safeParse(SettingsSchema, { version: 1, installedAt: 5 });
+
+  expect(output).toStrictEqual({ version: 1, installedAt: 5, shared: untouched });
+  expect(newShared()).toStrictEqual(untouched);
 });
 
 test.each([
@@ -15,4 +32,28 @@ test.each([
   ["unknown version", { version: 2, installedAt: 5 }],
 ])("settings reject %s", (_, raw) => {
   expect(safeParse(SettingsSchema, raw).success).toBe(false);
+});
+
+test("the time limits are those in the spec, and grey is never a group colour", () => {
+  expect(LIMITS).toEqual([
+    1_200_000, 7_200_000, 43_200_000, 86_400_000, 259_200_000, 1_209_600_000,
+  ]);
+  expect(COLORS).toEqual(["orange", "purple", "blue", "pink", "green", "yellow", "red", "cyan"]);
+});
+
+test.each([
+  ["orange", true],
+  ["grey", false],
+  ["teal", false],
+])("a %s group passes the schema: %s", (color, passes) => {
+  const shared = { ...untouched, groups: [{ id: "g0", name: "Orders", color }] };
+
+  expect(safeParse(SharedSchema, shared).success).toBe(passes);
+});
+
+test("a stored rule without a kind is a tab rule, and keeps never close", () => {
+  const rule = { id: "a", any: false, conditions: [], then: { close: null } };
+  const { output } = safeParse(SharedSchema, { ...untouched, rules: [rule] });
+
+  expect(output).toStrictEqual({ ...untouched, rules: [{ ...rule, when: "tab" }] });
 });

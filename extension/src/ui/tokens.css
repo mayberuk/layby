@@ -10,6 +10,16 @@
   --hover: #f0f2f4;
   --accent-text: #5a6100;
   --highlight: #eef79a;
+  /* Close to Chrome's group colours, and light enough for --on-accent text. */
+  --group-grey: #9aa0a6;
+  --group-orange: #fa903e;
+  --group-purple: #b57bf5;
+  --group-blue: #5b9bf8;
+  --group-pink: #f364ad;
+  --group-green: #3bab5a;
+  --group-yellow: #f9ab00;
+  --group-red: #ee675c;
+  --group-cyan: #1fa9b8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,5 +32,14 @@
     --hover: #25282c;
     --accent-text: #e4f222;
     --highlight: #4d5310;
+    --group-grey: #bdc1c6;
+    --group-orange: #fcad70;
+    --group-purple: #c58af9;
+    --group-blue: #8ab4f8;
+    --group-pink: #ff8bcb;
+    --group-green: #81c995;
+    --group-yellow: #fdd663;
+    --group-red: #f28b82;
+    --group-cyan: #78d9ec;
   }
 }

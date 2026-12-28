@@ -1,7 +1,9 @@
 import * as v from "valibot";
 import { now } from "../chrome/clock";
+import { loadSettings } from "../chrome/settings";
 import {
   currentWindowId,
+  type LiveTab,
   openTab,
   type Place,
   placeTab,
@@ -21,17 +23,32 @@ import {
   type SnoozedTab,
   type Undo,
 } from "./saved-tab";
+import { saveShared } from "./shared";
 
 export const UNDO_LASTS = 10 * 60_000;
 
 type AwayTab = ClosedTab | SnoozedTab;
-type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "movedByHand" | "dormant">;
+type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "putIn" | "parkedIn" | "movedByHand" | "dormant">;
 
-const NO_MARKS: Marks = { kept: false, pinnedBy: null, movedByHand: false, dormant: false };
-/** Only these four. A whole record would also bring its state and tab id. */
-const marksOf = ({ kept, pinnedBy, movedByHand, dormant }: OpenTab): Marks => ({
+const NO_MARKS: Marks = {
+  kept: false,
+  pinnedBy: null,
+  putIn: undefined,
+  parkedIn: undefined,
+  movedByHand: false,
+  dormant: false,
+};
+/** Only these. A whole record would also bring its state and tab id. */
+const marksOf = (
+  { kept, pinnedBy, putIn, parkedIn, movedByHand, dormant, group }: OpenTab,
+  live: LiveTab[],
+): Marks => ({
   kept,
   pinnedBy,
+  putIn,
+  // When the group has gone, putting the tab back makes a new one.
+  parkedIn:
+    parkedIn === undefined || live.some((tab) => tab.group?.id === group?.id) ? parkedIn : "new",
   movedByHand,
   dormant,
 });
@@ -39,6 +56,13 @@ const marksOf = ({ kept, pinnedBy, movedByHand, dormant }: OpenTab): Marks => ({
 export function undoFor(before: SavedTab[], now: number): Undo {
   return { id: crypto.randomUUID(), madeAt: now, before };
 }
+
+/** Whether undoing would take a tab out of a group the person has put it in since. */
+const isRegrouped = (tab: OpenTab, before: OpenTab) =>
+  tab.group !== null &&
+  tab.group.id !== before.group?.id &&
+  !tab.putIn &&
+  tab.parkedIn === undefined;
 
 const isOver = (undo: Undo) => now() - undo.madeAt >= UNDO_LASTS;
 
@@ -61,7 +85,7 @@ export async function answering(work: () => Promise<Answer>): Promise<Answer> {
   try {
     return await work();
   } catch (error) {
-    // Only the database throws these. Chrome's refusals are plain errors.
+    // Only a failed save throws these. Chrome's refusals are plain errors.
     const problem: Problem = error instanceof DOMException ? "not-saved" : refusal(error);
     if (problem === "not-saved" || problem === "failed") {
       console.error("Layby couldn't do what a page asked.", error);
@@ -111,6 +135,8 @@ async function openAgain(
       tabId,
       windowId,
       active: false,
+      // Its record has the place it left, so the comparison would take this one for a move.
+      moving: true,
     });
     await store.write({ put: [record] });
   } catch (error) {
@@ -218,7 +244,20 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
   return answering(async () => {
     const { store } = keeper;
     const saved = await store.undo();
-    if (saved?.id !== id || isOver(saved)) return { ok: false, problem: "gone" };
+    if (saved && isOver(saved)) {
+      // Its timer was missed.
+      await dropUndo(keeper);
+      return { ok: false, problem: "gone" };
+    }
+    if (saved?.id !== id) return { ok: false, problem: "gone" };
+    if (saved.shared) {
+      const at = now();
+      const { shared } = await loadSettings(at);
+      // Later than the value it replaces, so that it wins in the other profiles too.
+      const changedAt = Math.max(at, shared.changedAt + 1);
+      await saveShared(keeper, { ...saved.shared, changedAt }, null, at);
+      return { ok: true, undo: null };
+    }
 
     const { live } = await keeper.sync();
     const keys = saved.before.map((tab) => tab.key);
@@ -234,6 +273,8 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
         // A tab that moved on and was closed has this key now, and stays listed.
         else if (tab && tab.url !== before.url) put.push({ ...before, key: `${before.key}:${id}` });
         else put.push(before);
+      } else if (tab?.state === "open" && isRegrouped(tab, before)) {
+        return { ok: false, problem: "moved" };
       } else if (tab?.state === "open") toPlace.push({ before, tab });
       else if (tab) toOpen.push({ before, tab });
       else return { ok: false, problem: "gone" };
@@ -243,8 +284,20 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const problem = await sendBack(keeper, toSendBack, id);
       if (problem) return { ok: false, problem };
     }
-    for (const { before, tab } of toOpen) await openAgain(keeper, tab, before, marksOf(before));
+    for (const { before, tab } of toOpen)
+      await openAgain(keeper, tab, before, marksOf(before, live));
 
+    // Marked as Layby's own moves, or a stop halfway would leave them looking like the person's.
+    const asMoving = toPlace.map(({ tab }) => ({ ...tab, moving: true }));
+    if (asMoving.length > 0) {
+      const placing = toPlace.map(({ before, tab }) => ({
+        ...tab,
+        putIn: before.putIn,
+        parkedIn: marksOf(before, live).parkedIn,
+        moving: true,
+      }));
+      await store.write({ put: placing });
+    }
     try {
       for (const { before, tab } of toPlace) {
         const isWindowThere = live.some(({ windowId }) => windowId === before.windowId);
@@ -263,9 +316,12 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       }
       if (put.length > 0) await store.write({ put, undo: null });
     } catch (error) {
-      for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
       // A comparison may have saved the tab as placed, and dropped marks that went with that.
-      await store.write({ put: toPlace.map(({ tab }) => tab) }).catch(() => {});
+      await store.write({ put: asMoving }).catch(() => {});
+      for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
+      // A refused change causes no event, so nothing else would clear the marks before the
+      // person's next move.
+      await keeper.sync().catch(() => {});
       throw error;
     }
     if (put.length === 0) await dropUndo(keeper);

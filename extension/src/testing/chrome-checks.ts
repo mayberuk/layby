@@ -198,6 +198,27 @@ export const chromeChecks: ChromeCheck[] = [
     expected: { inside: true, outside: -1 },
   },
   {
+    name: "a grouped tab moved between two of another group joins it, and can be put back",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      const c = await chrome.tabs.create({ url, active: false });
+      const d = await chrome.tabs.create({ url, active: false });
+      const own = await chrome.tabs.group({ tabIds: [a.id!, b.id!] });
+      const other = await chrome.tabs.group({ tabIds: [c.id!, d.id!] });
+      const moved = await chrome.tabs.move(b.id!, { index: c.index });
+      await chrome.tabs.group({ tabIds: b.id!, groupId: own });
+      const after = await Promise.all([a, b, c, d].map((tab) => chrome.tabs.get(tab.id!)));
+      await chrome.tabs.remove([a.id!, b.id!, c.id!, d.id!]);
+      return {
+        joined: moved.groupId === other,
+        back: after.map((tab) => [own, other].indexOf(tab.groupId)),
+      };
+    },
+    expected: { joined: true, back: [0, 0, 1, 1] },
+  },
+  {
     name: "closing a grouped tab says it left the group, then that it's gone",
     run: async () => {
       const url = chrome.runtime.getURL("icon/16.png");
@@ -561,5 +582,300 @@ export const chromeChecks: ChromeCheck[] = [
       };
     },
     expected: { same: true, shape: "chrome-extension://ID/popup.html", own: true },
+  },
+  {
+    name: "a group moved past a tab moves its tabs one by one, then says the group moved",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const ids: number[] = [];
+      for (let count = 0; count < 4; count++) {
+        ids.push((await chrome.tabs.create({ url, active: false })).id!);
+      }
+      const [a, b, c, d] = ids as [number, number, number, number];
+      const groupId = await chrome.tabs.group({ tabIds: [a, b] });
+      const start = (await chrome.tabs.get(a)).index;
+      const heard: unknown[] = [];
+      const tabMoved = (id: number, { fromIndex, toIndex }: chrome.tabs.OnMovedInfo) =>
+        void heard.push([ids.indexOf(id), fromIndex - start, toIndex - start]);
+      const groupMoved = ({ id }: chrome.tabGroups.TabGroup) =>
+        void heard.push(["group", id === groupId]);
+      chrome.tabs.onMoved.addListener(tabMoved);
+      chrome.tabGroups.onMoved.addListener(groupMoved);
+      const move = async (index: number) => {
+        await chrome.tabGroups.move(groupId, { index });
+        return heard.splice(0);
+      };
+      const right = await move(start + 1);
+      const left = await move(start);
+      const same = await move(start);
+      chrome.tabs.onMoved.removeListener(tabMoved);
+      chrome.tabGroups.onMoved.removeListener(groupMoved);
+
+      const refusal = (index: number) =>
+        chrome.tabGroups.move(groupId, { index }).then(
+          () => "moved",
+          (error: unknown) => (error as Error).message,
+        );
+      await chrome.tabs.group({ tabIds: [c, d] });
+      const intoGroup = await refusal(start + 1);
+      const pinned = await chrome.tabs.create({ url, active: false, pinned: true });
+      const intoPinned = await refusal(0);
+      await chrome.tabs.remove([...ids, pinned.id!]);
+      return { right, left, same, intoGroup, intoPinned };
+    },
+    expected: {
+      right: [
+        [1, 1, 2],
+        [0, 0, 1],
+        ["group", true],
+      ],
+      left: [
+        [0, 1, 0],
+        [1, 2, 1],
+        ["group", true],
+      ],
+      same: [],
+      intoGroup: "Cannot move the group to an index that is in the middle of another group.",
+      intoPinned: "Cannot move the group to an index that is in the middle of pinned tabs.",
+    },
+  },
+  {
+    name: "a tab added to a closed group joins it, and the group stays closed",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      const groupId = await chrome.tabs.group({ tabIds: a.id! });
+      await chrome.tabGroups.update(groupId, { collapsed: true });
+      const heard: unknown[] = [];
+      const tab = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
+        if (id === b.id && change.groupId !== undefined) heard.push(change.groupId === groupId);
+      };
+      const group = () => void heard.push("group changed");
+      chrome.tabs.onUpdated.addListener(tab);
+      chrome.tabGroups.onUpdated.addListener(group);
+      await chrome.tabs.group({ tabIds: b.id!, groupId });
+      chrome.tabs.onUpdated.removeListener(tab);
+      chrome.tabGroups.onUpdated.removeListener(group);
+      const { collapsed } = await chrome.tabGroups.get(groupId);
+      await chrome.tabs.remove([a.id!, b.id!]);
+      return { heard, collapsed };
+    },
+    expected: { heard: [true], collapsed: true },
+  },
+  {
+    name: "looking inside a closed group opens it and leaves the same tab in front",
+    run: async () => {
+      const tab = await chrome.tabs.create({
+        url: chrome.runtime.getURL("icon/16.png"),
+        active: false,
+      });
+      const groupId = await chrome.tabs.group({ tabIds: tab.id! });
+      await chrome.tabGroups.update(groupId, { collapsed: true });
+      const front = async () =>
+        (await chrome.tabs.query({ active: true, currentWindow: true }))[0]!.id;
+      const before = await front();
+      const heard: unknown[] = [];
+      const group = ({ collapsed }: chrome.tabGroups.TabGroup) =>
+        void heard.push(["collapsed", collapsed]);
+      const activated = () => void heard.push("activated");
+      chrome.tabGroups.onUpdated.addListener(group);
+      chrome.tabs.onActivated.addListener(activated);
+      await chrome.tabGroups.update(groupId, { collapsed: false });
+      chrome.tabGroups.onUpdated.removeListener(group);
+      chrome.tabs.onActivated.removeListener(activated);
+      const same = (await front()) === before;
+      await chrome.tabs.remove(tab.id!);
+      return { heard, same };
+    },
+    expected: { heard: [["collapsed", false]], same: true },
+  },
+  {
+    name: "a grouped tab keeps its place when unloaded, under a new id, and can then be removed",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png?unload");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      const groupId = await chrome.tabs.group({ tabIds: [a.id!, b.id!] });
+      await new Promise<void>((resolve) => {
+        const look = async () => {
+          if ((await chrome.tabs.get(a.id!)).status === "complete") resolve();
+          else setTimeout(() => void look(), 0);
+        };
+        void look();
+      });
+      const before = await chrome.tabs.get(a.id!);
+      const heard: unknown[][] = [];
+      const replaced = (added: number, removed: number) =>
+        void heard.push(["replaced", added, removed]);
+      const updated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
+        if (change.discarded !== undefined) heard.push(["unloaded", id, change.status]);
+        if (change.groupId !== undefined) heard.push(["group", id, change.groupId]);
+      };
+      const removed = (id: number) => void heard.push(["removed", id]);
+      chrome.tabs.onReplaced.addListener(replaced);
+      chrome.tabs.onUpdated.addListener(updated);
+      chrome.tabs.onRemoved.addListener(removed);
+
+      const tab = (await chrome.tabs.discard(a.id!))!;
+      const id = tab.id!;
+      const refusal = async (call: Promise<unknown>) => {
+        try {
+          await call;
+          return "no error";
+        } catch (error) {
+          return (error as Error).message.replace(/\d+/, "N");
+        }
+      };
+      const again = await refusal(chrome.tabs.discard(id));
+      const old = await refusal(chrome.tabs.get(a.id!));
+      await chrome.tabs.remove(id);
+      chrome.tabs.onReplaced.removeListener(replaced);
+      chrome.tabs.onUpdated.removeListener(updated);
+      chrome.tabs.onRemoved.removeListener(removed);
+      await chrome.tabs.remove(b.id!);
+      const name = (each: unknown) => (each === id ? "new" : each === a.id ? "old" : each);
+      return {
+        newId: id !== a.id,
+        tab: [tab.status, tab.discarded, tab.index - before.index, tab.groupId === groupId],
+        sameAddress: tab.url === url,
+        again,
+        old,
+        heard: heard.map((event) => event.map(name)),
+      };
+    },
+    expected: {
+      newId: true,
+      tab: ["unloaded", true, 0, true],
+      sameAddress: true,
+      again: "Cannot discard tab with id: N.",
+      old: "No tab with id: N.",
+      heard: [
+        ["replaced", "new", "old"],
+        ["unloaded", "new", "unloaded"],
+        ["group", "new", -1],
+        ["removed", "new"],
+      ],
+    },
+  },
+  {
+    name: "ungrouping the first tab of a group moves nothing, and the rest stay grouped",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      const groupId = await chrome.tabs.group({ tabIds: [a.id!, b.id!] });
+      const heard: unknown[] = [];
+      const updated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
+        if (change.groupId !== undefined) heard.push(["group", id === a.id, change.groupId]);
+      };
+      const moved = () => void heard.push("moved");
+      chrome.tabs.onUpdated.addListener(updated);
+      chrome.tabs.onMoved.addListener(moved);
+      await chrome.tabs.ungroup(a.id!);
+      chrome.tabs.onUpdated.removeListener(updated);
+      chrome.tabs.onMoved.removeListener(moved);
+      const other = (await chrome.tabs.get(b.id!)).groupId === groupId;
+      await chrome.tabs.remove([a.id!, b.id!]);
+      return { heard, other };
+    },
+    expected: { heard: [["group", true, -1]], other: true },
+  },
+  {
+    name: "renaming and closing up a group says so each time, and changes only what was given",
+    run: async () => {
+      const tab = await chrome.tabs.create({
+        url: chrome.runtime.getURL("icon/16.png"),
+        active: false,
+      });
+      const groupId = await chrome.tabs.group({ tabIds: tab.id! });
+      await chrome.tabGroups.update(groupId, { title: "Orders", color: "green" });
+      const heard: unknown[] = [];
+      const group = ({ title, color, collapsed }: chrome.tabGroups.TabGroup) =>
+        void heard.push([title, color, collapsed]);
+      chrome.tabGroups.onUpdated.addListener(group);
+      await chrome.tabGroups.update(groupId, { title: "Invoices" });
+      await chrome.tabGroups.update(groupId, { collapsed: true, title: undefined });
+      chrome.tabGroups.onUpdated.removeListener(group);
+      await chrome.tabs.remove(tab.id!);
+      return heard;
+    },
+    expected: [
+      ["Invoices", "green", false],
+      ["Invoices", "green", true],
+    ],
+  },
+  {
+    name: "events arrive before the call that caused them finishes",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const a = await chrome.tabs.create({ url, active: false });
+      const b = await chrome.tabs.create({ url, active: false });
+      let heard = 0;
+      const hear = () => {
+        heard++;
+      };
+      const events = [chrome.tabs.onUpdated, chrome.tabs.onMoved] as const;
+      for (const event of events) event.addListener(hear);
+      const during = async (call: () => Promise<unknown>) => {
+        const before = heard;
+        await call();
+        return heard > before;
+      };
+      const results = {
+        move: await during(() => chrome.tabs.move(b.id!, { index: a.index })),
+        group: await during(() => chrome.tabs.group({ tabIds: a.id! })),
+        ungroup: await during(() => chrome.tabs.ungroup(a.id!)),
+        pin: await during(() => chrome.tabs.update(a.id!, { pinned: true })),
+      };
+      for (const event of events) event.removeListener(hear);
+      await chrome.tabs.remove([a.id!, b.id!]);
+      return results;
+    },
+    expected: { move: true, group: true, ungroup: true, pin: true },
+  },
+  {
+    name: "a new fragment changes a tab's address, and it's still found without one",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png?fragment");
+      const tab = await chrome.tabs.create({ url, active: false });
+      const until = (address: string) =>
+        new Promise<void>((resolve) => {
+          const look = async () => {
+            const now = await chrome.tabs.get(tab.id!);
+            if (now.url === address && now.status === "complete") resolve();
+            else setTimeout(() => void look(), 0);
+          };
+          void look();
+        });
+      await until(url);
+      await chrome.tabs.update(tab.id!, { url: `${url}#rule=1` });
+      await until(`${url}#rule=1`);
+      const found = await chrome.tabs.query({ url });
+      await chrome.tabs.remove(tab.id!);
+      return found.map((each) => each.id === tab.id);
+    },
+    expected: [true],
+  },
+  {
+    name: "the toolbar badge takes a dot and its colours, and can be cleared",
+    run: async () => {
+      const before = await chrome.action.getBadgeText({});
+      await chrome.action.setBadgeBackgroundColor({ color: "#0c0a08" });
+      await chrome.action.setBadgeTextColor({ color: "#e4f222" });
+      await chrome.action.setBadgeText({ text: "•" });
+      const marked = {
+        text: await chrome.action.getBadgeText({}),
+        background: await chrome.action.getBadgeBackgroundColor({}),
+        color: await chrome.action.getBadgeTextColor({}),
+      };
+      await chrome.action.setBadgeText({ text: "" });
+      return { before, marked, after: await chrome.action.getBadgeText({}) };
+    },
+    expected: {
+      before: "",
+      marked: { text: "•", background: [12, 10, 8, 255], color: [228, 242, 34, 255] },
+      after: "",
+    },
   },
 ];

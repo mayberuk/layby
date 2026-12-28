@@ -26,6 +26,51 @@ test("the pretend Chrome answers every shared check as expected", async () => {
   }
 });
 
+// Chrome puts the tab behind, just after its opener and in the same group.
+const LINKED = { sameGroup: true, fromOpener: true, placesAfter: 1, active: false };
+
+test("real Chrome opens a link from a grouped tab in that group", async ({ context, panel }) => {
+  // Answered here, so nothing is asked of the network.
+  await context.route("https://acme.example/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: '<a href="/invoices">Invoices</a>' }),
+  );
+  const page = await context.newPage();
+  await page.goto("https://acme.example/orders");
+  const tabs = () => panel.evaluate(() => chrome.tabs.query({ url: "https://acme.example/*" }));
+  const [opener] = await tabs();
+  await panel.evaluate((id) => chrome.tabs.group({ tabIds: id }), opener!.id!);
+  await page.bringToFront();
+  await page.getByRole("link").click({ modifiers: ["ControlOrMeta"] });
+
+  await expect.poll(async () => (await tabs()).length).toBe(2);
+  const [from, linked] = await tabs();
+  expect({
+    sameGroup: linked!.groupId === from!.groupId && linked!.groupId !== -1,
+    fromOpener: linked!.openerTabId === from!.id,
+    placesAfter: linked!.index - from!.index,
+    active: linked!.active,
+  }).toEqual(LINKED);
+});
+
+test("the pretend Chrome opens a link from a grouped tab in that group", async () => {
+  const pretend = pretendChrome({
+    windows: [[{ url: "https://acme.example/orders", group: { title: "Orders" } }]],
+  });
+  try {
+    const [opener] = await chrome.tabs.query({});
+    await pretend.person.link(opener!.id!, "https://acme.example/invoices");
+    const [from, linked] = await chrome.tabs.query({});
+    expect({
+      sameGroup: linked!.groupId === from!.groupId && linked!.groupId !== -1,
+      fromOpener: linked!.openerTabId === from!.id,
+      placesAfter: linked!.index - from!.index,
+      active: linked!.active,
+    }).toEqual(LINKED);
+  } finally {
+    pretend.remove();
+  }
+});
+
 const isBackgroundRunning = (panel: Page) =>
   panel.evaluate(async () => {
     const running = await chrome.runtime.getContexts({

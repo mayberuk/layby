@@ -1,4 +1,5 @@
-import type { ClosedTab, Why } from "../src/tabs/saved-tab";
+import { newShared, type Rule, type Shared } from "@layby/shared";
+import type { ClosedTab, OpenTab, SnoozedTab, Why } from "../src/tabs/saved-tab";
 import type { PretendTab } from "../src/testing/pretend-chrome";
 
 /** Tuesday 29 December 2026, 2:10 pm. */
@@ -16,7 +17,18 @@ export type Scene = {
   type?: string;
   /** The popup's first read of the database fails. */
   unreadable?: boolean;
-  /** Text the popup holds once it shows what the scene is for. */
+  /** Shows the Rules page with these rules, rather than the popup. */
+  rules?: Shared;
+  /** The rules behind a popup scene. */
+  shared?: Shared;
+  /** Long enough ago that the first week is over, unless given. */
+  installedAt?: number;
+  snoozed?: SnoozedTab[];
+  /** Set on the open tabs with these titles, for states that take time to reach. */
+  marks?: Record<string, Partial<OpenTab>>;
+  /** What the Rules page is asked to open, such as "rule=…". */
+  at?: string;
+  /** Text the screen holds once it shows what the scene is for. */
   shows: string;
 };
 
@@ -65,9 +77,22 @@ function closedTabs(list: { url?: string; title?: string; why?: Why }[]): Closed
     dormant: false,
     fromApp: false,
     askedForCopy: false,
+    audible: false,
+    joined: null,
+    backAt: null,
     state: "closed",
     closedAt: NOW - (at + 1) * HOUR,
     why,
+  }));
+}
+
+function snoozedTabs(list: { url: string; title: string; hours: number }[]): SnoozedTab[] {
+  return closedTabs(list).map((record, at) => ({
+    ...record,
+    key: `snoozed-${at}`,
+    state: "snoozed",
+    snoozedAt: NOW - HOUR,
+    until: NOW + list[at]!.hours * HOUR,
   }));
 }
 
@@ -82,14 +107,111 @@ const old = [
   },
 ];
 
+const site = (value: string) => ({ look: "site" as const, value });
+const tabRule = (
+  id: string,
+  conditions: Rule["conditions"],
+  then: Rule["then"],
+  any = false,
+): Rule => ({ id, when: "tab", any, conditions, then });
+
+const payRequests = {
+  look: "address" as const,
+  value: "gitlab.acme.example/pay/*",
+  example: "gitlab.acme.example/pay/471",
+};
+
+const everydayRules: Shared = {
+  ...newShared(),
+  groups: [
+    { id: "reviews", name: "Reviews", color: "orange" },
+    { id: "claude", name: "Claude", color: "purple" },
+    { id: "reading", name: "Reading", color: "blue" },
+    { id: "errands", name: "Errands", color: "pink" },
+  ],
+  order: ["reviews", "claude", "reading", "errands", "other", "dormant"],
+  rules: [
+    tabRule("reviews", [payRequests], { group: "reviews", close: 3 * DAY }),
+    tabRule("claude", [site("localhost")], { group: "claude", close: 12 * HOUR }),
+    tabRule(
+      "reading",
+      [site("docs.example.com"), site("pgnotes.example")],
+      { group: "reading", close: 14 * DAY },
+      true,
+    ),
+    tabRule("errands", [{ look: "title", value: "on sale" }], { group: "errands", close: 3 * DAY }),
+    tabRule("search", [site("search.example")], { close: 2 * HOUR }),
+    tabRule("calendar", [site("calendar.example")], { pin: true }),
+  ],
+};
+
+const editedRules: Shared = {
+  ...everydayRules,
+  rules: everydayRules.rules.map((rule) =>
+    rule.id === "reviews"
+      ? { ...rule, any: true, conditions: [payRequests, { look: "title", value: "retry" }] }
+      : rule,
+  ),
+};
+
+const longName = "Every review of the quarterly retry budget ".repeat(3);
+const longRules: Shared = {
+  ...everydayRules,
+  groups: [{ id: "reviews", name: longName, color: "orange" }],
+  order: ["reviews", "other", "dormant"],
+  rules: [
+    tabRule(
+      "long",
+      [{ look: "address", value: `acme.example/${"a-very-long-path-segment".repeat(6)}/*` }],
+      { group: "reviews", close: 3 * DAY },
+    ),
+  ],
+};
+
 // The second window's tab is in front there, so it counts as used now.
 const everyday = [[current, ...others, goBackoff], [timePackage]];
 
+const asleep = { "Backoff in Go, explained": { dormant: true } };
+/** What the popup's scenes show, as the prototype has it. */
+const usual = { windows: everyday, shared: everydayRules, marks: asleep };
+
 export const scenes: Record<string, Scene> = {
-  tabs: { windows: everyday, closed: closedTabs(old), shows: "Recently used" },
+  tabs: { ...usual, closed: closedTabs(old), shows: "Closes today" },
+  snooze: { ...usual, closed: closedTabs(old), press: ["Snooze"], shows: "Snooze until" },
+  back: {
+    windows: [
+      [
+        { ...others[0]!, active: true, lastAccessed: NOW },
+        { ...current, active: false },
+        ...others.slice(1),
+        goBackoff,
+      ],
+      [timePackage],
+    ],
+    shared: everydayRules,
+    marks: { ...asleep, "!471 Retry backoff": { backAt: NOW } },
+    closed: closedTabs(old),
+    shows: "Just back",
+  },
+  "first-week": {
+    windows: [
+      [
+        current,
+        tab("billing.example/2041", "Invoice 2041 for Bright Co", 100),
+        tab("pgnotes.example/pools", "Connection pool limits, explained", 80),
+      ],
+    ],
+    installedAt: NOW - 2 * DAY,
+    closed: [],
+    press: ["Would have closed"],
+    shows: "Closing starts",
+  },
   search: {
     windows: [[current, ...others], [timePackage]],
     closed: closedTabs([goBackoff, ...old]),
+    snoozed: snoozedTabs([
+      { url: "https://goblog.example/jitter", title: "Backoff with jitter", hours: 20 },
+    ]),
     type: "backoff",
     shows: "Closed",
   },
@@ -111,7 +233,15 @@ export const scenes: Record<string, Scene> = {
       ],
     ],
     closed: [],
-    shows: "Recently used",
+    marks: { "!482 Fix flaky test": { backAt: NOW } },
+    snoozed: snoozedTabs([
+      {
+        url: `https://acme.example/${"minutes/every-meeting/".repeat(9)}`,
+        title: "Minutes of the meeting about the retry budget ".repeat(6),
+        hours: 70,
+      },
+    ]),
+    shows: "Coming back",
   },
   empty: { windows: [[current]], closed: [], shows: current.title! },
   many: {
@@ -120,6 +250,13 @@ export const scenes: Record<string, Scene> = {
       Array.from({ length: 10_000 }, (_, at) => ({
         url: `https://acme.example/articles/${at}`,
         title: `Old article ${at}`,
+      })),
+    ),
+    snoozed: snoozedTabs(
+      Array.from({ length: 5 }, (_, at) => ({
+        url: `https://acme.example/later/${at}`,
+        title: `Snoozed article ${at}`,
+        hours: at + 1,
       })),
     ),
     type: "article",
@@ -133,12 +270,41 @@ export const scenes: Record<string, Scene> = {
     press: ["Closed tabs", "Clear all"],
     shows: "4 closed tabs cleared.",
   },
-  pinned: { windows: everyday, closed: closedTabs(old), press: ["Pin"], shows: "Pinned." },
+  pinned: { ...usual, closed: closedTabs(old), press: ["Pin"], shows: "Always pin this site" },
   reopened: {
     windows: everyday,
     closed: closedTabs(old),
     press: ["Closed tabs", "Connection pool limits"],
     shows: "is open again.",
+  },
+  rules: { windows: everyday, closed: closedTabs(old), rules: everydayRules, shows: "Tab order" },
+  "rule-editor": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: editedRules,
+    at: "rule=reviews",
+    shows: "Idempotency keys",
+  },
+  "rule-new": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: everydayRules,
+    press: ["New tab rule"],
+    shows: "Start from a tab",
+  },
+  "rule-pin": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: everydayRules,
+    at: "rule=calendar",
+    shows: "Pinned tabs come first",
+  },
+  "rules-empty": { windows: everyday, closed: [], rules: newShared(), shows: "Tab order" },
+  "rules-long": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: longRules,
+    shows: "Tab order",
   },
 };
 

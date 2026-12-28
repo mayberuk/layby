@@ -186,7 +186,7 @@ test("accepts feature-local imports, common modules and shared-local imports", (
 
 test("the manifest requests only the tab permissions and disallows incognito", () => {
   expect(wxtConfig.manifest).toMatchObject({
-    minimum_chrome_version: "121",
+    minimum_chrome_version: "127",
     incognito: "not_allowed",
     permissions: ["tabs", "tabGroups", "storage", "alarms", "favicon"],
   });

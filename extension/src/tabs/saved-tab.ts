@@ -1,3 +1,4 @@
+import { SharedSchema } from "@layby/shared";
 import * as v from "valibot";
 
 export const GroupSchema = v.object({
@@ -37,6 +38,21 @@ const common = {
   dormant: v.optional(v.boolean(), false),
   fromApp: v.optional(v.boolean(), false),
   askedForCopy: v.optional(v.boolean(), false),
+  audible: v.optional(v.boolean(), false),
+  /**
+   * The name of the group Layby put it in, or its opener when a link opened it there. Without this,
+   * the group is the person's, and Layby leaves the tab in it.
+   */
+  putIn: v.optional(v.string()),
+  /** The id of the rules' group it joined through a link. */
+  joined: v.optional(v.nullable(v.string()), null),
+  /**
+   * The id of the Dormant group Layby put it in, or "new" until Chrome has made that group. No
+   * other group is Layby's, whatever its name. Dropped when the person moves the tab.
+   */
+  parkedIn: v.optional(v.union([v.number(), v.literal("new")])),
+  /** When it came back from a snooze, until the person looks at it. */
+  backAt: v.optional(v.nullable(v.number()), null),
 };
 
 export const OpenTabSchema = v.object({
@@ -44,6 +60,12 @@ export const OpenTabSchema = v.object({
   state: v.literal("open"),
   tabId: v.number(),
   leaving: v.optional(v.nullable(LeavingSchema), null),
+  /** Layby is about to move this tab, so the move isn't the person's. */
+  moving: v.optional(v.boolean(), false),
+  /** A link opened it in a group of Layby's, and the rules haven't settled whether it joins. */
+  linked: v.optional(v.boolean()),
+  /** Chrome refused to unload it, so automatic closing waits until then. */
+  notBefore: v.optional(v.nullable(v.number()), null),
 });
 
 export const ClosedTabSchema = v.object({
@@ -80,6 +102,8 @@ export const UndoSchema = v.object({
   id: v.string(),
   madeAt: v.number(),
   before: v.array(SavedTabSchema),
+  /** The shared settings from before an edit. */
+  shared: v.optional(SharedSchema),
 });
 
 export type Undo = v.InferOutput<typeof UndoSchema>;

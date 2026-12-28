@@ -1,52 +1,124 @@
-import { ChevronRight, Search } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { sayTime, shownAddress } from "@layby/shared";
+import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { now } from "../../chrome/clock";
+import { faviconUrl } from "../../chrome/favicon";
+import { ask } from "../../chrome/messages";
+import { openRules } from "../../chrome/pages";
 import { currentWindowId } from "../../chrome/tabs";
+import { popupView } from "../../chrome/toolbar";
 import { ClosedTabs } from "../../features/closed-tabs/ClosedTabs";
+import { WouldHaveClosed } from "../../features/first-week/WouldHaveClosed";
 import { CurrentTab } from "../../features/open-tabs/CurrentTab";
 import { OpenTabs } from "../../features/open-tabs/OpenTabs";
+import {
+  describeCurrent,
+  sections,
+  type SectionsInput,
+  wouldHaveClosed,
+} from "../../features/open-tabs/sections";
 import { SearchResults } from "../../features/search/SearchResults";
+import { SnoozeView } from "../../features/snooze/SnoozeView";
+import type { Ask } from "../../tabs/messages";
+import type { OpenTab } from "../../tabs/saved-tab";
+import { useAction } from "../../tabs/useAction";
+import { useSettings } from "../../tabs/useSettings";
 import { useClosedTabs, useTabs } from "../../tabs/useTabs";
 import { moveFocus } from "../../ui/arrow-keys";
 import { Button } from "../../ui/Button";
 import { Message } from "../../ui/Message";
 import css from "./Popup.module.css";
-import { useAction } from "./useAction";
 
 const SEARCH = "Find any tab, open or closed";
+/** How often the times on screen are worked out again while nothing changes. */
+const TICK = 30_000;
 
 export function Popup() {
   const view = useTabs();
+  const settings = useSettings();
   const [query, setQuery] = useState("");
   const isSearching = query.trim() !== "";
-  const [isListShown, setListShown] = useState(false);
-  const closed = useClosedTabs(isSearching || isListShown);
-  const { shown, run, hide } = useAction();
+  const [list, setList] = useState<"closed" | "first-week" | null>(null);
+  const closed = useClosedTabs(isSearching || list === "closed");
+  const { shown, run, edit, say, hide } = useAction();
+  /** The key of the tab the snooze view is for. */
+  const [snoozing, setSnoozing] = useState<string | null>(null);
+  const [isSnoozeWanted, setSnoozeWanted] = useState(false);
+  const [clock, setClock] = useState(() => ({ view, settings, time: now() }));
+  if (clock.view !== view || clock.settings !== settings) {
+    setClock({ view, settings, time: now() });
+  }
   const popup = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    const timer = setInterval(() => setClock((last) => ({ ...last, time: now() })), TICK);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    popupView()
+      .then((wanted) => wanted === "snooze" && setSnoozeWanted(true))
+      .catch((error: unknown) => console.warn("Layby couldn't read what to show.", error));
+    // Only takes the mark off the icon, so there's nothing to say if it fails.
+    void ask({ do: "seen" }).catch(() => {});
+  }, []);
+
+  const input: SectionsInput | null =
+    view.status === "ready" && settings.status === "ready"
+      ? {
+          open: view.open,
+          snoozed: view.snoozed,
+          shared: settings.settings.shared,
+          watch: settings.watch,
+          installedAt: settings.settings.installedAt,
+          currentTabId: view.currentTabId,
+          now: clock.time,
+        }
+      : null;
+  const current = input?.open.find((tab) => tab.tabId === input.currentTabId);
+  const described = input && current ? describeCurrent(current, input.shared) : null;
+  const headings = input ? sections(input) : [];
+  const week = input ? wouldHaveClosed(input) : null;
+  const overdue = week?.tabs.length ?? 0;
+  const away = input?.open.find((tab) => tab.key === snoozing);
+  if (isSnoozeWanted && current) {
+    setSnoozeWanted(false);
+    setSnoozing(current.key);
+  }
+
   const goTo = (key: string) => void run(() => ({ do: "go", key }), "");
+  // Undo is the last button of a message.
   const focusUndo = () =>
-    popup.current?.querySelector<HTMLElement>('[role="status"] button')?.focus();
+    [...(popup.current?.querySelectorAll<HTMLElement>('[role="status"] button') ?? [])]
+      .at(-1)
+      ?.focus();
 
   function showTabs() {
     setQuery("");
-    setListShown(false);
+    setList(null);
     hide();
     search.current?.focus();
   }
 
-  async function reopen(key: string, title: string) {
-    const isOpen = await run(
-      async () => ({ do: "reopen", key, windowId: await currentWindowId() }),
-      `${title} is open again.`,
-    );
-    if (!isOpen) return;
+  function show(wanted: "closed" | "first-week") {
+    hide();
+    setList(wanted);
+  }
+
+  async function openAgain(message: () => Ask | Promise<Ask>, title: string) {
+    if (!(await run(message, `${title} is open again.`))) return;
     // Not showTabs, which would hide the message.
     setQuery("");
-    setListShown(false);
+    setList(null);
     search.current?.focus();
   }
+
+  const reopen = (key: string, title: string) =>
+    void openAgain(async () => ({ do: "reopen", key, windowId: await currentWindowId() }), title);
+
+  const wake = (key: string, title: string) => void openAgain(() => ({ do: "back", key }), title);
 
   async function clear(count: number) {
     const done = `${count} closed ${count === 1 ? "tab" : "tabs"} cleared.`;
@@ -56,6 +128,36 @@ export function Popup() {
   function undo(id: string) {
     search.current?.focus();
     void run(() => ({ do: "undo", id }), "");
+  }
+
+  async function alwaysPin(site: string) {
+    if (await edit({ type: "pin-site", id: crypto.randomUUID(), site })) focusUndo();
+  }
+
+  function pin(tab: OpenTab, site: string | null) {
+    const pinned = !tab.pinned;
+    void run(
+      () => ({ do: "pin", key: tab.key, pinned }),
+      pinned ? "Pinned." : "Unpinned.",
+      pinned && site !== null
+        ? { label: "Always pin this site", onPress: () => void alwaysPin(site) }
+        : undefined,
+    );
+  }
+
+  function snooze(tab: OpenTab, until: number) {
+    setSnoozing(null);
+    if (view.status === "ready" && view.open.length === 1) {
+      say("That’s your last open tab, so it stays.");
+      return;
+    }
+    const said = sayTime(new Date(until), new Date(now()));
+    void run(() => ({ do: "snooze", key: tab.key, until }), `Snoozed until ${said}.`);
+  }
+
+  function toRules(rule: string | null, key: string) {
+    const at = new URLSearchParams(rule === null ? { tab: key } : { rule });
+    openRules(at.toString()).catch(() => say("That didn’t work. Try again."));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -69,107 +171,149 @@ export function Popup() {
       if (!first) return;
       event.preventDefault();
       first.click();
-    } else if (event.key === "Escape" && (query !== "" || isListShown)) {
+    } else if (event.key === "Escape" && (query !== "" || list !== null)) {
       // Left alone, Escape closes the popup.
       event.preventDefault();
       showTabs();
     }
   }
 
-  const current =
-    view.status === "ready" ? view.open.find((tab) => tab.tabId === view.currentTabId) : undefined;
-  const others = view.status === "ready" ? view.open.filter((tab) => tab !== current) : [];
+  const failed = [view, settings].flatMap((each) => (each.status === "failed" ? [each] : []));
 
   return (
     <div ref={popup} className={css.popup} data-popup onKeyDown={onKeyDown}>
-      <div className={css.find}>
-        <Search size={16} aria-hidden="true" />
-        <input
-          ref={search}
-          autoFocus
-          type="text"
-          value={query}
-          placeholder={SEARCH}
-          aria-label={SEARCH}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            // Left near the end, a shortened list would load its next rows at once.
-            results.current?.scrollTo(0, 0);
-            hide();
-            setListShown(false);
-            setQuery(event.target.value);
-          }}
+      {away && input ? (
+        <SnoozeView
+          title={away.title || shownAddress(away.url)}
+          icon={faviconUrl(away.url)}
+          now={new Date(input.now)}
+          onBack={() => setSnoozing(null)}
+          onSnooze={(until) => snooze(away, until)}
         />
-      </div>
-      {view.status === "failed" && (
-        <div className={css.failed}>
-          <p role="alert">Layby couldn’t read your tabs.</p>
-          <Button
-            onClick={() => {
-              view.retry();
-              search.current?.focus();
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
-      {view.status === "ready" &&
-        (isSearching ? (
-          <div ref={results} className={css.scroll}>
-            <SearchResults
-              query={query}
-              open={view.open}
-              closed={closed}
-              onOpen={goTo}
-              onReopen={(key, title) => void reopen(key, title)}
+      ) : (
+        <>
+          <div className={css.find}>
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={search}
+              autoFocus
+              type="text"
+              value={query}
+              placeholder={SEARCH}
+              aria-label={SEARCH}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                // Left near the end, a shortened list would load its next rows at once.
+                results.current?.scrollTo(0, 0);
+                hide();
+                setList(null);
+                setQuery(event.target.value);
+              }}
             />
           </div>
-        ) : isListShown ? (
-          <ClosedTabs
-            tabs={closed}
-            onBack={showTabs}
-            onReopen={(key, title) => void reopen(key, title)}
-            onRemove={(key, title) => run(() => ({ do: "remove", key }), `${title} removed.`)}
-            onEmptied={focusUndo}
-            onClear={(count) => void clear(count)}
-          />
-        ) : (
-          <>
-            {current && (
-              <CurrentTab
-                tab={current}
-                onPin={() =>
-                  void run(
-                    () => ({ do: "pin", key: current.key, pinned: !current.pinned }),
-                    current.pinned ? "Unpinned." : "Pinned.",
-                  )
-                }
-              />
-            )}
-            {others.length > 0 && (
-              <div className={css.scroll}>
-                <OpenTabs tabs={others} onOpen={goTo} />
+          {failed.length > 0 && (
+            <div className={css.failed}>
+              <p role="alert">Layby couldn’t read your tabs.</p>
+              <Button
+                onClick={() => {
+                  for (const each of failed) each.retry();
+                  search.current?.focus();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {input &&
+            (isSearching ? (
+              <div ref={results} className={css.scroll}>
+                <SearchResults
+                  query={query}
+                  open={input.open}
+                  snoozed={input.snoozed}
+                  closed={closed}
+                  onOpen={goTo}
+                  onWake={wake}
+                  onReopen={reopen}
+                />
               </div>
-            )}
-            <button
-              type="button"
-              className={css.foot}
-              onClick={() => {
-                hide();
-                setListShown(true);
-              }}
-            >
-              <span>Closed tabs</span>
-              <span className={css.count}>{view.closedCount}</span>
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </>
-        ))}
+            ) : list === "closed" ? (
+              <ClosedTabs
+                tabs={closed}
+                onBack={showTabs}
+                onReopen={reopen}
+                onRemove={(key, title) => run(() => ({ do: "remove", key }), `${title} removed.`)}
+                onEmptied={focusUndo}
+                onClear={(count) => void clear(count)}
+              />
+            ) : list === "first-week" && week ? (
+              <>
+                <div className={css.head}>
+                  <button
+                    type="button"
+                    className={css.back}
+                    aria-label="Back to tabs"
+                    title="Back to tabs"
+                    autoFocus
+                    onClick={showTabs}
+                  >
+                    <ArrowLeft size={16} aria-hidden="true" />
+                  </button>
+                  <h2 className={css.heading}>Would have closed</h2>
+                </div>
+                <div className={css.scroll}>
+                  <WouldHaveClosed
+                    tabs={week.tabs}
+                    starts={week.starts}
+                    now={input.now}
+                    onOpen={goTo}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                {current && described && (
+                  <CurrentTab
+                    tab={current}
+                    line={described.line}
+                    hasRule={described.rule !== null}
+                    onRule={() => toRules(described.rule, current.key)}
+                    onSnooze={() => {
+                      hide();
+                      setSnoozing(current.key);
+                    }}
+                    onKeep={() =>
+                      void run(() => ({ do: "keep", key: current.key, kept: !current.kept }), "")
+                    }
+                    onPin={() => pin(current, described.site)}
+                  />
+                )}
+                {headings.length > 0 && (
+                  <div className={css.scroll}>
+                    <OpenTabs sections={headings} onOpen={goTo} onWake={wake} />
+                  </div>
+                )}
+                {overdue > 0 && (
+                  <button type="button" className={css.foot} onClick={() => show("first-week")}>
+                    <span>Would have closed</span>
+                    <span className={css.count}>{overdue}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className={css.foot} onClick={() => show("closed")}>
+                  <span>Closed tabs</span>
+                  <span className={css.count}>{view.status === "ready" && view.closedCount}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </>
+            ))}
+        </>
+      )}
       {shown && (
         <Message
           text={shown.text}
+          extra={shown.extra}
           onUndo={shown.undo === null ? undefined : () => undo(shown.undo!)}
         />
       )}

@@ -1,14 +1,22 @@
-import { Pin } from "lucide-react";
+import { shownAddress } from "@layby/shared";
+import { AlarmClock, Pin, TimerOff } from "lucide-react";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
 import { Button } from "../../ui/Button";
 import css from "./CurrentTab.module.css";
 
-export function CurrentTab({ tab, onPin }: { tab: OpenTab; onPin: () => void }) {
-  const address = shownAddress(tab.url);
-  const title = tab.title || address;
-  const detail = tab.pinned ? "Pinned" : tab.group?.title || address;
+export function CurrentTab(props: {
+  tab: OpenTab;
+  /** Its group and when it closes. */
+  line: string;
+  hasRule: boolean;
+  onRule: () => void;
+  onSnooze: () => void;
+  onKeep: () => void;
+  onPin: () => void;
+}) {
+  const { tab, line } = props;
+  const title = tab.title || shownAddress(tab.url);
   return (
     <section className={css.now} aria-label="Current tab">
       <div className={css.id}>
@@ -17,13 +25,33 @@ export function CurrentTab({ tab, onPin }: { tab: OpenTab; onPin: () => void }) 
           <p className={css.title} title={title}>
             {title}
           </p>
-          <p className={css.detail} title={detail}>
-            {detail}
-          </p>
+          <div className={css.under}>
+            <p className={css.detail} title={line}>
+              {line}
+            </p>
+            <button type="button" className={css.rule} onClick={props.onRule}>
+              {props.hasRule ? "Edit rule" : "Make a rule"}
+            </button>
+          </div>
         </div>
       </div>
       <div className={css.actions}>
-        <Button pressed={tab.pinned} icon={<Pin size={16} aria-hidden="true" />} onClick={onPin}>
+        <Button main icon={<AlarmClock size={16} aria-hidden="true" />} onClick={props.onSnooze}>
+          Snooze
+        </Button>
+        <Button
+          pressed={tab.kept}
+          disabled={tab.pinned}
+          icon={<TimerOff size={16} aria-hidden="true" />}
+          onClick={props.onKeep}
+        >
+          {tab.kept ? "Kept" : "Keep"}
+        </Button>
+        <Button
+          pressed={tab.pinned}
+          icon={<Pin size={16} aria-hidden="true" />}
+          onClick={props.onPin}
+        >
           {tab.pinned ? "Pinned" : "Pin"}
         </Button>
       </div>

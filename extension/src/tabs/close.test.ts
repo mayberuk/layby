@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { openStore } from "../chrome/store";
-import { type LiveTab, onTabChange, type Refusal, setPinned } from "../chrome/tabs";
+import * as chromeTabs from "../chrome/tabs";
+import { goToTab, type LiveTab, onTabChange, type Refusal, setPinned } from "../chrome/tabs";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import { closeTabs, type MayClose, noticeStaying } from "./close";
 import { createKeeper, type Keeper } from "./keeper";
@@ -73,12 +74,13 @@ async function closing(
   urls: string[],
   mayClose: MayClose = always,
   onAnswer?: (key: string, refused: Refusal | null) => void,
+  how?: "ask" | "quietly",
 ) {
   const tabs = await Promise.all(
     urls.map(async (url) => ({ key: (await openRecord(url)).key, leaving: UNUSED })),
   );
   const keeper = await making;
-  return { answer: keeper.inTurn(() => closeTabs(keeper, tabs, mayClose, onAnswer)) };
+  return { answer: keeper.inTurn(() => closeTabs(keeper, tabs, mayClose, onAnswer, how)) };
 }
 
 async function close(...wanted: Parameters<typeof closing>) {
@@ -323,9 +325,24 @@ describe("a page that asks before leaving", () => {
     expect(await listed()).toEqual([`${ACME} open`, `${url} person`]);
   });
 
-  test("can be asked again after the person stays", async () => {
+  test.each(["ask", "quietly"] as const)(
+    "isn't closed by a second try (%s) while its question may be showing",
+    async (how) => {
+      await askToLeave();
+      const { key } = await openRecord(FORM);
+      expect(await close([FORM], always, undefined, how)).toEqual({ closing: [], stayed: [key] });
+      await pretend.settle();
+      expect(await listed()).toEqual([`${ACME} open`, `${FORM} open`]);
+
+      await pretend.answerLeaving(idOf(FORM), true);
+      expect(await listed()).toEqual([`${ACME} open`, `${FORM} unused`]);
+    },
+  );
+
+  test("can be asked again after the person stays and goes elsewhere", async () => {
     await askToLeave();
     await pretend.answerLeaving(idOf(FORM), false);
+    await pretend.person.go(idOf(ACME));
     await close([FORM]);
     await pretend.answerLeaving(idOf(FORM), true);
     expect(await listed()).toEqual([`${ACME} open`, `${FORM} unused`]);
@@ -334,6 +351,8 @@ describe("a page that asks before leaving", () => {
   test("stops leaving when it's asked again but may no longer close", async () => {
     await askToLeave();
     await pretend.answerLeaving(idOf(FORM), false);
+    await pretend.person.go(idOf(ACME));
+    await pretend.person.go(idOf(FORM));
     const { key } = await openRecord(FORM);
     expect(await close([FORM], unlessPinnedOrCurrent)).toEqual({ closing: [], stayed: [key] });
     expect((await openRecord(FORM)).leaving).toBeNull();
@@ -354,5 +373,150 @@ describe("a page that asks before leaving", () => {
       `${CEDAR} unused`,
       `${FORM} unused`,
     ]);
+  });
+});
+
+describe("closing quietly", () => {
+  const quietly = (urls: string[], mayClose = always, onAnswer?: Parameters<typeof close>[2]) =>
+    close(urls, mayClose, onAnswer, "quietly");
+  const urls = () => pretend.tabs().map((tab) => tab.url);
+  const front = () =>
+    pretend
+      .tabs()
+      .filter((tab) => tab.active)
+      .map((tab) => tab.url);
+
+  /** Does something straight after Chrome unloads the `nth` tab, or before it's asked to. */
+  function atUnload(when: "before" | "after", act: () => unknown, nth = 1): void {
+    const real = chromeTabs.unloadTab;
+    let calls = 0;
+    vi.spyOn(chromeTabs, "unloadTab").mockImplementation(async (tabId) => {
+      const isNow = ++calls === nth;
+      if (isNow && when === "before") await act();
+      const unloaded = await real(tabId);
+      if (isNow && when === "after") await act();
+      return unloaded;
+    });
+  }
+
+  test("closes a page that asks without a question, and leaves the same tab in front", async () => {
+    await begin(ACME, FORM, BIRCH);
+    const { key } = await openRecord(FORM);
+    pretend.asksBeforeLeaving(idOf(FORM));
+    const inFront: string[][] = [];
+    onTabChange(() => void inFront.push(front()));
+    const answers: unknown[] = [];
+    const answer = await quietly([FORM], always, (...heard) => answers.push(heard));
+    expect(answer).toEqual({ closing: [key], stayed: [] });
+    await pretend.settle();
+    expect(answers).toEqual([[key, null]]);
+    expect(urls()).toEqual([ACME, BIRCH]);
+    expect(new Set(inFront.flat())).toEqual(new Set([ACME]));
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`, `${FORM} unused`]);
+    const [closed] = await (await openStore()).closed();
+    expect(closed).toMatchObject({
+      key,
+      why: { kind: "unused", ms: 5 * HOUR },
+      closedAt: NOON - 7,
+    });
+  });
+
+  test("leaves a tab open that Chrome won't unload, and notes to wait an hour", async () => {
+    await begin(ACME, BIRCH, CEDAR);
+    const [birch, cedar] = [await openRecord(BIRCH), await openRecord(CEDAR)];
+    pretend.fail("tabs.discard");
+    expect(await quietly([BIRCH, CEDAR])).toEqual({ closing: [cedar.key], stayed: [birch.key] });
+    expect(urls()).toEqual([ACME, BIRCH]);
+    expect(await openRecord(BIRCH)).toMatchObject({ leaving: null, notBefore: NOON + HOUR });
+  });
+
+  describe.each(["the save", "unloading"])("a tab that changes just after %s", (moment) => {
+    const then = async (act: () => Promise<unknown>) =>
+      moment === "unloading" ? atUnload("after", act) : onceSaved(act);
+    const unlessInUse: MayClose = (_, live) => !live.pinned && !live.active && !live.audible;
+
+    test.each([
+      ["pinned", () => setPinned(idOf(BIRCH), true)],
+      ["current", () => goToTab(idOf(BIRCH))],
+      ["audible", async () => void pretend.person.sound(idOf(BIRCH), true)],
+    ])("because it became %s stays open, and the others close", async (_, change) => {
+      await begin(ACME, BIRCH, CEDAR);
+      const [birch, cedar] = [await openRecord(BIRCH), await openRecord(CEDAR)];
+      await then(change);
+      expect(await quietly([BIRCH, CEDAR], unlessInUse)).toEqual({
+        closing: [cedar.key],
+        stayed: [birch.key],
+      });
+      await pretend.settle();
+      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`, `${CEDAR} unused`]);
+      expect((await openRecord(BIRCH)).leaving).toBeNull();
+    });
+
+    test("because the person closed it is listed once", async () => {
+      await begin(ACME, BIRCH, CEDAR);
+      const [birch, cedar] = [await openRecord(BIRCH), await openRecord(CEDAR)];
+      await then(async () => void pretend.person.close(idOf(BIRCH)));
+      expect(await quietly([BIRCH, CEDAR])).toEqual({
+        closing: [birch.key, cedar.key],
+        stayed: [],
+      });
+      await pretend.settle();
+      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`, `${CEDAR} unused`]);
+    });
+  });
+
+  test.each([
+    ["save", "after", 1],
+    ["tabs.discard", "before", 1],
+    ["tabs.discard", "after", 1],
+    ["tabs.discard", "after", 2],
+    ["tabs.remove", "before", 1],
+    ["tabs.remove", "after", 1],
+  ] as const)(
+    "when the code stops at %s (%s), for tab %d, each tab is open or listed, once",
+    async (call, when, nth) => {
+      const dell = "https://dell.example/";
+      await begin(ACME, BIRCH, CEDAR, dell);
+      if (nth === 1) pretend.stopAt(call, when);
+      else atUnload("before", () => pretend.stopAt(call, when), nth);
+      await closing([BIRCH, CEDAR], always, undefined, "quietly");
+      await pretend.settle();
+      const left = urls();
+      await startAgain();
+      expect(urls()).toEqual(left);
+      const isGone = (url: string) => !left.includes(url);
+      expect([BIRCH, CEDAR].filter(isGone)).toEqual(
+        nth === 2 || (call === "tabs.remove" && when === "after") ? [BIRCH] : [],
+      );
+      expect(await listed()).toEqual(
+        [ACME, BIRCH, CEDAR, dell].map((url) => `${url} ${isGone(url) ? "unused" : "open"}`),
+      );
+      for (const url of left) expect((await openRecord(url)).leaving).toBeNull();
+    },
+  );
+
+  test("a failed save leaves that tab open, and passes on the error", async () => {
+    await begin(ACME, BIRCH);
+    pretend.fail("save", "The disk is full.");
+    await expect(quietly([BIRCH])).rejects.toThrow("The disk is full.");
+    await pretend.settle();
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`]);
+
+    await quietly([BIRCH]);
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`]);
+  });
+
+  test("a tab Chrome won't close once it's unloaded stays open, and can close later", async () => {
+    await begin(ACME, BIRCH);
+    const { key } = await openRecord(BIRCH);
+    const answers: unknown[] = [];
+    pretend.fail("tabs.remove", "Tabs cannot be edited right now (user may be dragging a tab).");
+    const refused = await quietly([BIRCH], always, (...heard) => answers.push(heard));
+    expect(refused).toEqual({ closing: [], stayed: [key] });
+    expect(answers).toEqual([[key, "dragging"]]);
+    expect(await openRecord(BIRCH)).toMatchObject({ leaving: null, notBefore: null });
+
+    expect(await quietly([BIRCH])).toEqual({ closing: [key], stayed: [] });
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`]);
   });
 });

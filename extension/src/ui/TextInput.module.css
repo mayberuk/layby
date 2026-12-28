@@ -1,0 +1,28 @@
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.input:hover {
+  border-color: var(--muted);
+}
+
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.code {
+  font:
+    12.5px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}

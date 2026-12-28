@@ -1,5 +1,6 @@
 import { newSettings, type Settings, SettingsSchema } from "@layby/shared";
 import * as v from "valibot";
+import { announce } from "./changes";
 
 export async function loadSettings(now: number): Promise<Settings> {
   const { settings: saved } = await chrome.storage.local.get("settings");
@@ -15,4 +16,5 @@ export async function loadSettings(now: number): Promise<Settings> {
 
 export async function saveSettings(settings: Settings): Promise<void> {
   await chrome.storage.local.set({ settings });
+  announce("settings");
 }

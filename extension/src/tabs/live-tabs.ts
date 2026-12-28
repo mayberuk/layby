@@ -9,6 +9,8 @@ export type LiveTabs = {
   subscribe: (listener: () => void) => () => void;
   /** As `subscribe`, and keeps the closed list read for as long as it lasts. */
   subscribeClosed: (listener: () => void) => () => void;
+  /** As `subscribeClosed`, but a failed read of the closed list doesn't make the view failed. */
+  subscribeOptionalClosed: (listener: () => void) => () => void;
   view: () => TabsView;
   closed: () => ClosedTab[] | null;
 };
@@ -29,6 +31,8 @@ export function createLiveTabs(): LiveTabs {
   let view: TabsView = { status: "loading" };
   let closed: ClosedTab[] | null = null;
   let wanting = 0;
+  /** Those of `wanting` that can't do without the list. */
+  let needing = 0;
   let isReading = false;
   let hasRetried = false;
   let store: Store | null = null;
@@ -68,11 +72,20 @@ export function createLiveTabs(): LiveTabs {
         : [known.open, known.currentTabId];
     let closedCount = known?.closedCount ?? 0;
     let list: ClosedTab[] | null = null;
+    let snoozed = known?.snoozed ?? [];
+    // A change to the snoozed tabs is announced as one to the closed list.
     if (!known || changed.has("closed")) {
+      snoozed = await records.snoozed();
       if (wanting > 0) list = await records.closed();
       closedCount = list?.length ?? (await records.closedCount());
     }
-    const next: TabsView = { status: "ready", open, closedCount, currentTabId: current };
+    const next: TabsView = {
+      status: "ready",
+      open,
+      closedCount,
+      snoozed,
+      currentTabId: current,
+    };
     return { next, list };
   }
 
@@ -93,7 +106,7 @@ export function createLiveTabs(): LiveTabs {
         // The connection may have closed for good, so the next read opens a new one.
         store = null;
         // A failed refresh keeps what's on screen, and is tried once more so its change isn't lost.
-        if (view.status === "ready" && (wanting === 0 || closed)) {
+        if (view.status === "ready" && (needing === 0 || closed)) {
           if (!hasRetried) for (const each of changed) stale.add(each);
           hasRetried = !hasRetried;
           continue;
@@ -108,7 +121,9 @@ export function createLiveTabs(): LiveTabs {
   function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     if (!stopListening) {
-      stopListening = onChanged((changed) => reread(changed));
+      stopListening = onChanged((changed) => {
+        if (changed !== "settings") reread(changed);
+      });
       look();
       reread("open", "closed");
     }
@@ -120,17 +135,25 @@ export function createLiveTabs(): LiveTabs {
     };
   }
 
-  function subscribeClosed(listener: () => void): () => void {
+  const keepingClosed = (need: 0 | 1) => (listener: () => void) => {
     const wasListening = stopListening !== null;
     wanting++;
+    needing += need;
     const unsubscribe = subscribe(listener);
     if (wasListening) reread("closed");
     return () => {
       unsubscribe();
       wanting--;
+      needing -= need;
       if (wanting === 0) closed = null;
     };
-  }
+  };
 
-  return { subscribe, subscribeClosed, view: () => view, closed: () => closed };
+  return {
+    subscribe,
+    subscribeClosed: keepingClosed(1),
+    subscribeOptionalClosed: keepingClosed(0),
+    view: () => view,
+    closed: () => closed,
+  };
 }

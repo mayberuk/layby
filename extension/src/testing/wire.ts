@@ -8,7 +8,13 @@ export type Call =
   | "tabs.remove"
   | "tabs.update"
   | "tabs.move"
-  | "tabs.group";
+  | "tabs.group"
+  | "tabs.ungroup"
+  | "tabs.discard"
+  | "tabGroups.move"
+  | "tabGroups.update"
+  | "action.setBadgeBackgroundColor"
+  | "action.openPopup";
 
 /** One life of the background code. Nothing asked for in a life that has ended is ever answered. */
 export type Run = { alive: boolean };

@@ -2,7 +2,9 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-Layby is a Chrome extension that shows your open tabs, remembers closed tabs and lets you find and reopen them. Automatic closing, snooze, rules and link handling are planned for version 1.
+Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. Each Chrome profile keeps its own rules. Sharing them between profiles is planned for a later version.
+
+Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. A tab it closes for being unused loses any text typed in it.
 
 ![The Layby popup, listing tabs by when they close](docs/mocks/tabs.png)
 
@@ -16,6 +18,10 @@ The picture is from the clickable prototype.
 | [Decisions](docs/DECISIONS.md) | What was chosen, why, and what was turned down |
 | [Design](docs/DESIGN.md) | Colours, type, controls and wording |
 | [AGENTS.md](AGENTS.md) | Commands and code rules |
+
+## Known limits
+
+- After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
 
 ## Set up
 
