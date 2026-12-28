@@ -115,7 +115,7 @@ export async function goToTab(tabId: number): Promise<void> {
 
 // Chrome gives no error codes, so these are its messages for an address it won't open.
 const REFUSED_ADDRESS =
-  /Invalid url|Illegal URL|Cannot navigate to|JavaScript URLs are not supported|I'm afraid I can't do that|Not allowed to load local resource/i;
+  /Invalid url|Illegal URL|Cannot navigate to|JavaScript URLs are not allowed in API based extension navigations|I'm afraid I can't do that|Not allowed to load local resource/i;
 
 export function refusal(error: unknown): Refusal {
   const message = error instanceof Error ? error.message : String(error);

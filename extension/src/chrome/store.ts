@@ -39,6 +39,8 @@ type Database = DBSchema & {
 
 const readAll = (rows: unknown[]) => rows.map(readSavedTab).filter((tab) => tab !== null);
 
+const readClosedTabs = (rows: unknown[]) => readAll(rows).filter((tab) => tab.state === "closed");
+
 const isAway = (tab: SavedTab): tab is ClosedTab | SnoozedTab => tab.state !== "open";
 
 const leftAt = (tab: ClosedTab | SnoozedTab) =>
@@ -62,9 +64,7 @@ export async function openStore(): Promise<Store> {
 
   async function closed(): Promise<ClosedTab[]> {
     const rows = await db.getAllFromIndex("tabs", "closedAt");
-    return readAll(rows)
-      .filter((tab) => tab.state === "closed")
-      .reverse();
+    return readClosedTabs(rows).reverse();
   }
 
   return {
@@ -124,15 +124,10 @@ export async function openStore(): Promise<Store> {
         }
         if (records.some((record) => record.state === "closed")) {
           const byAge = tabs.index("closedAt");
-          let extra = (await byAge.count()) - KEPT_CLOSED;
-          let cursor = extra > 0 ? await byAge.openCursor() : null;
-          while (cursor && extra > 0) {
-            // A row that can't be read is never deleted.
-            if (readSavedTab(cursor.value)) {
-              await cursor.delete();
-              extra -= 1;
-            }
-            cursor = await cursor.continue();
+          if ((await byAge.count()) > KEPT_CLOSED) {
+            const closedTabs = readClosedTabs(await byAge.getAll());
+            const extra = Math.max(0, closedTabs.length - KEPT_CLOSED);
+            for (const { key } of closedTabs.slice(0, extra)) await tabs.delete(key);
           }
         }
         if (undo !== undefined) {

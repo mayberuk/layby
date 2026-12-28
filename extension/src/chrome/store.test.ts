@@ -1,9 +1,10 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
-import { beforeEach, expect, test } from "vite-plus/test";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
 import type { ClosedTab, OpenTab, SavedTab, SnoozedTab, Undo } from "../tabs/saved-tab";
 import { openStore, type Store } from "./store";
+import { refusal } from "./tabs";
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -141,6 +142,41 @@ test("the 10,001st closed tab pushes out only the oldest", async () => {
   expect(keys(await store.closed())).toStrictEqual(expected);
   expect(keys(await store.get(["t1", "open", "snoozed"]))).toStrictEqual(["open", "snoozed"]);
 }, 60_000);
+
+describe("closed-tab recovery", () => {
+  test("unreadable rows leave room for the latest 10,000 readable tabs", async () => {
+    const store = await openStore();
+    const database = await openDB("layby");
+    const broken = [
+      { key: "old-broken", state: "closed", closedAt: 0 },
+      { key: "middle-broken", state: "closed", closedAt: 5_000 },
+      { key: "new-broken", state: "closed", closedAt: 20_000 },
+    ];
+    for (const row of broken) await database.put("tabs", row);
+
+    const many = Array.from({ length: 10_000 }, (_, i) => closedTab(`t${i + 1}`, i + 1));
+    await store.write({ put: many });
+
+    expect(await store.closedCount()).toBe(10_000);
+    expect(await store.get(["t1"])).toStrictEqual([closedTab("t1", 1)]);
+
+    await store.write({ put: [closedTab("t10001", 10_001)] });
+
+    const expected = Array.from({ length: 10_000 }, (_, i) => `t${10_001 - i}`);
+    expect(keys(await store.closed())).toStrictEqual(expected);
+    for (const row of broken) {
+      expect(await database.get("tabs", row.key)).toStrictEqual(row);
+    }
+    database.close();
+  });
+
+  test("a refused JavaScript address is reported as cannot open", () => {
+    const error = new Error(
+      "JavaScript URLs are not allowed in API based extension navigations. Use chrome.scripting.executeScript instead.",
+    );
+    expect(refusal(error)).toBe("cannot-open");
+  });
+});
 
 test("a row that can't be read is skipped and stays in the database", async () => {
   const store = await openStore();
