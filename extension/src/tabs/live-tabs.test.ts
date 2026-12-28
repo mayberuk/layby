@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { onChanged } from "../chrome/changes";
+import { onAsk } from "../chrome/messages";
 import { openStore } from "../chrome/store";
 import * as tabs from "../chrome/tabs";
 import { SearchResults } from "../features/search/SearchResults";
@@ -12,6 +13,9 @@ import { startBackground } from "./start";
 
 let pretend: PretendChrome;
 afterEach(() => pretend.remove());
+
+/** Stands in for the background code, which the popup asks before it shows anything. */
+const answerLooks = () => onAsk(async () => ({ ok: true, undo: null }));
 
 const common = {
   version: 1 as const,
@@ -69,6 +73,7 @@ const titles = (live: LiveTabs) => {
 
 test("a change during a read causes one more read, and the last state wins", async () => {
   pretend = pretendChrome();
+  answerLooks();
   const store = await openStore();
   await store.write({ put: [openTab("a", "Old name")] });
   await pretend.settle();
@@ -96,8 +101,8 @@ test("a change during a read causes one more read, and the last state wins", asy
 
 test("typing on while the closed list is read ends with results for the last words", async () => {
   pretend = pretendChrome();
+  answerLooks();
   const store = await openStore();
-  // With no open tab recorded and no background code, the popup's read would fail.
   await store.write({
     put: [openTab("a", "Orders"), closedTab("b", "Bakery menu"), closedTab("c", "Backoff notes")],
   });
@@ -136,6 +141,7 @@ test.each(["database.open", "tabs.query"] as const)(
   "a read that fails at %s can be tried again",
   async (call) => {
     pretend = pretendChrome();
+    answerLooks();
     const store = await openStore();
     await store.write({ put: [openTab("a", "Orders"), closedTab("b", "Invoices")] });
     await pretend.settle();
@@ -158,6 +164,7 @@ test.each(["database.open", "tabs.query"] as const)(
 
 test("a read Chrome never answers ends as failed, and can be tried again", async () => {
   pretend = pretendChrome();
+  answerLooks();
   await (await openStore()).write({ put: [openTab("a", "Orders")] });
   await pretend.settle();
   const spy = vi
@@ -183,6 +190,7 @@ test("a read Chrome never answers ends as failed, and can be tried again", async
 describe("recovering from a failed read", () => {
   test("Try again opens a new connection when the first one has closed", async () => {
     pretend = pretendChrome();
+    answerLooks();
     await (await openStore()).write({ put: [openTab("a", "Orders")] });
     await pretend.settle();
     const open = indexedDB.open.bind(indexedDB);
@@ -241,6 +249,7 @@ describe("recovering from a failed read", () => {
 
 test("Try again brings the closed list after its first read fails", async () => {
   pretend = pretendChrome();
+  answerLooks();
   await (await openStore()).write({ put: [openTab("a", "Orders"), closedTab("b", "Invoices")] });
   await pretend.settle();
   const open = indexedDB.open.bind(indexedDB);
@@ -268,5 +277,35 @@ test("Try again brings the closed list after its first read fails", async () => 
   expect(live.closed()?.map((tab) => tab.title)).toEqual(["Invoices"]);
   spy.mockRestore();
   stopClosed();
+  stop();
+});
+
+test("a failed look shows the failed view, though older records exist", async () => {
+  pretend = pretendChrome();
+  await (await openStore()).write({ put: [openTab("a", "Old name")] });
+  onAsk(async () => ({ ok: false, problem: "not-saved" }));
+  const live = createLiveTabs();
+  const stop = live.subscribe(() => {});
+  await pretend.settle();
+
+  expect(titles(live)).toBe("failed");
+  stop();
+});
+
+test("a refresh that fails once is read again", async () => {
+  pretend = pretendChrome();
+  const store = await openStore();
+  await store.write({ put: [openTab("a", "Old name")] });
+  answerLooks();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const live = createLiveTabs();
+  const stop = live.subscribe(() => {});
+  await pretend.settle();
+  vi.spyOn(tabs, "currentTabId").mockRejectedValueOnce(new Error("Chrome refused."));
+
+  await store.write({ put: [openTab("a", "New name")] });
+  await pretend.settle();
+
+  expect(titles(live)).toEqual(["New name"]);
   stop();
 });

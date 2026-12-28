@@ -129,7 +129,7 @@ Closing is only safe if finding is easy, so this ships before automatic closing 
 - **(new)** The reopened page loads behind the current tab, at the end of the current window. It loads the address afresh, without restoring scroll position or back history.
 - Layby keeps the latest 10,000 closed tabs, which keeps search quick.
 - The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first.
-- **(new)** Reopening, removing and clearing each show a message with **Undo**. Undo is available for ten minutes and applies only to the latest action that offers it.
+- **(new)** Reopening, removing and clearing each show a message with **Undo**. Undo stays with the message, for up to ten minutes, and goes when the popup closes or you search. It applies only to the latest action that offers it.
 
 **Done when**
 - Any tab Layby closed can be found by a word from its title or address, and reopened.
@@ -445,7 +445,7 @@ layby/
 
 Three rules keep it tidy, and `vp check` enforces them:
 - Only `chrome/` calls Chrome. The background file in `entrypoints/` is the one exception.
-- A feature never imports from another feature. Shared code moves to `shared/` or `ui/`.
+- A feature never imports from another feature. Shared code moves to `shared/`, `ui/` or `tabs/`.
 - `shared/` stays plain TypeScript, so it can be tested without a browser.
 
 ### What Chrome allows
