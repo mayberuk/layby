@@ -117,11 +117,18 @@ export async function stopBackground(panel: Page): Promise<void> {
     return targetInfos.filter(({ type, url }) => type === "service_worker" && url.startsWith(home));
   };
   const closed = (await running()).map(({ targetId }) => targetId);
-  for (const targetId of closed) await session.send("Target.closeTarget", { targetId });
   // Playwright doesn't pass on Target.targetDestroyed, so ask until they're gone. An event may
   // have started the code again by then, as a new target.
-  const left = async () => (await running()).filter(({ targetId }) => closed.includes(targetId));
-  await expect.poll(left, { intervals: [10] }).toEqual([]);
+  // Chrome can ignore a close that reaches a worker that is busy, so each look asks again.
+  const left = async () => {
+    const still = (await running()).filter(({ targetId }) => closed.includes(targetId));
+    for (const { targetId } of still) {
+      // It may have gone since the look.
+      await session.send("Target.closeTarget", { targetId }).catch(() => {});
+    }
+    return still;
+  };
+  await expect.poll(left, { intervals: [10, 100, 250] }).toEqual([]);
   await session.detach();
 }
 

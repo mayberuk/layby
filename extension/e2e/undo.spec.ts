@@ -66,6 +66,8 @@ async function openAll(panel: Page, urls: string[]): Promise<void> {
   await expect
     .poll(() => listed(panel))
     .toEqual(Object.fromEntries(urls.map((url) => [url, "open"])));
+  // A record can come before Chrome gives the tab its address.
+  await expect.poll(async () => (await strip(panel)).filter((tab) => !tab.url)).toEqual([]);
 }
 
 async function closeByHand(panel: Page, url: string): Promise<void> {
