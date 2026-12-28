@@ -17,7 +17,7 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 - `vp check` enforces the three folder rules. Each was tested with a deliberate mistake.
 - The helper compiles, prints that it isn't built, and stops.
 - GitHub runs the checks, builds and browser tests on every push to `main` and every pull request.
-- `vp run mocks` redraws all 18 mocks from the prototype, after its 119 checks pass.
+- `vp run mocks` redraws all 24 mocks from the prototype, after its 142 checks pass.
 
 There are no unit tests yet, because there's no behaviour to test. Base UI, Lucide, Valibot and `idb` are installed but unused.
 
@@ -25,46 +25,27 @@ There are no unit tests yet, because there's no behaviour to test. Base UI, Luci
 
 ### 1. Can Layby tell that a link came from another app?
 
-This comes first, because the answer could change the design. Chrome has no direct signal for it.
+**Yes on Linux.** Chrome labels those page loads `start_page`, and the lookalikes get other labels. [The results](docs/DECISIONS.md#what-the-link-experiment-showed) list every case tried, and [the spec](docs/SPEC.md#8-links-from-other-apps) covers the exceptions.
 
-**Try this with throwaway code:** log every new tab's details (`openerTabId`, `pendingUrl`, `active`, the window's focus just before, and the navigation type from `webNavigation`). Then open the same address in each of these ways and compare:
-
-- from another app, with the browser in front, behind, minimised and closed
-- from a bookmark, the address bar, a new tab, and "Open in new tab"
-- from a restored session, and from another extension
+**Still to do: check on a Mac.** Chrome's source code uses the same path there, but nobody has run it. Log `transitionType` from `webNavigation.onCommitted`, then open links from another app with Chrome in front, behind, minimised and closed. Compare them with a bookmark and a typed address.
 
 **It passes** if links from other apps can be told apart every time. Missing one is better than asking about a tab someone opened themselves.
 
-**If it fails,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question. Test on macOS as well as Linux.
+**If it fails on a Mac,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question.
 
-### 2. Confirm the suggested answers
+### 2. Look over the new screens
 
-The spec marks these **(new)**. The owner hasn't confirmed them. The ones that change how Layby feels most:
+The owner has confirmed the main suggested answers, and [DECISIONS.md](docs/DECISIONS.md) records them. The missing screens are now drawn, but the owner hasn't approved them:
 
-| Question | Suggested answer |
-| --- | --- |
-| Does time run at night and at weekends? | Yes. A 3-day tab left on Friday can close on Monday |
-| What about tabs that are overdue when Chrome starts? | They get 15 more minutes |
-| Do tabs playing sound close? | No |
-| Are tabs you close yourself listed too? | Yes |
-| How many closed tabs are kept? | The latest 10,000 |
-| Do rules move tabs between windows? | Never |
-| How long does a tab you moved by hand stay put? | Until it closes |
-| Are rules shared between profiles? | Yes, through the helper. Tabs stay in their own profile |
-| Which systems come first? | macOS and Linux |
+- [First run](docs/mocks/first-run.html)
+- Links: [off](docs/mocks/links-off.html), [installing the helper](docs/mocks/links-helper.html), [before Chrome's warning](docs/mocks/links-access.html) and [helper not answering](docs/mocks/links-helper-lost.html)
+- [Removing or clearing closed tabs](docs/mocks/closed.html)
 
-Also confirm that leaving out saved half-typed text is right for version 1. The mocks show it, and the spec drops it.
+Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
 
-### 3. Draw the missing screens
+To change a screen, edit [docs/prototype/app.js](docs/prototype/app.js) and run `vp run mocks`. To add one, also list its state in [docs/prototype/build.ts](docs/prototype/build.ts) and link it from the spec.
 
-- Turning on link handling, including a plain explanation before the browser's own warning.
-- First run: naming profiles, installing the helper, and choosing starter rules.
-- The Links section when the helper is missing or stops answering.
-- Removing one closed tab, and clearing them all.
-
-To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add the state to the list in [docs/prototype/build.ts](docs/prototype/build.ts), and run `vp run mocks`. Then link the new mock from the spec.
-
-### 4. Smaller open questions
+### 3. Smaller open questions
 
 - **How does Layby know a pipeline has finished?** See [open question 2](docs/SPEC.md#open-questions). It's built last, so it can wait.
 - **How does it recognise a "You need access" page?** See open question 3. Try titles and addresses first.
