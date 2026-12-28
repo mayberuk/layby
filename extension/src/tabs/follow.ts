@@ -63,7 +63,7 @@ function pairUp({ saved, live, newSession }: Seen): Map<LiveTab, OpenTab> {
 
 const isReopening = (record: SavedTab) => record.state !== "open" && record.reopening !== undefined;
 
-function asOpen(record: SavedTab, tab: LiveTab, { closing, now }: Seen): OpenTab {
+function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Seen): OpenTab {
   const { tabId, windowId, index, url, pinned, active, group } = tab;
   const wasActive = record.state === "open" && record.active;
   const latest = {
@@ -78,7 +78,8 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, now }: Seen): OpenTab
     group,
     title: tab.loaded && tab.title ? tab.title : record.title,
     // Not Chrome's lastAccessed, which a restart resets.
-    lastUsed: active === wasActive ? record.lastUsed : now,
+    // Across a restart Chrome chooses the front tab, so nobody arrived at it or left it.
+    lastUsed: newSession || active === wasActive ? record.lastUsed : now,
     pinnedBy: pinned ? record.pinnedBy : null,
     leaving: record.state === "open" && closing.has(record.key) ? record.leaving : null,
   };

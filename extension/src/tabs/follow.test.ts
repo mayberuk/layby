@@ -175,6 +175,14 @@ describe("matching records with tabs in a new session", () => {
     });
   });
 
+  test("a tab in front at quit that comes back behind keeps when it was last used", () => {
+    const saved = [openTab("a", 1, { active: true })];
+    expect(compare({ saved, live: [liveTab(11)], newSession })).toStrictEqual({
+      put: [openTab("a", 11)],
+      remove: [],
+    });
+  });
+
   test("tabs with the same address pair up by window, then index", () => {
     const saved = [
       openTab("second-window", 1, { windowId: 2, index: 0 }),
