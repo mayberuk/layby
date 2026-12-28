@@ -85,6 +85,9 @@ async function openAgain(
 ): Promise<void> {
   const { store } = keeper;
   const { reopening: _, ...listed } = tab;
+  // After a stop, a tab with this address and no record is taken for the reopened one, so every
+  // tab already here needs its record first.
+  await keeper.sync();
   const since = now();
   const wantedWindow = where.windowId ?? (await currentWindowId());
   // The marks go in now, because a stop before the next save makes this the open record.

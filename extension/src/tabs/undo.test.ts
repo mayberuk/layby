@@ -301,6 +301,51 @@ describe("undoing a reopen", () => {
     expect(tabStrip()).toEqual([[ACME, false, null]]);
   });
 
+  describe("while the page asks, when the background code starts again before the answer", () => {
+    async function restartWhileAsking(tab: SavedTab): Promise<number> {
+      await begin([ACME]);
+      await put(tab, cedar);
+      const id = await reopened(tab);
+      const tabId = await idOf(BIRCH);
+      pretend.asksBeforeLeaving(tabId);
+      expect(await undo(id)).toEqual(done);
+      await pretend.tick(MINUTE);
+      await startAgain();
+      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`, `${CEDAR} unused`]);
+      return tabId;
+    }
+
+    test("lists the tab with its old reason, in its old place", async () => {
+      const tabId = await restartWhileAsking(birch);
+      await startAgain();
+      await pretend.answerLeaving(tabId, true);
+      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`, `${CEDAR} unused`]);
+      expect(await closedList()).toMatchObject([
+        { key: "cedar" },
+        { key: "birch", why: birch.why, closedAt: birch.closedAt },
+      ]);
+    });
+
+    test("snoozes the tab until the time it had", async () => {
+      const tabId = await restartWhileAsking(snoozedTab("birch", BIRCH));
+      await pretend.answerLeaving(tabId, true);
+      expect(await find("birch")).toMatchObject({ state: "snoozed", until: NOON + HOUR });
+      expect(await closedList()).toEqual([cedar]);
+    });
+
+    test("keeps the person's own reason when they stay, and close it later", async () => {
+      const tabId = await restartWhileAsking(birch);
+      await pretend.answerLeaving(tabId, false);
+      await pretend.person.go(await idOf(ACME));
+      await pretend.person.close(tabId);
+      await pretend.answerLeaving(tabId, true);
+      expect(await closedList()).toMatchObject([
+        { key: "birch", why: { kind: "person" }, closedAt: NOON + MINUTE },
+        { key: "cedar" },
+      ]);
+    });
+  });
+
   test("keeps the person's own reason when they stay on the page and close it later", async () => {
     await begin([ACME]);
     await put(birch);
@@ -518,6 +563,53 @@ describe("stopping while a tab is reopened", () => {
     expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`]);
     expect(await openRecord(BIRCH)).toMatchObject({ key: "birch", kept: false, lastUsed: NOON });
   });
+
+  test("after the open tab is saved keeps it open once, where Chrome has it", async () => {
+    await begin([ACME]);
+    await put(closedTab("birch", BIRCH));
+    const windowId = await windowOf(ACME);
+    onTabChange(() => pretend.stopAt("save", "after"));
+    await ask({ do: "reopen", key: "birch", windowId });
+    await pretend.settle();
+    const committed = await find("birch");
+    expect(committed).toMatchObject({ state: "open", tabId: await idOf(BIRCH) });
+    // The place it had when it closed, which only the comparison that never came puts right.
+    expect(committed?.index).toBe(4);
+
+    await startAgain();
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`]);
+    expect(await openRecord(BIRCH)).toMatchObject({
+      key: "birch",
+      tabId: await idOf(BIRCH),
+      windowId,
+      index: 1,
+      pinned: false,
+      group: null,
+      kept: false,
+    });
+  });
+
+  test.each([
+    ["before", [`${ACME} open`, `${BIRCH} open`, `${BIRCH} unused`]],
+    ["after", [`${ACME} open`, `${BIRCH} open`, `${BIRCH} open`]],
+  ] as const)(
+    "%s opening, when the background code starts again, leaves another tab with that address alone",
+    async (when, expected) => {
+      await begin([ACME]);
+      await put(closedTab("birch", BIRCH));
+      const windowId = await windowOf(ACME);
+      pretend.stopAt("tabs.create", when);
+      // The person opens it as Layby is asked, so Layby hears of it only once it has stopped.
+      const asked = ask({ do: "reopen", key: "birch", windowId });
+      const other = await pretend.person.open(BIRCH);
+      await asked;
+      await startAgain();
+      expect(await listed()).toEqual(expected);
+      const open = await (await openStore()).open();
+      expect(open.find((tab) => tab.tabId === other)?.key).not.toBe("birch");
+      expect((await find("birch"))?.state).toBe(when === "before" ? "closed" : "open");
+    },
+  );
 });
 
 describe("forgetting", () => {

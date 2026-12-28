@@ -4,7 +4,7 @@ import { loadSettings } from "../chrome/settings";
 import { onTabChange } from "../chrome/tabs";
 import { onTimer, setTimer } from "../chrome/timers";
 import { answer } from "./actions";
-import { noticeStaying } from "./close";
+import { noticeStaying, resumeClosing } from "./close";
 import { createKeeper, type Keeper } from "./keeper";
 import { forgetOldUndo } from "./undo";
 
@@ -27,6 +27,7 @@ export function startBackground(): void {
 
   async function makeKeeper(): Promise<Keeper> {
     const keeper = noticeStaying(await createKeeper(restored));
+    await resumeClosing(keeper);
     // Chrome can lose timers, so this sets it again on every start.
     void forgetUndoInTime(keeper);
     return keeper;

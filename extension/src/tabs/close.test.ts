@@ -149,6 +149,14 @@ test("a failed save closes nothing, and passes on the error", async () => {
   expect((await openRecord(BIRCH)).leaving).toBeNull();
 });
 
+test("a failed save gives the caller the database's own error", async () => {
+  await begin(ACME, BIRCH);
+  pretend.fail("save", "The disk is full.");
+  const error: unknown = await close([BIRCH]).catch((thrown: unknown) => thrown);
+  expect(error).toBeInstanceOf(DOMException);
+  expect(error).toMatchObject({ name: "QuotaExceededError", message: "The disk is full." });
+});
+
 describe("when the background code stops", () => {
   test.each([
     ["save", "after"],

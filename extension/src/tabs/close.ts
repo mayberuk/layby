@@ -64,6 +64,20 @@ export async function closeTabs(
 }
 
 /**
+ * Goes on closing tabs whose pages may still ask "Leave site?" from before the background code
+ * stopped, so that they keep their reason. Only before the first comparison, which forgets it.
+ */
+export async function resumeClosing({ store, closing }: Keeper): Promise<void> {
+  const leaving = (await store.open()).filter((tab) => tab.leaving);
+  if (leaving.length === 0) return;
+  // Chrome keeps a page that asks in front, so any other tab was never asked, or has stayed.
+  const front = new Map((await liveTabs()).map((tab) => [tab.tabId, tab.active && tab.url]));
+  for (const { key, tabId, url } of leaving) {
+    if (front.get(tabId) === url) closing.add(key);
+  }
+}
+
+/**
  * Makes each comparison notice when the person chose to stay on a page that asked "Leave site?".
  * Chrome never says so, but it keeps that page in front until they answer.
  */

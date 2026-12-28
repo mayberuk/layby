@@ -13,7 +13,7 @@ import { openStore } from "../chrome/store";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import { createKeeper } from "./keeper";
 import type { Ask } from "./messages";
-import type { ClosedTab, OpenTab } from "./saved-tab";
+import type { ClosedTab, Leaving, OpenTab } from "./saved-tab";
 import { startBackground } from "./start";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -514,6 +514,55 @@ describe("a tab Layby was reopening when it stopped", () => {
     await store.write({ put: [reopening("birch", BIRCH)] });
     await pretend.person.open(CEDAR);
     expect((await records()).closed).toStrictEqual([reopening("birch", BIRCH)]);
+  });
+});
+
+describe("a tab Layby was closing when it stopped", () => {
+  const leaving: Leaving = {
+    to: "closed",
+    why: { kind: "unused", ms: 5 * HOUR },
+    closedAt: NOON - 7,
+  };
+
+  async function stopWhileClosing(): Promise<void> {
+    await begin([ACME, BIRCH]);
+    const store = await openStore();
+    await store.write({ put: [{ ...(await openRecord(BIRCH)), leaving }] });
+    pretend.stop();
+    await pretend.settle();
+  }
+
+  test("is open once when it's still there, and closing it later is by hand", async () => {
+    await stopWhileClosing();
+    await startAgain();
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`]);
+    expect(pretend.tabs().map((tab) => tab.url)).toEqual([ACME, BIRCH]);
+
+    await pretend.person.close(idOf(BIRCH));
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} person`]);
+  });
+
+  test("is listed once, with its reason and time, when it has gone", async () => {
+    await stopWhileClosing();
+    await pretend.person.close(idOf(BIRCH));
+    await startAgain();
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`]);
+    expect((await records()).closed).toMatchObject([{ why: leaving.why, closedAt: NOON - 7 }]);
+  });
+
+  test.each([
+    ["open once when Chrome restores it", true, [`${ACME} open`, `${BIRCH} open`]],
+    [
+      "listed once when Chrome doesn't",
+      false,
+      [`${NEW_TAB} open`, `${ACME} quit`, `${BIRCH} unused`],
+    ],
+  ])("is %s after starting again", async (_, restore, expected) => {
+    await stopWhileClosing();
+    pretend.quit();
+    await pretend.restart({ restore });
+    await startAgain();
+    expect(await listed()).toEqual(expected);
   });
 });
 
