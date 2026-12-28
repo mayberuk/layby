@@ -1,4 +1,5 @@
 import { dormantAt, type Rules, type Shared } from "@layby/shared";
+import { isOwnPage } from "../../chrome/pages";
 import { isDormantGroup, type Step } from "../../tabs/arrange";
 import type { OpenTab } from "../../tabs/saved-tab";
 
@@ -64,16 +65,14 @@ export function park(tabs: OpenTab[], shared: Shared, rules: Rules, now: number)
   const put: OpenTab[] = [];
   for (const tab of tabs) {
     const wasParked = isParked(tab);
-    const at = dormantAt(
-      {
-        ...tab,
-        outcome: rules.settle(tab),
-        group: tab.group !== null && !wasParked,
-        // Sound keeps a tab from going dormant, but only going to it wakes it.
-        inUse: tab.active || (tab.audible && !wasParked),
-      },
-      shared,
-    );
+    const timed = {
+      ...tab,
+      outcome: rules.settle(tab),
+      group: tab.group !== null && !wasParked,
+      // Sound keeps a tab from going dormant, but only going to it wakes it.
+      inUse: tab.active || (tab.audible && !wasParked),
+    };
+    const at = isOwnPage(tab.url) ? null : dormantAt(timed, shared);
     if (at === null && wasParked) waking.add(tab);
     if (at !== null && !isInDormant(tab) && (wasParked || at <= now)) joining.add(tab);
 

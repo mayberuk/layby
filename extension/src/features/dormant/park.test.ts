@@ -1,7 +1,18 @@
 import { newShared, readRules, type Rule, type Shared } from "@layby/shared";
-import { describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
 import type { Group, OpenTab } from "../../tabs/saved-tab";
 import { asParked, park } from "./park";
+
+const OWN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+beforeAll(() => {
+  vi.stubGlobal("chrome", {
+    runtime: { getURL: (path: string) => `${OWN}/${path.replace(/^\//, "")}` },
+  });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 29, 12);
@@ -103,6 +114,7 @@ describe("a tab goes dormant", () => {
     ["is in a group", { group: dormantGroup(1, { title: "Work" }) }, shared],
     ["was moved by hand", { movedByHand: true }, shared],
     ["any tab rule matches", {}, covering("acme")],
+    ["is Layby's own page", { url: `${OWN}/rules.html` }, shared],
     ["no tab does", {}, { ...shared, dormantAfter: null }],
   ])("unless it, or %s", (_, more, given) => {
     expect(plan([tab("acme", more)], given)).toEqual(nothing);

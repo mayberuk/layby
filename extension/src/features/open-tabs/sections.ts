@@ -9,6 +9,7 @@ import {
   type Timed,
   type Watch,
 } from "@layby/shared";
+import { isOwnPage } from "../../chrome/pages";
 import type { OpenTab, SnoozedTab } from "../../tabs/saved-tab";
 
 const MINUTE = 60_000;
@@ -50,6 +51,7 @@ function span(ms: number): string {
 }
 
 function limitOf(tab: OpenTab, rules: Rules, shared: Shared): number | null {
+  if (isOwnPage(tab.url)) return null;
   const { close } = rules.settle(tab);
   return close === undefined ? shared.closeAfter : close;
 }

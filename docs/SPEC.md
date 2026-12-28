@@ -94,7 +94,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
   - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment.
-- Pinned and kept tabs never close.
+- Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as the Rules page, which also never go dormant.
 - **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
 - **(new)** A tab playing sound stays, and its time starts when the sound stops.
 - **(new)** After any change to rules, limits or group order, nothing closes for **15 minutes**.

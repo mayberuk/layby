@@ -1,5 +1,5 @@
 import type { RuleGroup, Rules, Shared } from "@layby/shared";
-import { faviconUrl } from "../../chrome/favicon";
+import { isOwnPage } from "../../chrome/pages";
 import type { Step } from "../../tabs/arrange";
 import type { Group, OpenTab } from "../../tabs/saved-tab";
 
@@ -36,7 +36,6 @@ function groupsOf(tabs: OpenTab[]) {
 
 /** What has to change for each tab to be where the rules put it. */
 export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
-  const ownPages = new URL("/", faviconUrl("")).href;
   const byId = new Map(shared.groups.map((group) => [group.id, group]));
   const byName = new Map(shared.groups.map((group) => [group.name, group]));
   const inOrder = tabs.toSorted((a, b) => a.windowId - b.windowId || a.index - b.index);
@@ -64,7 +63,7 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
   for (const tab of inOrder) {
     const { tabId, url } = tab;
     if (tab.movedByHand || tab.dormant || (tab.group && !tab.putIn)) continue;
-    if (NO_PAGE.includes(url) || url.startsWith(ownPages)) continue;
+    if (NO_PAGE.includes(url) || isOwnPage(url)) continue;
     const { pin } = rules.settle(tab);
     if (tab.pinned && (pin || tab.pinnedBy !== "rule")) continue;
     if (tab.pinned !== pin) {

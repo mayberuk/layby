@@ -1,5 +1,5 @@
 import { newShared, type Rule, type Shared } from "@layby/shared";
-import { describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
 import type { OpenTab, SnoozedTab } from "../../tabs/saved-tab";
 import {
   describeCurrent,
@@ -8,6 +8,17 @@ import {
   timeLeft,
   wouldHaveClosed,
 } from "./sections";
+
+const OWN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+beforeAll(() => {
+  vi.stubGlobal("chrome", {
+    runtime: { getURL: (path: string) => `${OWN}/${path.replace(/^\//, "")}` },
+  });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -161,6 +172,14 @@ describe("sections", () => {
         shared: { ...shared, rules: [rule({ close: 14 * DAY }, "timed.example")] },
       }),
     ).toEqual([["Later", ["timed: 2 days", "pinned: Pinned", "kept: Kept", "no limit: No limit"]]]);
+  });
+
+  test("Layby's own page never closes, so it has no limit", () => {
+    const own = open("Rules", { url: `${OWN}/rules.html`, lastUsed: LONG_AGO });
+
+    expect(listed({ open: [own] })).toEqual([["Later", ["Rules: No limit"]]]);
+    expect(describeCurrent(own, newShared()).line).toBe("Stays open");
+    expect(wouldHaveClosed(input({ open: [own], installedAt: NOW - DAY }))?.tabs).toEqual([]);
   });
 
   test("a rule's limit wins over the one for any other tab", () => {

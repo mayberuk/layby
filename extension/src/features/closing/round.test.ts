@@ -19,6 +19,7 @@ import type { Feature } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
+import { extensionOrigin } from "../../testing/runtime";
 import { mayCloseUnused } from "./may-close";
 import { closingFeature } from "./round";
 
@@ -30,6 +31,7 @@ const ACME = "https://acme.example/";
 const BIRCH = "https://birch.example/";
 const CEDAR = "https://cedar.example/";
 const DELL = "https://dell.example/";
+const BLANK = "chrome://newtab/";
 
 /** So that only closing happens, 2 hours after a tab was last used. */
 const twoHours: Partial<Shared> = { dormantAfter: null, closeAfter: 2 * HOUR };
@@ -206,6 +208,23 @@ describe("a tab past its limit", () => {
     await pretend.tick(1);
     expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`]);
   });
+});
+
+test("Layby's own pages never go dormant or close, whatever the rules say", async () => {
+  const rules = `${extensionOrigin}rules.html`;
+  await begin([[ACME, rules, BLANK]]);
+  await pretend.tick(12 * HOUR);
+  expect(pretend.tabs().map(({ url, group }) => [url, group])).toEqual([
+    [ACME, null],
+    [rules, null],
+    [BLANK, "Dormant 1"],
+  ]);
+  await saveSettings({
+    ...newSettings(NOON - 30 * DAY),
+    shared: { ...newShared(), rules: [closeRule(new URL(rules).hostname, 2 * HOUR)] },
+  });
+  await pretend.tick(30 * DAY);
+  expect(urls()).toEqual([ACME, rules]);
 });
 
 describe("tabs the person brings back with their window", () => {

@@ -1,5 +1,8 @@
 import { goToTab } from "./tabs";
 
+/** The Rules page is one, and what's typed there is lost when it closes. */
+export const isOwnPage = (url: string): boolean => url.startsWith(chrome.runtime.getURL("/"));
+
 /** `at` says what to open, such as "rule=…" or "tab=…". */
 export async function openRules(at?: string): Promise<void> {
   const page = chrome.runtime.getURL("rules.html");
