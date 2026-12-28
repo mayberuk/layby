@@ -103,7 +103,11 @@ describe("a higher rule", () => {
   test("for a link, only a higher link rule can take its group", () => {
     const mine = draft({ when: "link", then: { group: "g1", profile: "acme" } }, false);
     const competingTab = rule("tab", { then: { group: "g2" } });
-    const competingLink = { ...higher, when: "link" } satisfies Rule;
+    const competingLink = rule("link", {
+      when: "link",
+      conditions: [{ look: "address", value: "a.example/o1*" }],
+      then: { group: "g2" },
+    });
     const lower = rule("lower", { when: "link", then: { group: "g2" } });
     const rules = shared([competingTab, competingLink, mine.rule, lower]);
     expect(states(mine, rules, tabs, gone)).toStrictEqual(marked);
