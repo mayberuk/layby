@@ -1,6 +1,6 @@
 # Handoff
 
-**Where things stand, 27 December 2026:** the design is written up and the tools are set up. No features are built. The next job is to settle the open points below with the owner, and **building starts only when they say so**.
+**Where things stand, 27 December 2026:** the design is written up and the tools are set up. No features are built. The owner has approved building all of version 1.
 
 ## Read in this order
 
@@ -22,13 +22,13 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 
 There are no unit tests yet, because there's no behaviour to test. Base UI, Lucide, Valibot and `idb` are installed but unused.
 
-## Settle before building
+## Still open
 
 ### 1. Can Layby tell that a link came from another app?
 
 **Yes on Linux.** Chrome labels those page loads `start_page`, and the lookalikes get other labels. [The results](docs/DECISIONS.md#what-the-link-experiment-showed) list every case tried, and [the spec](docs/SPEC.md#8-links-from-other-apps) covers the exceptions.
 
-**Still to do: check on a Mac.** Chrome's source code uses the same path there, but nobody has run it. Log `transitionType` from `webNavigation.onCommitted`, then open links from another app with Chrome in front, behind, minimised and closed. Compare them with a bookmark and a typed address.
+**Still to do: check on a Mac.** Chrome's source code uses the same path there, but nobody has run it. Try a GitHub Mac runner first, because they're free for public repos. Log `transitionType` from `webNavigation.onCommitted`, then open links from another app with Chrome in front, behind, minimised and closed. Compare them with a bookmark and a typed address.
 
 **It passes** if links from other apps can be told apart every time. Missing one is better than asking about a tab someone opened themselves.
 
@@ -49,9 +49,15 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 - **How does it recognise a "You need access" page?** See open question 3. Try titles and addresses first.
 - **Does asking for page access while running feel all right?** This hasn't been tried.
 
-## When the owner says build
+## Building it
 
-Follow the [build order](docs/SPEC.md#build-order). It puts finding closed tabs before closing anything, so nobody loses a tab. Steps 2 to 5 don't need the helper.
+Version 1 lands in three stages, in the spec's [build order](docs/SPEC.md#build-order). Each is useful alone:
+
+1. The popup, closed tabs and search (step 2). Finding tabs comes first, so nobody loses one when closing arrives.
+2. Rules, automatic closing and snooze (steps 3 to 5). The helper is built beside them, because they don't need it.
+3. Links, moving tabs between profiles, first run and suggestions (steps 6 and 7).
+
+[TESTING.md](.claude/docs/TESTING.md) covers how it's tested.
 
 Things that will catch you out:
 

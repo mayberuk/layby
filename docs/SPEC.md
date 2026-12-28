@@ -2,7 +2,7 @@
 
 <img src="logo.svg" alt="Layby logo" width="64">
 
-Status: draft for version 1, written 27 December 2026. No features are built yet, only the project setup. The mocks are a clickable prototype with made-up tabs.
+Status: draft for version 1, written 27 December 2026. Building was approved the same day. No features are built yet. The mocks are a clickable prototype with made-up tabs.
 
 **Try it first:** [open the full prototype](mocks/index.html). It has three screens (Tabs, Links, Rules), a dark mode switch, and a demo clock for skipping ahead. GitHub shows these pages as code, so clone the repo and open them in a browser.
 

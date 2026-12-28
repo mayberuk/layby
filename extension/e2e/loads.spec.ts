@@ -1,7 +1,7 @@
 import { expect, test } from "./extension.ts";
 
 for (const page of ["popup", "rules"]) {
-  test(`${page} page opens without errors`, async ({ context, origin }) => {
+  test(`${page} page opens without errors`, { tag: "@smoke" }, async ({ context, origin }) => {
     const tab = await context.newPage();
     const errors: string[] = [];
     tab.on("console", (message) => message.type() === "error" && errors.push(message.text()));

@@ -7,7 +7,7 @@ paths:
 
 # Tests
 
-A test earns its place by failing when the behaviour is wrong. Every "Done when" line in [the spec](../../docs/SPEC.md) needs at least one.
+A test earns its place by failing when the behaviour is wrong. Every "Done when" line in [the spec](../../docs/SPEC.md) needs at least one. [TESTING.md](../docs/TESTING.md) says which kind to write and when each check runs.
 
 ## Always
 
