@@ -64,6 +64,43 @@
   overflow-wrap: anywhere;
 }
 
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The line above is already drawn. */
+section + .foot,
+.find + .foot {
+  border-top: 0;
+}
+
+.foot:hover {
+  background: var(--hover);
+}
+
+.foot span:first-child {
+  flex: 1;
+}
+
+.foot svg,
+.count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .failed {
   display: flex;
   flex-direction: column;

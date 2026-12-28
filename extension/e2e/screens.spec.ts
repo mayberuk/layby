@@ -17,7 +17,18 @@ const themes = [
   { suffix: "/dark", surface: "rgb(26, 28, 31)", scheme: "light" },
 ] as const;
 
-for (const scene of ["tabs", "search", "long", "empty", "many", "failed"]) {
+for (const scene of [
+  "tabs",
+  "search",
+  "long",
+  "empty",
+  "many",
+  "failed",
+  "closed",
+  "closed-cleared",
+  "pinned",
+  "reopened",
+]) {
   for (const { suffix, surface, scheme } of themes) {
     test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
       // The page's own theme has to win over the system's, so ask for the other one.
@@ -39,7 +50,7 @@ test("the other open tabs are listed last used first", async ({ page }) => {
   await open(page, "tabs");
 
   await expect(page.getByRole("region", { name: "Current tab" })).toHaveText(
-    "!471 Retry backoffReviews",
+    "!471 Retry backoffReviewsPin",
   );
   await expect(page.getByRole("heading", { name: "Recently used" })).toBeVisible();
   await expect(page.locator("[data-row]")).toHaveText([
@@ -82,4 +93,46 @@ test("when the tabs can't be read, Try again reads them", async ({ page }) => {
 
   await expect(page.locator("[data-row]")).toHaveCount(9);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the closed list is newest first and says why each closed", async ({ page }) => {
+  await open(page, "closed");
+
+  await expect(page.getByRole("heading", { name: "Closed tabs" })).toBeVisible();
+  await expect(page.locator("[data-row]")).toHaveText([
+    "Connection pool limits, explainedUnused for 2 weeksReopen",
+    "!465 Idempotency keysUnused for 3 daysReopen",
+    "Invoice 2041 for Bright CoUnused for 1 dayReopen",
+    "Checkout error rateSame address as another tabReopen",
+  ]);
+  await expect(page.getByRole("button", { name: "Clear all" })).toBeVisible();
+});
+
+test("after Clear all there is one line of text and the message with Undo", async ({ page }) => {
+  await open(page, "closed-cleared");
+
+  await expect(page.getByText("Tabs you close are kept here.")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("4 closed tabs cleared.Undo");
+  await expect(page.getByRole("button", { name: "Clear all" })).toHaveCount(0);
+  await expect(page.locator("li")).toHaveCount(0);
+});
+
+test("a pinned current tab has its button pressed and offers Undo", async ({ page }) => {
+  await open(page, "pinned");
+
+  await expect(page.getByRole("button", { name: "Pinned", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("status")).toHaveText("Pinned.Undo");
+});
+
+test("reopening goes back to the tabs with a message", async ({ page }) => {
+  await open(page, "reopened");
+
+  await expect(page.getByRole("status")).toHaveText(
+    "Connection pool limits, explained is open again.Undo",
+  );
+  await expect(page.getByRole("region", { name: "Current tab" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Closed tabs 3" })).toBeVisible();
 });

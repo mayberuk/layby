@@ -1,14 +1,17 @@
-import type { ClosedTab } from "../src/tabs/saved-tab";
+import type { ClosedTab, Why } from "../src/tabs/saved-tab";
 import type { PretendTab } from "../src/testing/pretend-chrome";
 
 /** Tuesday 29 December 2026, 2:10 pm. */
 export const NOW = new Date(2026, 11, 29, 14, 10).getTime();
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 export type Scene = {
   windows: PretendTab[][];
   closed: ClosedTab[];
+  /** Buttons pressed in this order, each named by how its label or text starts. */
+  press?: string[];
   /** Typed into the search box. */
   type?: string;
   /** The popup's first read of the database fails. */
@@ -43,8 +46,8 @@ const others = [
 ];
 const timePackage = tab("pkg.example/time", "Go time package", 30);
 
-function closedTabs(list: { url?: string; title?: string }[]): ClosedTab[] {
-  return list.map(({ url = "", title = "" }, at) => ({
+function closedTabs(list: { url?: string; title?: string; why?: Why }[]): ClosedTab[] {
+  return list.map(({ url = "", title = "", why = { kind: "person" } }, at) => ({
     key: `closed-${at}`,
     version: 1,
     url,
@@ -64,15 +67,19 @@ function closedTabs(list: { url?: string; title?: string }[]): ClosedTab[] {
     askedForCopy: false,
     state: "closed",
     closedAt: NOW - (at + 1) * HOUR,
-    why: { kind: "person" },
+    why,
   }));
 }
 
+const unused = (days: number): { why: Why } => ({ why: { kind: "unused", ms: days * DAY } });
 const old = [
-  tab("pgnotes.example/pools", "Connection pool limits, explained", 0),
-  tab("gitlab.acme.example/pay/465", "!465 Idempotency keys", 0),
-  tab("billing.example/2041", "Invoice 2041 for Bright Co", 0),
-  tab("metrics.acme.example/checkout", "Checkout error rate", 0),
+  { ...tab("pgnotes.example/pools", "Connection pool limits, explained", 0), ...unused(14) },
+  { ...tab("gitlab.acme.example/pay/465", "!465 Idempotency keys", 0), ...unused(3) },
+  { ...tab("billing.example/2041", "Invoice 2041 for Bright Co", 0), ...unused(1) },
+  {
+    ...tab("metrics.acme.example/checkout", "Checkout error rate", 0),
+    why: { kind: "duplicate" } as const,
+  },
 ];
 
 // The second window's tab is in front there, so it counts as used now.
@@ -119,4 +126,37 @@ export const scenes: Record<string, Scene> = {
     shows: "Closed",
   },
   failed: { windows: everyday, closed: [], unreadable: true, shows: "Try again" },
+  closed: { windows: everyday, closed: closedTabs(old), press: ["Closed tabs"], shows: "Reopen" },
+  "closed-cleared": {
+    windows: everyday,
+    closed: closedTabs(old),
+    press: ["Closed tabs", "Clear all"],
+    shows: "4 closed tabs cleared.",
+  },
+  pinned: { windows: everyday, closed: closedTabs(old), press: ["Pin"], shows: "Pinned." },
+  reopened: {
+    windows: everyday,
+    closed: closedTabs(old),
+    press: ["Closed tabs", "Connection pool limits"],
+    shows: "is open again.",
+  },
 };
+
+function pressInTurn([label, ...rest]: string[]): void {
+  if (label === undefined) return;
+  const look = () => {
+    const button = [...document.querySelectorAll("button")].find((each) =>
+      (each.getAttribute("aria-label") ?? each.textContent).startsWith(label),
+    );
+    if (!button) return;
+    watcher.disconnect();
+    button.click();
+    pressInTurn(rest);
+  };
+  const watcher = new MutationObserver(look);
+  watcher.observe(document.body, { subtree: true, childList: true });
+  look();
+}
+
+// Here, so that the page which plays a scene needs to know nothing about buttons.
+pressInTurn(scenes[location.pathname.split("/")[1] ?? ""]?.press ?? []);

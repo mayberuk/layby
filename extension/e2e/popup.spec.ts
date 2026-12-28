@@ -144,7 +144,7 @@ test("closed tabs are found by title or address, marked, and listed after open o
 
   await search(popup).fill("quarterly");
   await expect(results(popup)).toHaveText([/Quarterly ledger.*Closed/]);
-  await expect(rows(popup)).toHaveCount(0);
+  await expect(rows(popup)).toHaveCount(1);
 
   await search(popup).fill("invoices");
   await expect(results(popup)).toHaveText([/Birch ledger/, /Quarterly ledger/]);

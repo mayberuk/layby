@@ -1,0 +1,38 @@
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ask } from "../../chrome/messages";
+import type { Answer, Ask, Problem } from "../../tabs/messages";
+
+const PROBLEMS: Record<Problem, string> = {
+  gone: "That tab is no longer there.",
+  dragging: "Chrome is busy while a tab is dragged. Try again.",
+  "cannot-open": "Chrome won’t open this address.",
+  "not-saved": "That couldn’t be saved, so nothing changed.",
+  failed: "That didn’t work. Try again.",
+};
+
+const failed: Answer = { ok: false, problem: "failed" };
+
+export function useAction() {
+  const [shown, setShown] = useState<{ text: string; undo: string | null } | null>(null);
+  const isWaiting = useRef(false);
+
+  /** False when the action failed, or was dropped because another is still waiting. */
+  async function run(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
+    if (isWaiting.current) return false;
+    isWaiting.current = true;
+    const answer = await Promise.resolve()
+      .then(message)
+      .then(ask)
+      .catch(() => failed);
+    isWaiting.current = false;
+    let next: typeof shown = null;
+    if (!answer.ok) next = { text: PROBLEMS[answer.problem], undo: null };
+    else if (answer.undo !== null) next = { text: done, undo: answer.undo };
+    // Rendered before returning, so that the caller can move the focus to Undo.
+    flushSync(() => setShown(next));
+    return answer.ok;
+  }
+
+  return { shown, run, hide: () => setShown(null) };
+}

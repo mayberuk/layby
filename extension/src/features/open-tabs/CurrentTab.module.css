@@ -1,12 +1,20 @@
 .now {
-  display: flex;
   flex: none;
-  gap: 10px;
   padding: 14px;
 }
 
 .now:not(:last-child) {
   border-bottom: 1px solid var(--line);
+}
+
+.id {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.actions {
+  display: flex;
 }
 
 .icon {

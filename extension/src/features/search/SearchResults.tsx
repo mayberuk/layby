@@ -15,7 +15,10 @@ export function SearchResults(props: {
   /** Newest first, and null while being read. */
   closed: ClosedTab[] | null;
   onOpen: (key: string) => void;
+  /** Without it, a closed result can't be chosen. */
+  onReopen?: (key: string, title: string) => void;
 }) {
+  const { onReopen } = props;
   const words = wordsIn(props.query);
   const found = [
     ...find(props.open, props.query).toSorted((a, b) => used(b) - used(a)),
@@ -44,7 +47,11 @@ export function SearchResults(props: {
             titleText={title}
             detail={<Marked text={address} words={words} />}
             value={tab.state === "open" ? "Open" : "Closed"}
-            onOpen={tab.state === "open" ? () => props.onOpen(tab.key) : undefined}
+            onOpen={
+              tab.state === "open"
+                ? () => props.onOpen(tab.key)
+                : onReopen && (() => onReopen(tab.key, title))
+            }
           />
         );
       }}
