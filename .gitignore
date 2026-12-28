@@ -8,10 +8,10 @@ playwright-report/
 .DS_Store
 .env*
 
-# Some global ignore files skip all of .claude. The rules are part of the project.
+# Some global ignore files skip Markdown. The docs here are part of the project.
+!*.md
+
+# Some skip all of .claude too. The rules are part of the project, and nothing else there is.
 !.claude/
 .claude/*
 !.claude/rules/
-
-# Some global ignore files skip Markdown. The docs here are part of the project.
-!*.md
