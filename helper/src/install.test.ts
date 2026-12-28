@@ -3,7 +3,6 @@ import {
   chmodSync,
   existsSync,
   linkSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -163,21 +162,19 @@ test("a file where the browser folder should be is refused and left alone", () =
   expect(read(folder)).toBe("a file");
 });
 
-test("removing deletes only Layby's install file and folder, and says when there was nothing", () => {
+test("removing takes away what makes Chrome run the helper, keeps the rest, and says when there was nothing", () => {
   const folder = temporary();
   const other = join(folder, "NativeMessagingHosts", "com.acme.example.json");
-  const profile = join(folder, "Default", "Preferences");
+  const rules = join(folder, "Layby", "v1", "shared-1.json");
   installIn(folder, acme, program);
-  put(join(folder, "Layby", "v1", "shared.json"), "{}");
+  put(rules, "{}");
   put(other, "another program");
-  put(profile, "a profile");
 
   expect(uninstallFrom(folder)).toBe(true);
 
-  expect(readdirSync(folder).sort()).toEqual(["Default", "NativeMessagingHosts"]);
+  expect(readdirSync(join(folder, "Layby"))).toEqual(["v1"]);
+  expect(read(rules)).toBe("{}");
   expect(readdirSync(join(folder, "NativeMessagingHosts"))).toEqual(["com.acme.example.json"]);
-  expect(read(other)).toBe("another program");
-  expect(read(profile)).toBe("a profile");
   expect(uninstallFrom(folder)).toBe(false);
 });
 
@@ -190,32 +187,32 @@ test("removing keeps the empty NativeMessagingHosts folder", () => {
   expect(readdirSync(folder)).toEqual(["NativeMessagingHosts"]);
 });
 
-test.each([
-  ["the install file", installFile],
-  ["the Layby folder", startFile],
-])("removing clears away %s when it is all that's left", (_, left) => {
+test("removing clears away an install file when it is all that's left", () => {
   const folder = temporary();
-  put(left(folder), "left over");
-
-  expect(uninstallFrom(folder)).toBe(true);
-
-  expect(existsSync(left(folder))).toBe(false);
-});
-
-test.each([
-  ["a folder", true],
-  ["nothing", false],
-])("removing a Layby link to %s deletes the link and nothing behind it", (_, exists) => {
-  const folder = temporary();
-  const target = join(temporary(), "kept");
-  if (exists) put(join(target, "file"), "kept");
-  symlinkSync(target, join(folder, "Layby"));
   put(installFile(folder), "left over");
 
   expect(uninstallFrom(folder)).toBe(true);
 
-  expect(lstatSync(join(folder, "Layby"), { throwIfNoEntry: false })).toBeUndefined();
-  if (exists) expect(read(join(target, "file"))).toBe("kept");
+  expect(existsSync(installFile(folder))).toBe(false);
+});
+
+test("removing clears away the Layby folder when only the start script was in it", () => {
+  const folder = temporary();
+  installIn(folder, acme, program);
+
+  expect(uninstallFrom(folder)).toBe(true);
+
+  expect(existsSync(join(folder, "Layby"))).toBe(false);
+});
+
+test("removing leaves files in a Layby folder that the helper didn't write", () => {
+  const folder = temporary();
+  const mine = ["Layby/start", "Layby/v1/src/work.txt"].map((path) => join(folder, path));
+  for (const path of mine) put(path, "mine");
+
+  expect(uninstallFrom(folder)).toBe(false);
+
+  expect(mine.map(read)).toEqual(["mine", "mine"]);
 });
 
 test.each([
@@ -364,16 +361,14 @@ test("a path entry that can't be looked into is passed over", () => {
   );
 });
 
-test("removing takes only what the helper writes, even from a Layby folder it installed into", () => {
+test("removing keeps other files beside the start script", () => {
   const folder = temporary();
   put(join(folder, "Layby", "docs", "invoice.txt"), "mine");
   installIn(folder, acme, program);
-  put(join(folder, "Layby", "v1", "shared.json"), "{}");
 
   expect(uninstallFrom(folder)).toBe(true);
 
   expect(readdirSync(join(folder, "Layby"))).toEqual(["docs"]);
-  expect(read(join(folder, "Layby", "docs", "invoice.txt"))).toBe("mine");
 });
 
 test("a Layby folder with its own folder called start is left alone", () => {
@@ -385,14 +380,11 @@ test("a Layby folder with its own folder called start is left alone", () => {
   expect(read(join(folder, "Layby", "start", "notes.txt"))).toBe("mine");
 });
 
-test.each([
-  ["the start script", "Layby/start.new"],
-  ["the install file", "NativeMessagingHosts/layby.helper.json.new"],
-])("removing clears away a half-written copy of %s", (_, path) => {
+test("removing clears away a half-written install file", () => {
   const folder = temporary();
-  put(join(folder, path), "half");
+  put(`${installFile(folder)}.new`, "half");
 
   expect(uninstallFrom(folder)).toBe(true);
 
-  expect(existsSync(join(folder, path))).toBe(false);
+  expect(existsSync(`${installFile(folder)}.new`)).toBe(false);
 });

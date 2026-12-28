@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { HELPER_NAME, PROTOCOL } from "@layby/shared/protocol";
+import { HELPER_NAME } from "@layby/shared/protocol";
 import * as v from "valibot";
 
 const EXTENSION_ID = "[a-p]{32}";
@@ -98,32 +98,28 @@ export function installIn(browserFolder: string, extensionId: string, program: s
 // lstat, so a link counts even when it leads nowhere, and is never followed.
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
-function removeIfEmpty(folder: string) {
-  try {
-    rmdirSync(folder);
-  } catch {
-    // Something the helper didn't write is in it.
-  }
-}
+const isStartScript = (path: string) =>
+  (entry(path)?.isFile() ?? false) &&
+  /^#!\/bin\/sh\nexec .* connect .* "\$@"\n$/s.test(readFileSync(path, "utf8"));
 
-// --browser-folder can name any folder, so only what the helper writes is removed, never a whole
-// Layby folder.
+// --browser-folder can name any folder, so only the two files that make Chrome run the helper are
+// removed. The saved profiles and rules stay.
 export function uninstallFrom(browserFolder: string): boolean {
   const layby = laybyFolder(browserFolder);
-  const isFolder = entry(layby)?.isDirectory() ?? false;
-  const scripts = isFolder
-    ? ["start", "start.new"]
-        .map((name) => join(layby, name))
-        .filter((path) => entry(path) && !entry(path)!.isDirectory())
-    : [];
+  const start = join(layby, "start");
+  const scripts = entry(layby)?.isDirectory() && isStartScript(start) ? [start] : [];
   const installs = [installFile(browserFolder), `${installFile(browserFolder)}.new`].filter(entry);
   if (scripts.length === 0 && installs.length === 0) return false;
 
-  if (entry(layby)?.isSymbolicLink()) rmSync(layby);
-  // The scripts go last, so a removal that stops halfway can be run again.
-  if (isFolder) rmSync(join(layby, `v${PROTOCOL}`), { recursive: true, force: true });
-  for (const path of [...scripts, ...installs]) rmSync(path, { force: true });
-  if (isFolder) removeIfEmpty(layby);
+  // The script goes last, so a removal that stops halfway can be run again.
+  for (const path of [...installs, ...scripts]) rmSync(path, { force: true });
+  if (scripts.length > 0) {
+    try {
+      rmdirSync(layby);
+    } catch {
+      // The saved profiles and rules are still in it.
+    }
+  }
   return true;
 }
 
