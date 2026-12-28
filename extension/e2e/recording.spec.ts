@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, type Installed, stopBackground, test } from "./extension.ts";
+import { expect, type Installed, loaded, stopBackground, test } from "./extension.ts";
 
 const page = (name: string) => `data:text/html,<title>${name}</title>`;
 const [ACME, BIRCH, MAIL] = [page("Acme"), page("Birch"), page("Mail")];
@@ -56,6 +56,7 @@ async function openThree(installed: Installed): Promise<Page> {
     await panel.evaluate((tab) => chrome.tabs.create({ ...tab, active: false }), { url, pinned });
   }
   await expect.poll(() => listed(panel)).toEqual(everyOne);
+  await loaded(panel);
   return panel;
 }
 
