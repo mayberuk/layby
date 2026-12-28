@@ -19,7 +19,19 @@ What was chosen, why, and what was turned down. All of it dates from 27 December
 | Page access is asked for only when link handling is turned on | The card needs it, and the browser's warning is alarming, so people who don't use it shouldn't see it | | Suggested |
 | A separate helper app connects profiles | Chrome keeps profiles apart, and there's no other way across | | Owner accepted |
 | Duplicates must match the whole address | What follows `?` often makes it a different page | | Suggested |
-| Half-typed text isn't saved in version 1 | It would mean reading what people type on every site | Saving it everywhere, as the mocks show | Suggested |
+| Half-typed text isn't saved in version 1 | It would mean reading what people type on every site | Saving it everywhere, as an earlier prototype did | Owner |
+| Time runs through nights and weekends, and overdue tabs get 2 hours after Chrome starts or the computer wakes | Otherwise Monday would begin with tabs closing before anyone had looked at them | 15 minutes, and counting only the time Chrome is open | Owner |
+| Layby is designed for technical people with several profiles | They have the problem, and a terminal command to install the helper is fine for them | Anyone with too many tabs, or only the owner | Owner |
+| Nothing closes in the first week, for every new person | They can fix their rules before anything goes | Only while Layby is being built | Owner |
+| The accessibility standard is WCAG 2.2 AA | A named standard can be checked | Only the design guide's own list | Owner |
+| Tabs playing sound don't close | Closing one would interrupt someone | | Owner |
+| Tabs you close yourself are listed too, and the latest 10,000 are kept | One place to look for any closed tab, and search stays quick | | Owner |
+| Rules never move tabs between windows, and a tab moved by hand stays put until it closes | People arrange windows on purpose | | Owner |
+| Rules are shared between profiles. Tabs aren't | Profiles are kept apart for a reason | | Owner |
+| macOS and Linux come first | | | Owner |
+| Layby explains Chrome's warning before Chrome shows it, and link handling works without the card | The warning mentions every website, which sounds far worse than what Layby does | | Owner |
+| First run is one page, with suggested rules already ticked | It's short, and nothing changes until the button is pressed | | Owner |
+| Clearing closed tabs can be undone, and doesn't ask first | It matches the rest of Layby | "Are you sure?" | Owner |
 
 **Known risk, accepted by the owner:** a browser managed by a company may block the helper. Everything except links and moving between profiles works without it.
 
@@ -46,6 +58,7 @@ What was chosen, why, and what was turned down. All of it dates from 27 December
 | **Bun** for packages and the helper | Fast, and the helper can share the extension's rule code | Go for the helper, which is still the fallback | Owner |
 | **WXT** as the extension framework | Every part has a set place, and it writes the manifest. The owner's earlier extensions had become a mess | Extension.js, which worked but leaves the layout to you | Suggested |
 | Folder rules checked by the linter | Structure lasts only if something enforces it | | Suggested |
+| The linter refuses network calls such as `fetch` | Layby promises that nothing leaves the computer | | Suggested |
 | **React** with React Compiler | It removes most hand-written performance code. It built and ran in the trial | | Owner |
 | **Base UI** with CSS Modules | It handles the hard parts of dropdowns and focus, and has no look of its own to fight | Writing every control ourselves | Suggested |
 | A small store for live tabs | Chrome already sends an event for every change | TanStack Query, which is built for fetching from servers | Suggested |
@@ -66,4 +79,25 @@ Throwaway code, run on Linux in Chromium 161.
 | Extension opening its own toolbar popup | It took the keyboard, and closed when the page was clicked |
 | Card inside the page | Typing stayed in the page, and the card survived clicks |
 
-**Not tried:** macOS, Windows, asking for page access while running, and more than one real profile.
+**Not tried:** macOS, Windows, asking for page access while running, and the helper with more than one real profile.
+
+### What the link experiment showed
+
+Throwaway code, run on Linux in Chromium 161. It logged `transitionType` from Chrome's `webNavigation.onCommitted` event, which says how each page load began.
+
+| How the page was opened | Label |
+| --- | --- |
+| Link from another app: Chrome in front, behind, minimised or closed | `start_page` |
+| The same, with a redirect, two links at once, or an address already open | `start_page` |
+| Link sent to a named profile from the command line | `start_page` |
+| Start page set in Chrome's settings, when Chrome starts | `start_page` |
+| Back to a page that came from another app | `start_page`, with `forward_back` |
+| Address bar, in the same tab or a new one | `typed` |
+| Bookmark, or the Home key | `auto_bookmark` |
+| Link in a page, including "Open in new tab" | `link` |
+| Tab opened by another extension | `link` |
+| Restored session, reopened tab, duplicate, reload, or return to an unloaded tab | `reload` |
+
+- **`openerTabId` doesn't help.** Chrome sets it on links from other apps too, pointing at the tab that was in front.
+- **History doesn't help.** It records the first visit from another app as `typed`.
+- **Tests must install the extension properly.** Loaded with `--load-extension`, it started too late to see the link that opened Chrome. Installed with "Load unpacked", it saw all five.

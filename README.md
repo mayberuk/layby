@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-A Chrome extension that looks after your tabs so you don't have to. Tabs you stop using close by themselves and can always be found again. Snoozed tabs come back when you need them. Rules sort the rest, and links from other apps open in the right Chrome profile.
+A Chrome extension that looks after your tabs so you don't have to. Tabs you stop using close by themselves and can be found again. Snoozed tabs come back when you need them. Rules sort the rest, and links from other apps open in the right Chrome profile.
 
 ![The Layby popup, listing tabs by when they close](docs/mocks/tabs.png)
 
@@ -11,6 +11,7 @@ A Chrome extension that looks after your tabs so you don't have to. Tabs you sto
 | Read | For |
 | --- | --- |
 | [HANDOFF.md](HANDOFF.md) | Where things stand and what to do next |
+| [Product](PRODUCT.md) | Who Layby is for and what must stay true |
 | [Spec](docs/SPEC.md) | What Layby does, screen by screen |
 | [Decisions](docs/DECISIONS.md) | What was chosen, why, and what was turned down |
 | [Design](docs/DESIGN.md) | Colours, type, controls and wording |

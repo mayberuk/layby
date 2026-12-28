@@ -8,6 +8,22 @@ const chromeImports = {
   message: "Only src/chrome/ calls Chrome.",
 };
 
+const network = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"].map((name) => ({
+  name,
+  message: "Layby makes no network requests.",
+}));
+
+const networkImports = {
+  regex: "^(node:)?(https?|http2|tls|dgram)$|^(undici|ws|axios)$",
+  message: "Layby makes no network requests.",
+};
+
+// checkGlobalObject also catches globalThis.fetch and window.chrome.
+const banned = (...globals: string[]) => ({
+  globals: [...globals, ...network],
+  checkGlobalObject: true,
+});
+
 export default defineConfig({
   test: {
     include: ["{extension,helper,shared}/src/**/*.test.{ts,tsx}"],
@@ -19,13 +35,20 @@ export default defineConfig({
     plugins: ["typescript", "react", "import"],
     options: { typeAware: true, typeCheck: true, denyWarnings: true },
     rules: {
-      "no-restricted-globals": ["error", "chrome", "browser"],
-      "no-restricted-imports": ["error", { patterns: [chromeImports] }],
+      "no-restricted-globals": ["error", banned("chrome", "browser")],
+      "no-restricted-properties": [
+        "error",
+        { property: "sendBeacon", message: "Layby makes no network requests." },
+      ],
+      "no-restricted-imports": ["error", { patterns: [chromeImports, networkImports] }],
     },
     overrides: [
       {
         files: ["extension/src/chrome/**", "extension/src/entrypoints/background.ts"],
-        rules: { "no-restricted-globals": "off", "no-restricted-imports": "off" },
+        rules: {
+          "no-restricted-globals": ["error", banned()],
+          "no-restricted-imports": ["error", { patterns: [networkImports] }],
+        },
       },
       {
         files: ["extension/src/features/**"],
@@ -35,6 +58,7 @@ export default defineConfig({
             {
               patterns: [
                 chromeImports,
+                networkImports,
                 {
                   regex: "^\\.\\./[^.]|(^|/)features/",
                   message: "A feature never imports another feature. Use ui/ or @layby/shared.",
@@ -56,6 +80,7 @@ export default defineConfig({
             "error",
             {
               patterns: [
+                networkImports,
                 {
                   regex: "^(react|react-dom|wxt|@wxt-dev|bun|node:)",
                   message: "shared/ is plain TypeScript, so it runs anywhere.",

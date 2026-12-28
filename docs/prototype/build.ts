@@ -13,6 +13,7 @@ const mocks: { name: string; state?: string; picture?: string; height?: number }
   { name: "dark", state: "dark(true);paint();" },
   { name: "search", state: "S.q='backoff';paint();" },
   { name: "closed", state: "A.view('closed');paint();" },
+  { name: "closed-cleared", state: "A.view('closed');A.clear();paint();" },
   { name: "move", state: "A.view('move');paint();" },
   { name: "snooze", state: "A.view('snooze');S.w='fri 2pm';paint();" },
   { name: "back", state: "S.w='tomorrow';A.snooze();A.morning();paint();" },
@@ -32,6 +33,11 @@ const mocks: { name: string; state?: string; picture?: string; height?: number }
   { name: "rule-new", state: "A.screen('rules');A.new();paint();", height: 1560 },
   { name: "rule-link", state: "A.screen('rules');S.edit='r5';paint();", height: 1430 },
   { name: "rule-pin", state: "A.screen('rules');S.edit='r7';paint();", height: 1430 },
+  { name: "links-off", state: "A.demo('off');paint();", height: 1230 },
+  { name: "links-helper", state: "A.demo('helper');paint();", height: 1360 },
+  { name: "links-access", state: "A.demo('ask');paint();", height: 1400 },
+  { name: "links-helper-lost", state: "A.demo('lost');paint();", height: 1300 },
+  { name: "first-run", state: "A.first();paint();", height: 960 },
 ];
 
 const app = read("app.js");
