@@ -175,7 +175,12 @@ describe("requests between profiles", () => {
     return { profiles, changed };
   }
 
-  const request = { requestId: crypto.randomUUID(), url: ACME, from: OTHER, reason: "rule" } as const;
+  const request = {
+    requestId: crypto.randomUUID(),
+    url: ACME,
+    from: OTHER,
+    reason: "rule",
+  } as const;
 
   test("only a welcomed line sends, and answers belong to their own request", async () => {
     const { profiles } = await line();
