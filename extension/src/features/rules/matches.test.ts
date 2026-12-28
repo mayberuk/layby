@@ -255,7 +255,9 @@ describe("the editor", () => {
       }),
     );
     expect(html).toContain('data-rule="lost"');
-    expect(html.replace(/<!--.*?-->/g, "")).toContain(">opens in a profile that&#x27;s gone</span>");
+    expect(html.replace(/<!--.*?-->/g, "")).toContain(
+      ">opens in a profile that&#x27;s gone</span>",
+    );
   });
 
   const moves = (html: string) =>

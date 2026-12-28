@@ -81,9 +81,9 @@ describe("actions", () => {
       then: { pin: true, profile: "acme" },
     };
     expect(pinned.rule).toStrictEqual(expected);
-    expect(applyEdit(newShared(), { type: "save-rule", rule: pinned.rule }, 1).rules).toStrictEqual([
-      expected,
-    ]);
+    expect(applyEdit(newShared(), { type: "save-rule", rule: pinned.rule }, 1).rules).toStrictEqual(
+      [expected],
+    );
   });
 
   test("a pinned link can drop, add and change its profile", () => {
