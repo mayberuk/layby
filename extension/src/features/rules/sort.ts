@@ -34,8 +34,16 @@ function groupsOf(tabs: OpenTab[]) {
   };
 }
 
-/** What has to change for each tab to be where the rules put it. */
-export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
+/**
+ * What has to change for each tab to be where the rules put it. `old` has the names of groups that
+ * were the rules' until an edit, and may still hold tabs.
+ */
+export function sort(
+  tabs: OpenTab[],
+  shared: Shared,
+  rules: Rules,
+  old: ReadonlySet<string> = new Set(),
+): Step[] {
   const ownPages = new URL("/", faviconUrl("")).href;
   const byName = new Map(shared.groups.map((group) => [group.name, group]));
   const inOrder = tabs.toSorted((a, b) => a.windowId - b.windowId || a.index - b.index);
@@ -84,8 +92,9 @@ export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
   }
 
   const leaving = inOrder.filter(({ tabId }) => {
-    const group = groups.of(tabId);
-    return wanted.get(tabId) === null && group !== null && byName.has(group.title);
+    const title = groups.of(tabId)?.title;
+    if (title === undefined || wanted.get(tabId) !== null) return false;
+    return byName.has(title) || old.has(title);
   });
   if (leaving.length > 0) steps.push({ do: "ungroup", tabIds: leaving.map(({ tabId }) => tabId) });
   return steps;

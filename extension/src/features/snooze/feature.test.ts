@@ -532,6 +532,7 @@ describe("when a snooze ends", () => {
     expectLogged(2);
     expect(bars()).toEqual([[ACME, BIRCH]]);
     expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`]);
+    expect(marks.mock.calls).toEqual([[true]]);
   });
 
   test.each(["before", "after"] as const)(
@@ -548,6 +549,90 @@ describe("when a snooze ends", () => {
       expect(await front()).toBe(ACME);
     },
   );
+});
+
+describe("a return cut short when the code stops", () => {
+  const stops = [
+    ["after opening the tab", "tabs.create", "after"],
+    ["before pinning it", "tabs.update", "before"],
+    ["after pinning it", "tabs.update", "after"],
+  ] as const;
+
+  test.each(stops)("%s still leaves it kept and pinned", async (_, call, when) => {
+    await begin([ACME, { url: BIRCH, pinned: true }]);
+    await change(BIRCH, { kept: true, pinnedBy: "person" });
+    await snoozed(BIRCH);
+    pretend.stopAt(call, when);
+    await pretend.tick(HOUR);
+    await start();
+    expect(live(BIRCH)).toMatchObject({ pinned: true, active: false });
+    expect(await recordOf(BIRCH)).toMatchObject({
+      state: "open",
+      kept: true,
+      pinned: true,
+      pinnedBy: "person",
+      movedByHand: false,
+      moving: false,
+      backAt: NOON + HOUR,
+    });
+    expect(await front()).toBe(ACME);
+    expect(marks.mock.calls.at(-1)).toEqual([true]);
+  });
+
+  test.each([
+    ["in the tab bar", null, true],
+    ["by a rule", "rule", false],
+  ] as const)("still treats one pinned %s as usual", async (_, pinnedBy, pinned) => {
+    await begin([ACME, { url: BIRCH, pinned: true }]);
+    await change(BIRCH, { pinnedBy });
+    await snoozed(BIRCH);
+    pretend.stopAt("tabs.create", "after");
+    await pretend.tick(HOUR);
+    await start();
+    expect(live(BIRCH).pinned).toBe(pinned);
+    expect(await recordOf(BIRCH)).toMatchObject({ pinned, pinnedBy: null, movedByHand: false });
+  });
+
+  test("marks the icon at the next start, and only then", async () => {
+    await begin([ACME, BIRCH]);
+    await snoozed(BIRCH);
+    pretend.stopAt("tabs.create", "after");
+    await pretend.tick(HOUR);
+    expect(marks).not.toHaveBeenCalled();
+    await start();
+    expect(marks.mock.calls).toEqual([[true]]);
+    await start();
+    expect(marks.mock.calls).toEqual([[true]]);
+  });
+
+  test("leaves no unmarked tab when it stops while saving that the tab is open", async () => {
+    await begin([ACME, BIRCH]);
+    await snoozed(BIRCH);
+    const { key } = await recordOf(BIRCH);
+    const store = await openStore();
+    let isOpenWhenMarked: boolean | null = null;
+    marks.mockImplementation(async () => {
+      const [tab] = await store.get([key]);
+      isOpenWhenMarked = tab?.state === "open";
+    });
+    await pretend.tick(HOUR);
+    // Once it's saved as open, a start can't tell that the icon was never marked.
+    expect(isOpenWhenMarked).toBe(false);
+    expect(await recordOf(BIRCH)).toMatchObject({ state: "open" });
+  });
+
+  test("doesn't mark the icon for one the person opened now", async () => {
+    await begin([ACME, { url: BIRCH, pinned: true }]);
+    await change(BIRCH, { kept: true });
+    await snoozed(BIRCH);
+    const { key } = await recordOf(BIRCH);
+    pretend.stopAt("tabs.create", "after");
+    void ask({ do: "back", key });
+    await pretend.settle();
+    await start();
+    expect(await recordOf(BIRCH)).toMatchObject({ state: "open", kept: true, pinned: true });
+    expect(marks).not.toHaveBeenCalled();
+  });
 });
 
 describe("opening a snoozed tab now", () => {
@@ -580,11 +665,16 @@ describe("opening a snoozed tab now", () => {
   test("answers why when Chrome refuses the address, and tries again in an hour", async () => {
     await begin([ACME, BIRCH]);
     await snoozed(BIRCH, NOON + 9 * HOUR);
+    // By then the undo has been forgotten, and its timer would hide that none was set for the retry.
+    await pretend.tick(10 * MINUTE);
     pretend.fail("tabs.create", REFUSED);
     expect(await back(BIRCH)).toEqual({ ok: false, problem: "cannot-open" });
     expect(await savedUndo()).toBeNull();
-    expect(await recordOf(BIRCH)).toMatchObject({ state: "snoozed", until: NOON + HOUR });
-    await pretend.tick(HOUR);
+    const until = NOON + 10 * MINUTE + HOUR;
+    expect(await recordOf(BIRCH)).toMatchObject({ state: "snoozed", until });
+    await pretend.tick(HOUR - 1);
+    expect(bars()).toEqual([[ACME]]);
+    await pretend.tick(1);
     expect(bars()).toEqual([[ACME, BIRCH]]);
   });
 

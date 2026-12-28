@@ -36,7 +36,7 @@ const chips = (page: Page) =>
     .evaluateAll((found) => found.map((each) => each.getAttribute("title")));
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
-/** A change made before the last one is answered is ignored, so this waits for the answer. */
+/** Undo pressed before the last change is answered is ignored, so this waits for the answer. */
 async function undoLast(page: Page) {
   await undo(page).click();
   await expect(undo(page)).toHaveCount(0);
@@ -629,6 +629,123 @@ test("opening another rule doesn't undo a newer change to an untouched one", asy
   await expect(siteBox(page)).toHaveValue("two.example");
   await expect(row(page, "theirs.example")).toBeVisible();
   expect(await values(page)).toEqual(["theirs.example", "two.example"]);
+});
+
+type Edits = { held?: boolean; refused?: boolean; waiting: (() => void)[] };
+
+/** Keeps back the answer to every edit while `held` is set, and refuses them while `refused` is. */
+async function controlEdits(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const state = globalThis as unknown as Edits;
+    state.waiting = [];
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime) as (
+      m: unknown,
+    ) => Promise<unknown>;
+    chrome.runtime.sendMessage = ((message: { do: string }) => {
+      if (message.do !== "edit") return real(message);
+      if (state.refused) return Promise.resolve({ ok: false, problem: "not-saved" });
+      if (!state.held) return real(message);
+      return new Promise<unknown>((resolve) => state.waiting.push(() => resolve(real(message))));
+    }) as typeof chrome.runtime.sendMessage;
+  });
+}
+
+test("saving in turn: a group called Done isn't taken for the Done button", async ({
+  context,
+  origin,
+}) => {
+  const grouped = { ...siteRule("one", "one.example"), then: { group: "d" } };
+  const page = await openRules(context, origin, {
+    groups: [{ id: "d", name: "Done", color: "green" }],
+    order: ["d", "other", "dormant"],
+    rules: [grouped, TWO_RULES[1]],
+  });
+
+  await row(page, "one.example").click();
+  await siteBox(page).fill("uno.example");
+  await row(page, "two.example").click();
+
+  await expect(siteBox(page)).toHaveValue("two.example");
+  await expect.poll(() => values(page)).toEqual(["uno.example", "two.example"]);
+});
+
+test("saving in turn: a change made while another is unanswered is saved after it", async ({
+  context,
+  origin,
+}) => {
+  await controlEdits(context);
+  const page = await openRules(context, origin, { ...WITH_GROUPS, rules: TWO_RULES });
+  await row(page, "one.example").click();
+  await siteBox(page).fill("uno.example");
+
+  await page.evaluate(() => {
+    (globalThis as unknown as Edits).held = true;
+  });
+  await page.getByRole("checkbox").click();
+  await chip(page, "Claude").press("ArrowLeft");
+  await done(page).click();
+  await page.evaluate(() => {
+    const state = globalThis as unknown as Edits;
+    state.held = false;
+    for (const send of state.waiting.splice(0)) send();
+  });
+
+  await expect(done(page)).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const { linksJoinGroup, order } = await stored(page);
+      return [linksJoinGroup, order[0], (await values(page))[0]];
+    })
+    .toEqual([true, "c", "uno.example"]);
+});
+
+test("saving in turn: a failed save keeps a draft whose rule another window changed", async ({
+  context,
+  origin,
+}) => {
+  await controlEdits(context);
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  await row(page, "one.example").click();
+  await siteBox(page).fill("uno.example");
+  // The second rule's row shows when the page has heard of the change.
+  await seed(page, {
+    rules: [siteRule("one", "other.example"), siteRule("two", "heard.example")],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+
+  await page.evaluate(() => {
+    (globalThis as unknown as Edits).refused = true;
+  });
+  await row(page, "heard.example").click();
+
+  await expect(status(page, "That couldn’t be saved, so nothing changed.")).toBeVisible();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+});
+
+test("saving in turn: opening another rule keeps a change that took the untouched rule's group", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, {
+    ...WITH_GROUPS,
+    rules: [{ ...siteRule("one", "one.example"), then: { group: "r" } }, TWO_RULES[1]],
+  });
+  await row(page, "one.example").click();
+  // As renaming "Reviews" to "Claude" in another window leaves it.
+  await seed(page, {
+    groups: [GROUPS[1]],
+    order: ["c", "other", "dormant"],
+    rules: [
+      { ...siteRule("one", "one.example"), then: { group: "c" } },
+      siteRule("two", "heard.example"),
+    ],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+
+  await row(page, "heard.example").click();
+
+  await expect(siteBox(page)).toHaveValue("heard.example");
+  await expect(row(page, "one.example")).toContainText("Claude");
 });
 
 test("a slow pattern over 10,000 closed tabs leaves the page taking typing", async ({

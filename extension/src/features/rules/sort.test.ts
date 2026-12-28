@@ -290,6 +290,18 @@ describe("a tab with no group to be in", () => {
     expect(steps(tabs)).toEqual([{ do: "ungroup", tabIds: [2, 3] }]);
   });
 
+  test("is taken out of a group that was one of Layby's until an edit", () => {
+    const tabs = [
+      tab(1, fir, { group: inWork }),
+      tab(2, fir, { group: inTrip }),
+      tab(3, fir, { group: inWork, movedByHand: true }),
+    ];
+    const shared = newShared();
+    expect(sort(tabs, shared, readRules(shared), new Set(["Work"]))).toEqual([
+      { do: "ungroup", tabIds: [1] },
+    ]);
+  });
+
   test.each([
     ["the person's own group", inTrip],
     ["a group with no name", { ...inTrip, title: "" }],

@@ -743,6 +743,156 @@ describe("when something goes wrong", () => {
   });
 });
 
+describe("started again with nothing remembered", () => {
+  const TRIP = { title: "Trip" };
+
+  /** Opens a link whose tab gets a record, though what the round has to say about it isn't saved. */
+  async function linkUnsaved(from: string, url: string): Promise<void> {
+    // The page's title arrives in a second round, so the same goes for that one.
+    pretend.fail("save", "The disk is full.", 1);
+    pretend.fail("save", "The disk is full.", 1);
+    await pretend.person.link(idOf(from), url);
+    expectLogged(2);
+    expect((await recordOf(url)).joined).toBeNull();
+  }
+
+  /** Stops the code before it can try again, and starts it when the retry is due. */
+  async function retryAfresh(meanwhile: () => unknown = () => {}): Promise<void> {
+    pretend.stop();
+    await pretend.settle();
+    await meanwhile();
+    await pretend.tick(MINUTE);
+    await start();
+  }
+
+  test.each([
+    ["save", "before"],
+    ["save", "after"],
+    ["tabs.update", "before"],
+    ["tabs.update", "after"],
+    ["tabs.ungroup", "before"],
+    ["tabs.ungroup", "after"],
+  ] as const)(
+    "a stop at %s, %s it, still takes the tabs out of a group an undo removed",
+    async (call, when) => {
+      await begin([[ELM, ACME, FIR]], linksJoin);
+      await pretend.tick(MINUTE);
+      const undo = await edit(acmeToWork, pinElm);
+      await pretend.person.link(idOf(ACME), BIRCH);
+      await pretend.person.group([idOf(FIR)], "Work");
+      expect([ACME, BIRCH, FIR, ELM].map(placeOf)).toEqual(["Work", "Work", "Work", "pinned"]);
+      await pretend.tick(MINUTE);
+
+      // The first save after the settings are changed is the one that drops the undo.
+      pretend.stopAt(call, when);
+      void ask({ do: "undo", id: undo });
+      await pretend.settle();
+      expect(placeOf(ACME)).toBe(call === "tabs.ungroup" && when === "after" ? null : "Work");
+      await pretend.tick(MINUTE);
+      await start();
+      expect([ACME, BIRCH, FIR, ELM].map(placeOf)).toEqual([null, null, "Work", null]);
+      expect(await marked()).toEqual([FIR]);
+      expect(await moving()).toEqual([]);
+    },
+  );
+
+  test("a failed save after an undo still takes the tabs out of the group it removed", async () => {
+    await begin([[FIR, ACME]]);
+    await pretend.tick(MINUTE);
+    const undo = await edit(acmeToWork);
+    // The first save drops the undo, and the next is the one before the moves.
+    pretend.fail("save", "The disk is full.", 1);
+    await ask({ do: "undo", id: undo });
+    await pretend.settle();
+    expectLogged(1);
+    expect(placeOf(ACME)).toBe("Work");
+    await retryAfresh();
+    expect(placeOf(ACME)).toBeNull();
+    expect(await marked()).toEqual([]);
+  });
+
+  test("a link opened from a group an undo removed is taken out with the others", async () => {
+    await begin([[FIR, ACME]], linksJoin);
+    await pretend.tick(MINUTE);
+    const undo = await edit(acmeToWork);
+    pretend.stopAt("save", "after");
+    void ask({ do: "undo", id: undo });
+    await pretend.settle();
+    await pretend.tick(MINUTE);
+    await pretend.start(() => {
+      startBackground([rulesFeature]);
+      void pretend.person.link(idOf(ACME), BIRCH);
+    });
+    expect([placeOf(ACME), placeOf(BIRCH)]).toEqual([null, null]);
+  });
+
+  test("a link's tab stays in the person's own group, whatever is edited or undone", async () => {
+    await begin([[FIR, { url: ELM, group: TRIP }]], acmeToWork);
+    await pretend.person.link(idOf(ELM), BIRCH);
+    await pretend.person.close(idOf(ELM));
+    await pretend.tick(MINUTE);
+    const undo = await edit(birchToTrees, { type: "delete-rule", id: "birch" });
+    pretend.stopAt("save", "after");
+    void ask({ do: "undo", id: undo });
+    await pretend.settle();
+    await pretend.tick(MINUTE);
+    await start();
+    expect(placeOf(BIRCH)).toBe("Trip");
+    expect(await marked()).toEqual([]);
+  });
+
+  test("a link's tab stays in the person's own group when the save about it failed", async () => {
+    await begin([[FIR, { url: ELM, group: TRIP }]], acmeToWork);
+    await pretend.tick(MINUTE);
+    await linkUnsaved(ELM, BIRCH);
+    await retryAfresh();
+    expect(placeOf(BIRCH)).toBe("Trip");
+    await pretend.tick(MINUTE);
+    await edit(birchToTrees);
+    expect(placeOf(BIRCH)).toBe("Trees");
+    await edit({ type: "delete-rule", id: "birch" });
+    expect(placeOf(BIRCH)).toBeNull();
+  });
+
+  test.each([
+    ["with its opener there", () => {}],
+    ["with its opener gone", () => pretend.person.close(idOf(ACME))],
+  ])("a link's tab still joins after a failed save, %s", async (_, meanwhile) => {
+    await begin([[FIR, ACME, ACME_TWO]], acmeToWork, linksJoin);
+    await pretend.tick(MINUTE);
+    await linkUnsaved(ACME, BIRCH);
+    await retryAfresh(meanwhile);
+    expect(placeOf(BIRCH)).toBe("Work");
+    expect(await recordOf(BIRCH)).toMatchObject({ joined: "Work", movedByHand: false });
+  });
+
+  test("a tab whose new address has no rule leaves, though it was opened from its group", async () => {
+    await begin([[FIR, ACME]], acmeToWork, linksJoin);
+    await pretend.person.link(idOf(ACME), ACME_TWO);
+    await pretend.tick(MINUTE);
+    pretend.stopAt("save", "after");
+    await pretend.person.navigate(idOf(ACME_TWO), BIRCH);
+    expect(placeOf(BIRCH)).toBe("Work");
+    await pretend.tick(MINUTE);
+    await start();
+    expect([placeOf(ACME), placeOf(BIRCH)]).toEqual(["Work", null]);
+  });
+
+  test("a renamed group gets its new name when it only holds a tab that joined it", async () => {
+    await begin([[FIR, ACME]], acmeToWork, linksJoin);
+    await pretend.person.link(idOf(ACME), BIRCH);
+    await pretend.person.close(idOf(ACME));
+    await pretend.tick(MINUTE);
+    // The edit saves its undo first, and the save after that is the one that notes the new name.
+    pretend.fail("save", "The disk is full.", 1);
+    await edit({ type: "rename-group", id: work.id, name: "Office" });
+    expectLogged(1);
+    await retryAfresh();
+    expect(placeOf(BIRCH)).toBe("Office");
+    expect(await marked()).toEqual([]);
+  });
+});
+
 test("a round with nothing to do changes nothing in Chrome and saves nothing", async () => {
   await begin([[ELM, ACME, FIR, BIRCH]], acmeToWork, pinElm, linksJoin);
   await pretend.person.link(idOf(ACME), "https://gum.example/");

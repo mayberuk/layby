@@ -47,18 +47,15 @@ const answerTo = (message: Ask) =>
 
 export function useAction() {
   const [shown, setShown] = useState<{ text: string; undo: string | null } | null>(null);
-  const isWaiting = useRef(false);
+  /** The last action asked for, until it's answered. */
+  const waiting = useRef<Promise<boolean> | null>(null);
 
-  /** False when the action failed, or was dropped because another is still waiting. */
-  async function run(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
-    if (isWaiting.current) return false;
-    isWaiting.current = true;
+  async function send(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
     let asked: Ask | null = null;
     const answer = await Promise.resolve()
       .then(message)
       .then((ready) => answerTo((asked = ready)))
       .catch(() => failed);
-    isWaiting.current = false;
     let next: typeof shown = null;
     if (!answer.ok) {
       // A failed undo is kept by the background code, so it has to stay on offer.
@@ -73,7 +70,23 @@ export function useAction() {
     return answer.ok;
   }
 
-  const edit = (change: Edit) => run(() => ({ do: "edit", edit: change }), editDone(change));
+  function inTurn(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
+    const before = waiting.current;
+    const mine = before ? before.then(() => send(message, done)) : send(message, done);
+    waiting.current = mine;
+    // Registered before the caller's own handler, so the caller can ask for the next one at once.
+    void mine.finally(() => {
+      if (waiting.current === mine) waiting.current = null;
+    });
+    return mine;
+  }
+
+  /** False when the action failed, or was dropped because another is still waiting. */
+  const run = (message: () => Ask | Promise<Ask>, done: string): Promise<boolean> =>
+    waiting.current ? Promise.resolve(false) : inTurn(message, done);
+
+  /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
+  const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
 
   return { shown, run, edit, hide: () => setShown(null) };
 }

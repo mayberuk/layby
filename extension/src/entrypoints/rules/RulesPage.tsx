@@ -1,4 +1,4 @@
-import type { Edit, Shared } from "@layby/shared";
+import { isEmptyRule, type Edit, type Rule, type Shared } from "@layby/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OrderChips } from "../../features/order/OrderChips";
@@ -27,6 +27,14 @@ const storedRule = (shared: Shared, editing: Editing) =>
   );
 
 const NEW_RULE = "[data-new] button";
+
+/** What Done hands over from an editor where nothing was changed. */
+function untouched(opened: string, shared: Shared): Edit {
+  const rule = JSON.parse(opened) as Rule;
+  // The editor drops a group that has gone since.
+  if (!shared.groups.some(({ id }) => id === rule.then.group)) delete rule.then.group;
+  return isEmptyRule(rule) ? { type: "delete-rule", id: rule.id } : { type: "save-rule", rule };
+}
 
 /** Where the focus goes once an edit is undone. */
 function placeOf(edit: Edit, shared: Shared): string {
@@ -79,10 +87,9 @@ export function RulesPage() {
   const isFailed = settings.status === "failed" || view.status === "failed";
 
   const find = (selector: string) => page.current?.querySelector<HTMLElement>(selector);
-  const doneButton = () =>
-    [...(page.current?.querySelectorAll<HTMLElement>("[data-tabs] li button") ?? [])].find(
-      (button) => button.textContent === "Done",
-    );
+  // By its place, the first button under the editor, because a group or address part can be
+  // called "Done" too.
+  const doneButton = () => find("[data-tabs] li > div:has([data-condition]) > div > button");
 
   async function send(change: Edit): Promise<boolean> {
     const place = shared ? placeOf(change, shared) : NEW_RULE;
@@ -92,6 +99,14 @@ export function RulesPage() {
   }
 
   function onListEdit(change: Edit) {
+    // Opening another rule presses Done, which on an untouched editor would put its old rule over a
+    // newer one from another window.
+    const isStale =
+      wanted.current !== null &&
+      shared !== null &&
+      storedRule(shared, editing) !== openedAs.current.rule &&
+      JSON.stringify(change) === JSON.stringify(untouched(openedAs.current.rule, shared));
+    if (isStale) return;
     handed.current = send(change);
     // A move is handed over without a close after it.
     queueMicrotask(() => (handed.current = null));
@@ -110,9 +125,7 @@ export function RulesPage() {
       return;
     }
     if (JSON.stringify(next) === JSON.stringify(editing)) return;
-    // Done on an untouched editor would write its old rule over a newer one from another window.
-    const isOutdated = shared !== null && storedRule(shared, editing) !== openedAs.current.rule;
-    const done = isEditor(editing) && !isOutdated ? doneButton() : undefined;
+    const done = isEditor(editing) ? doneButton() : undefined;
     if (done) {
       wanted.current = next;
       done.click();
