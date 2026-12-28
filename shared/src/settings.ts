@@ -61,6 +61,10 @@ export const SharedSchema = v.object({
   dormantAfter: v.nullable(v.number()),
   closeAfter: v.nullable(v.number()),
   linksJoinGroup: v.boolean(),
+  /** The ids of the profiles whose rules are in this value. */
+  members: v.optional(v.array(v.string())),
+  /** Profiles whose rules came from another's copy, with that copy's `changedAt`. */
+  copies: v.optional(v.record(v.string(), v.number())),
 });
 
 export type Condition = v.InferOutput<typeof ConditionSchema>;
@@ -85,6 +89,7 @@ export const SettingsSchema = v.object({
   version: v.literal(1),
   installedAt: v.number(),
   shared: v.optional(SharedSchema, newShared),
+  profileId: v.optional(v.string()),
 });
 
 export type Settings = v.InferOutput<typeof SettingsSchema>;

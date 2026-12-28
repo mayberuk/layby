@@ -49,7 +49,17 @@ for (const scene of [
   }
 }
 
-const rulesScenes = ["rules", "rule-editor", "rule-new", "rule-pin", "rules-empty", "rules-long"];
+const rulesScenes = [
+  "rules",
+  "rules-shared",
+  "rules-alone",
+  "rules-not-answering",
+  "rule-editor",
+  "rule-new",
+  "rule-pin",
+  "rules-empty",
+  "rules-long",
+];
 
 for (const scene of rulesScenes) {
   for (const { suffix, surface, scheme } of themes) {
@@ -96,6 +106,21 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
   ]);
   await expect(page.getByText("Links from other apps")).toHaveCount(0);
 });
+
+const COMMAND = "vp install && vp run helper:install";
+
+for (const [scene, line] of [
+  ["rules", `Rules not shared${COMMAND}Try again`],
+  ["rules-shared", "Shared with Acme and Home"],
+  ["rules-alone", "No other profile has Layby yet"],
+  ["rules-not-answering", `Helper not answering${COMMAND}Try again`],
+] as const) {
+  test(`the ${scene} scene says where sharing stands`, async ({ page }) => {
+    await open(page, scene);
+
+    await expect(page.locator("[data-sharing]")).toHaveText(line);
+  });
+}
 
 test("the editor scene has the mock's two conditions and their matches", async ({ page }) => {
   await open(page, "rule-editor");

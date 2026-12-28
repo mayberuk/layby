@@ -8,6 +8,7 @@ import {
   changeCondition,
   chooseGroup,
   draftFromTab,
+  isUntouched,
   nameGroup,
   openActions,
   partsOf,
@@ -217,5 +218,23 @@ describe("groups", () => {
     const none = draft({ group: "" });
     expect(renameGroup(none, [reading])).toBe(none);
     expect(nameGroup(none, "Bills")).toBe(none);
+  });
+});
+
+describe("a draft is untouched", () => {
+  const opened = draft({ group: "g1" });
+  const other = { ...reading, name: "Papers" };
+
+  test.each<[string, Draft, boolean]>([
+    ["as it was opened", opened, true],
+    ["with a value typed and put back", changeCondition(opened, 0, { value: "a.example" }), true],
+    ["with a group's name opened and left", renameGroup(opened, [reading]), true],
+    ["with another value", changeCondition(opened, 0, { value: "b.example" }), false],
+    ["with another action", addAction(opened, "keep"), false],
+    ["with its group renamed", { ...opened, renamed: [other] }, false],
+    ["with a group being made", chooseGroup(opened, "g2", [reading]), false],
+    ["when it's a new rule", { ...opened, isNew: true }, false],
+  ])("%s: %s", (_, now, expected) => {
+    expect(isUntouched(now, opened, [reading])).toBe(expected);
   });
 });

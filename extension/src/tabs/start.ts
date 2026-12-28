@@ -5,6 +5,7 @@ import { loadSettings } from "../chrome/settings";
 import { onTabChange, refusal } from "../chrome/tabs";
 import { onTimer, setTimer, soon } from "../chrome/timers";
 import { loadWatch, rememberStartNoted, saveWatch, startNoted } from "../chrome/watch";
+import { createProfiles, RECONNECT } from "../profiles/profiles";
 import { answer } from "./actions";
 import { noticeStaying, resumeClosing } from "./close";
 import type { Feature, Round } from "./feature";
@@ -118,6 +119,7 @@ export function startBackground(features: Feature[] = []): void {
   let opening: Promise<Keeper> | null = null;
   let isQueued = false;
   let isStartNoted = false;
+  let hasConnected = false;
 
   async function makeKeeper(): Promise<Keeper> {
     await loadSettings(now()).catch((error: unknown) => {
@@ -125,6 +127,7 @@ export function startBackground(features: Feature[] = []): void {
     });
     isStartNoted = await startNoted();
     const keeper = noticeStaying(await createKeeper(restored, moved));
+    keeper.profiles = createProfiles(keeper, () => void runSoon());
     await resumeClosing(keeper);
     // Chrome can lose timers, so this sets it again on every start.
     void forgetUndoInTime(keeper);
@@ -158,7 +161,12 @@ export function startBackground(features: Feature[] = []): void {
     isQueued = true;
     try {
       const keeper = await openKeeper();
-      await keeper.inTurn(() => run(keeper));
+      try {
+        await keeper.inTurn(() => run(keeper));
+      } finally {
+        if (!hasConnected) keeper.profiles?.connect();
+        hasConnected = true;
+      }
     } catch (error) {
       console.error("Layby couldn't compare its records with Chrome's tabs.", error);
       await tryAgain();
@@ -179,6 +187,13 @@ export function startBackground(features: Feature[] = []): void {
   });
   onTimer((name) => {
     void runSoon();
+    if (name === RECONNECT) {
+      openKeeper()
+        .then((keeper) => keeper.profiles?.connect())
+        .catch((error: unknown) => {
+          console.error("Layby couldn't connect to its helper again.", error);
+        });
+    }
     if (name !== FORGET_UNDO) return;
     openKeeper()
       .then(forgetUndoInTime)

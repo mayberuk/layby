@@ -4,26 +4,19 @@ Chrome keeps profiles apart. The helper is a small program on your computer that
 
 Chrome starts one helper for each profile and talks to it over standard input and output. The messages are defined in [messages.ts](../shared/src/protocol/messages.ts).
 
-The extension in this repo doesn't connect to the helper yet. It doesn't ask Chrome for the `nativeMessaging` permission, so installing the helper changes nothing you can see.
-
 ## Build, install and remove
 
-You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command. Run these from the top of the checkout.
+You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command.
 
-Build the program into `helper/dist/layby-helper`:
-
-```sh
-vp install
-vp run helper
-```
-
-Load Layby in Chrome, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`.
-
-Install the helper. Replace `<id>` with the ID on Layby's card on that page.
+Build the helper and install it, in a terminal, in the Layby folder:
 
 ```sh
-./helper/dist/layby-helper install --extension <id>
+vp install && vp run helper:install
 ```
+
+Then load Layby once in each profile, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
+
+The install allows Layby's own id, which the `key` in its manifest keeps the same on every computer. To allow a different one, run `./helper/dist/layby-helper install --extension <id>`.
 
 Remove it:
 
@@ -60,6 +53,7 @@ No helper is in charge, so nothing has to take over when one stops. Only profile
 | `peers.ts` | Makes the socket file and talks to the other helpers |
 | `peer-messages.ts` | Checks the shape of what another helper sends |
 | `profile-folder.ts` | Finds which folder in the browser's data folder is this profile's |
+| `profile-name.ts` | Reads the name Chrome has for a profile |
 | `records.ts` | Saves the known profiles and the newest shared rules |
 | `browser.ts` | Checks an address, and starts the browser with it |
 | `requests.ts` | Gives each request to open an address one answer, with time limits |
@@ -97,6 +91,8 @@ The helper needs to know which profile folder it's serving, so it can open that 
 So Layby saves a random one-time mark in its own storage, then sends the same mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` in each profile for it. The folder that has the mark is the right one.
 
 It uses nothing else in those files, and never writes to them. It also checks which profile folders still exist, so a deleted profile leaves the list.
+
+To name the profile, it reads the `Local State` file in the browser's data folder, and takes only that folder's name from it (`profile.info_cache.<folder>.name`). It never writes to it. If the name can't be read, the profile keeps the one Layby sent, "Unnamed profile". A profile renamed in Chrome shows its new name the next time it connects.
 
 ## What keeps it private
 

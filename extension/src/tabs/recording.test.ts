@@ -127,6 +127,7 @@ describe("the first run", () => {
     expect(await loadSettings(NOON + HOUR)).toEqual({
       version: 1,
       installedAt: NOON,
+      profileId: expect.any(String),
       shared: newShared(),
     });
   });

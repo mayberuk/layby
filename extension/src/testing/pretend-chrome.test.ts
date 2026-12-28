@@ -1204,3 +1204,12 @@ test("a second removal closes a page that is asking", async () => {
 
   expect(addresses()).toEqual(["https://acme.example/"]);
 });
+
+test("no helper is installed to begin with", async () => {
+  const port = chrome.runtime.connectNative("layby.helper");
+  const error = new Promise((resolve) =>
+    port.onDisconnect.addListener(() => resolve(chrome.runtime.lastError?.message)),
+  );
+
+  expect(await error).toBe("Specified native messaging host not found.");
+});

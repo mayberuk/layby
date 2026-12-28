@@ -5,10 +5,10 @@ import type { Keeper } from "./keeper";
 import type { Undo } from "./saved-tab";
 
 /**
- * The one way shared settings change. Only inside `inTurn`. Without an undo, one kept for an
- * earlier edit is dropped, because it would bring back a value older than the one replaced here.
+ * Without an undo, one kept for an earlier edit is dropped, because it would bring back a value
+ * older than the one replaced here.
  */
-export async function saveShared(
+async function save(
   { store }: Keeper,
   next: Shared,
   undo: Undo | null,
@@ -28,4 +28,31 @@ export async function saveShared(
   }
   // The settings are saved by now, so a failure here can't be reported as one that changed nothing.
   if (!undo && earlier?.shared) await store.write({ undo: null }).catch(() => {});
+}
+
+/** The one way this profile changes shared settings. Sends them too. Only inside `inTurn`. */
+export async function saveShared(
+  keeper: Keeper,
+  next: Shared,
+  undo: Undo | null,
+  now: number,
+): Promise<void> {
+  const value = keeper.profiles?.signed(next) ?? next;
+  await save(keeper, value, undo, now);
+  keeper.profiles?.share(value);
+}
+
+/** Saves shared settings that came from another profile. Only inside `inTurn`. */
+export async function saveArrived(keeper: Keeper, next: Shared, now: number): Promise<void> {
+  const { store } = keeper;
+  const earlier = await store.undo();
+  if (!earlier?.shared) return save(keeper, next, null, now);
+  // Before the value, so that a stop between the two can't leave an undo that would replace it.
+  await store.write({ undo: null });
+  try {
+    await save(keeper, next, null, now);
+  } catch (error) {
+    await store.write({ undo: earlier }).catch(() => {});
+    throw error;
+  }
 }

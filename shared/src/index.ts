@@ -17,7 +17,8 @@ export {
   type Then,
 } from "./settings";
 export { shownAddress } from "./rules/address";
-export { applyEdit, isEmptyRule, patternFrom, type Edit } from "./rules/edit";
+export { applyEdit, isEmptyRule, patternFrom, same, type Edit } from "./rules/edit";
+export { hasAllRulesOf, joinShared } from "./rules/join";
 export { readRules, type Outcome, type Page, type Rules } from "./rules/match";
 export { readPattern, type Pattern } from "./rules/pattern";
 export {

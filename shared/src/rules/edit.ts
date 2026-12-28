@@ -66,7 +66,7 @@ function tidyOrder(order: string[], groups: string[]): string[] {
   return tidied;
 }
 
-function tidy(shared: Shared): Shared {
+export function tidy(shared: Shared): Shared {
   const groups = shared.groups.map((group) => group.id);
   const { dormantAfter, closeAfter } = shared;
   const tooSoon = dormantAfter !== null && closeAfter !== null && closeAfter <= dormantAfter;
@@ -166,7 +166,7 @@ function change(shared: Shared, edit: Edit): Shared {
 }
 
 // Key order doesn't count, and a key holding undefined is the same as no key.
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
   const left = a as Record<string, unknown>;

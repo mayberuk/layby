@@ -112,6 +112,9 @@ async function act(keeper: Keeper, message: Ask, features: Feature[]): Promise<A
       return keep(keeper, message.key, message.kept);
     case "edit":
       return edit(keeper, message.edit);
+    case "connect":
+      keeper.profiles?.connect();
+      return done;
     case "reopen":
       return reopenIn(keeper, message.key, message.windowId);
     case "remove":

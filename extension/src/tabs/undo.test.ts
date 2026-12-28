@@ -592,6 +592,7 @@ describe("undoing an edit", () => {
     expect(await undo(id)).toEqual(done);
     expect(await loadSettings(0)).toEqual({
       version: 1,
+      profileId: expect.any(String),
       installedAt: NOON - HOUR,
       shared: { ...newShared(), changedAt: NOON + MINUTE },
     });

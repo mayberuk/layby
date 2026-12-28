@@ -4,10 +4,12 @@ import { type Changed, onChanged } from "../chrome/changes";
 import { loadSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { loadWatch, saveWatch } from "../chrome/watch";
+import { localArea } from "../testing/local-area";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { createKeeper, type Keeper } from "./keeper";
 import type { Undo } from "./saved-tab";
-import { saveShared } from "./shared";
+import { watchUndo } from "./offer";
+import { saveArrived, saveShared } from "./shared";
 import type { useSettings } from "./useSettings";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -89,6 +91,52 @@ test("stopping just before the settings are saved still gives tabs their wait", 
   await pretend.settle();
   expect((await loadSettings(0)).shared).toEqual(newShared());
   expect((await loadWatch(0)).editedAt).toBe(LATER);
+});
+
+describe("a value from another profile", () => {
+  const arrive = () => keeper.inTurn(() => saveArrived(keeper, next, LATER));
+
+  test("is never saved with the undo of an earlier edit still there, even after a stop", async () => {
+    await keeper.store.write({ undo: undoOfEdit });
+    // The watch is saved first, and then the settings.
+    const realSet = localArea().set.bind(localArea());
+    const set = vi.spyOn(localArea(), "set").mockImplementation(async (items: object) => {
+      if ("settings" in items) pretend.stopAt("storage.set", "after");
+      return realSet(items);
+    });
+    void arrive();
+    await pretend.settle();
+    set.mockRestore();
+    expect((await loadSettings(0)).shared).toEqual(next);
+    expect(await savedUndo()).toBeNull();
+  });
+
+  test("that can't be saved leaves the undo", async () => {
+    await keeper.store.write({ undo: undoOfEdit });
+    pretend.fail("storage.set", undefined, 1);
+    await expect(arrive()).rejects.toBeInstanceOf(DOMException);
+    expect((await loadSettings(0)).shared).toEqual(newShared());
+    expect(await savedUndo()).toEqual(undoOfEdit);
+  });
+
+  test("ends the offer to undo an edit, and not one to undo anything else", async () => {
+    const over = vi.fn();
+    await keeper.store.write({ undo: undoOfPin });
+    let leave = watchUndo("pin", over);
+    await arrive();
+    await pretend.settle();
+    expect(over).not.toHaveBeenCalled();
+    leave();
+
+    await keeper.store.write({ undo: undoOfEdit });
+    leave = watchUndo("edit", over);
+    await pretend.settle();
+    expect(over).not.toHaveBeenCalled();
+    await arrive();
+    await pretend.settle();
+    expect(over).toHaveBeenCalled();
+    leave();
+  });
 });
 
 // React's part is played here, so that the hook runs without a page.

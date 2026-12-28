@@ -9,6 +9,8 @@ export type Ask =
   | { do: "remove"; key: string }
   | { do: "clear" }
   | { do: "edit"; edit: Edit }
+  /** Tries the helper again. */
+  | { do: "connect" }
   | { do: "snooze"; key: string; until: number }
   /** Opens a snoozed tab now. */
   | { do: "back"; key: string }

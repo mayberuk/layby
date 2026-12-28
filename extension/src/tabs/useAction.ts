@@ -1,8 +1,9 @@
 import type { Edit } from "@layby/shared";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "../chrome/messages";
 import type { Answer, Ask, Problem } from "./messages";
+import { watchUndo } from "./offer";
 
 const PROBLEMS: Record<Problem, string> = {
   gone: "That tab is no longer there.",
@@ -55,6 +56,16 @@ export function useAction() {
   const [shown, setShown] = useState<Shown | null>(null);
   /** The last action asked for, until it's answered. */
   const waiting = useRef<Promise<boolean> | null>(null);
+  const offered = shown?.undo ?? null;
+
+  useEffect(() => {
+    if (offered === null) return;
+    return watchUndo(offered, () => {
+      // The answer being waited for says what to offer next.
+      if (waiting.current) return;
+      setShown((last) => (last?.undo === offered ? { ...last, undo: null } : last));
+    });
+  }, [offered]);
 
   async function send(
     message: () => Ask | Promise<Ask>,

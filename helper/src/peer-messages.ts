@@ -1,9 +1,11 @@
-import { SharedCopySchema, ToHelperSchema } from "@layby/shared/protocol";
+import { ReasonSchema, SharedCopySchema, ToHelperSchema } from "@layby/shared/protocol";
 import * as v from "valibot";
 
 const [fromLayby] = ToHelperSchema.options;
 const ProfileSchema = fromLayby.entries.profile;
 const { id: Id, name: Name } = ProfileSchema.entries;
+// A helper left running from an older version sends none.
+const reason = v.optional(ReasonSchema);
 
 const PeerMessageSchema = v.variant("type", [
   v.object({
@@ -14,8 +16,8 @@ const PeerMessageSchema = v.variant("type", [
   v.object({ type: v.literal("greeted") }),
   v.object({ type: v.literal("rename"), name: Name }),
   v.object({ type: v.literal("share"), shared: SharedCopySchema }),
-  v.object({ type: v.literal("open"), requestId: Id, from: Id, url: v.string() }),
-  v.object({ type: v.literal("expect"), requestId: Id, from: Id, url: v.string() }),
+  v.object({ type: v.literal("open"), requestId: Id, from: Id, url: v.string(), reason }),
+  v.object({ type: v.literal("expect"), requestId: Id, from: Id, url: v.string(), reason }),
   v.object({ type: v.literal("answer"), requestId: Id, result: v.picklist(["done", "refused"]) }),
 ]);
 

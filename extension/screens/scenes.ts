@@ -1,4 +1,5 @@
 import { newShared, type Rule, type Shared } from "@layby/shared";
+import type { ProfilesView } from "../src/chrome/session";
 import type { ClosedTab, OpenTab, SnoozedTab, Why } from "../src/tabs/saved-tab";
 import type { PretendTab } from "../src/testing/pretend-chrome";
 
@@ -19,6 +20,8 @@ export type Scene = {
   unreadable?: boolean;
   /** Shows the Rules page with these rules, rather than the popup. */
   rules?: Shared;
+  /** What the background code says about the helper, instead of the pretend Chrome's none. */
+  profiles?: ProfilesView;
   /** The rules behind a popup scene. */
   shared?: Shared;
   /** Long enough ago that the first week is over, unless given. */
@@ -172,6 +175,17 @@ const longRules: Shared = {
 const everyday = [[current, ...others, goBackoff], [timePackage]];
 
 const asleep = { "Backoff in Go, explained": { dormant: true } };
+/** The Rules page with its everyday rules, in one state of sharing them. */
+const sharing = (profiles: ProfilesView, shows: string): Scene => ({
+  windows: everyday,
+  closed: closedTabs(old),
+  rules: everydayRules,
+  profiles,
+  shows,
+});
+
+const otherProfile = (name: string, here: boolean) => ({ id: name, name, here });
+
 /** What the popup's scenes show, as the prototype has it. */
 const usual = { windows: everyday, shared: everydayRules, marks: asleep };
 
@@ -299,6 +313,12 @@ export const scenes: Record<string, Scene> = {
     at: "rule=calendar",
     shows: "Pinned tabs come first",
   },
+  "rules-shared": sharing(
+    { helper: "here", others: [otherProfile("Acme", true), otherProfile("Home", false)] },
+    "Shared with Acme and Home",
+  ),
+  "rules-alone": sharing({ helper: "here", others: [] }, "No other profile has Layby yet"),
+  "rules-not-answering": sharing({ helper: "stopped", others: [] }, "Helper not answering"),
   "rules-empty": { windows: everyday, closed: [], rules: newShared(), shows: "Tab order" },
   "rules-long": {
     windows: everyday,

@@ -93,6 +93,11 @@ export function RuleList(props: {
     return (rules[at + 1] ?? rules[at - 1])?.id;
   }
 
+  /** Saves nothing, because the rule may have a newer change from another window or profile. */
+  function leave(id: string, from: Editing) {
+    close(from, rules.some((rule) => rule.id === id) ? id : neighbour(id));
+  }
+
   function done(draft: Draft, from: Editing) {
     const edits = editsFor(draft, latest.current.shared);
     const [first, ...more] = edits;
@@ -116,7 +121,7 @@ export function RuleList(props: {
       shared={shared}
       tabs={tabs}
       closed={closed}
-      onDone={(next) => done(next, editing)}
+      onDone={(next) => (next ? done(next, editing) : leave(draft.rule.id, editing))}
       onDelete={() => remove(draft, editing)}
       onMove={(by) => props.onEdit({ type: "move-rule", id: draft.rule.id, by })}
     />

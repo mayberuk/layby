@@ -1,7 +1,9 @@
+import type { FromHelper, ToHelper } from "@layby/shared/protocol";
 import { createAction } from "./action";
 import { createAlarms } from "./alarms";
 import { covered } from "./covered";
 import { createDatabase } from "./database";
+import { createHelper, type HelperInstall } from "./helper";
 import { createRuntime, drawIcons } from "./runtime";
 import { createStorage } from "./storage";
 import { createTabs, type PretendTab } from "./tabs";
@@ -31,6 +33,13 @@ export type PretendChrome = {
   quit(): void;
   /** Opens Chrome again, after a crash if it hadn't quit. Call `start` afterwards. */
   restart(how: { restore: boolean }): Promise<void>;
+  /** Stands for the helper program. It isn't installed to begin with. */
+  helper: {
+    is(state: HelperInstall): void;
+    received(): ToHelper[];
+    say(message: FromHelper): Promise<void>;
+    end(): Promise<void>;
+  };
   tabs(): {
     tabId: number;
     windowId: number;
@@ -104,6 +113,7 @@ export function pretendChrome(
   const session = createStorage(wire);
   const runtime = createRuntime(wire);
   const action = createAction(wire);
+  const helper = createHelper(wire, runtime.duringError);
   const timeouts = createTimeouts(now);
   let background: "never started" | "running" | "stopped" | "after restart" = "never started";
   wire.onStop(() => {
@@ -118,7 +128,10 @@ export function pretendChrome(
       tabGroups: covered("chrome.tabGroups", tabs.groupsApi),
       windows: covered("chrome.windows", tabs.windowsApi),
       alarms: covered("chrome.alarms", alarms.api),
-      runtime: covered("chrome.runtime", runtime.api),
+      runtime: covered(
+        "chrome.runtime",
+        Object.assign(runtime.api, { connectNative: helper.connectNative }),
+      ),
       action: covered("chrome.action", action.actionApi),
       commands: covered("chrome.commands", action.commandsApi),
       storage: covered("chrome.storage", {
@@ -194,6 +207,12 @@ export function pretendChrome(
       background = "after restart";
       tabs.restart(restore);
       session.empty();
+    },
+    helper: {
+      is: helper.is,
+      received: helper.received,
+      say: (message) => byHand(() => helper.say(message)),
+      end: () => byHand(() => helper.end()),
     },
     tabs: tabs.list,
     person: {

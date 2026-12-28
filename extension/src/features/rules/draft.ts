@@ -1,6 +1,7 @@
 import {
   COLORS,
   patternFrom,
+  same,
   type Condition,
   type Rule,
   type RuleGroup,
@@ -19,6 +20,18 @@ const withRule = (draft: Draft, rule: Partial<Rule>): Draft => ({
   ...draft,
   rule: { ...draft.rule, ...rule },
 });
+
+/** Whether saving `draft` could only put back what its rule was when opened. */
+export function isUntouched(draft: Draft, opened: Draft, groups: RuleGroup[]): boolean {
+  const isNamed = ({ id, name }: RuleGroup) =>
+    groups.some((group) => group.id === id && group.name === name);
+  return (
+    !draft.isNew &&
+    !draft.group &&
+    same(draft.rule, opened.rule) &&
+    (draft.renamed ?? []).every(isNamed)
+  );
+}
 
 export function addCondition(draft: Draft): Draft {
   return withRule(draft, {

@@ -14,6 +14,7 @@ A Chrome extension that finds and reopens tabs. Read [HANDOFF.md](HANDOFF.md) fi
 | `vp run e2e` | Builds, then tests the extension in Chromium. First time: `vp -C extension exec playwright install chromium` |
 | `vp run e2e:smoke` | The same, with only the quickest test for each feature |
 | `vp run helper` | Compiles the helper into `helper/dist` |
+| `vp run helper:install` | Builds the extension and helper, then installs the helper for your browsers |
 | `vp run mocks` | Runs the prototype's checks, then redraws `docs/mocks` |
 | `vp run screens` | Serves the popup and Rules page review screens with made-up tabs |
 
@@ -29,6 +30,7 @@ extension/
     entrypoints/            thin entry files for the background, popup/ and rules/
     features/               closed-tabs/, closing/, dormant/, first-week/, open-tabs/,
                             order/, rules/, search/ and snooze/
+    profiles/               sharing the rules with other profiles through the helper
     tabs/                   saved tab records, comparison with Chrome, moving, closing and undo
     ui/                     shared controls and the colours in tokens.css
     chrome/                 calls to Chrome
@@ -37,7 +39,7 @@ extension/
   public/icon/              bundled toolbar icons
   screens/                  popup and Rules page review screens
 helper/src/                 the program that connects Chrome profiles
-shared/src/                 code shared with the helper: settings.ts, rules/, closing/ and snooze/
+shared/src/                 code shared with the helper: settings.ts, protocol/, rules/, closing/ and snooze/
 docs/                       spec, decisions and design
   prototype/                source of the clickable prototype
   mocks/                    generated prototype pages and images
@@ -61,7 +63,7 @@ Read the one that covers what you're changing. Claude Code loads them by itself.
 | Changing | Read |
 | --- | --- |
 | `extension/src/chrome/`, the background file or the manifest | [chrome-api.md](.claude/rules/chrome-api.md) |
-| `extension/src/features/`, `extension/src/tabs/` or `shared/` | [logic.md](.claude/rules/logic.md) |
+| `extension/src/features/`, `extension/src/profiles/`, `extension/src/tabs/` or `shared/` | [logic.md](.claude/rules/logic.md) |
 | A screen, style or label | [interface.md](.claude/rules/interface.md) |
 | Any test | [testing.md](.claude/rules/testing.md), and [TESTING.md](.claude/docs/TESTING.md) for which kind and when |
 | `helper/` | [helper.md](.claude/rules/helper.md) |

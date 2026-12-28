@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Profile, SharedCopy } from "@layby/shared/protocol";
+import { EXTENSION_ID, type Profile, type SharedCopy } from "@layby/shared/protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 
 import { buildPrograms, start } from "./testing/programs";
@@ -31,7 +31,12 @@ const mark = "aecde620-c713-4217-a413-30e12e594805";
 const requestId = "02d7ef94-3f2a-49ad-b31a-102785ee03f3";
 const second = "a267b337-cee4-4b7b-9124-f3a6f92e2713";
 const open = { type: "open", requestId, to: home.id, url: "HTTPS://ACME.example/a page" };
-const expected = { requestId, from: acme.id, url: "https://acme.example/a%20page" };
+const expected = {
+  requestId,
+  from: acme.id,
+  url: "https://acme.example/a%20page",
+  reason: "rule",
+};
 const done = { type: "answer", requestId, result: "done" };
 const refused = { ...done, result: "refused" };
 const welcome = { type: "welcome", protocol: 1, others: [], shared: null, expect: [] };
@@ -122,11 +127,23 @@ test("an explicit folder becomes absolute and the start script keeps the typed l
   expect(existsSync(join(folder, "NativeMessagingHosts/layby.helper.json"))).toBe(false);
 });
 
+test("installing without an id allows Layby's own", () => {
+  expect(run("install", "--browser-folder", ".")).toEqual({
+    status: 0,
+    stdout: `Installed in ${folder}\n`,
+    stderr: "",
+  });
+  const file = join(folder, "NativeMessagingHosts/layby.helper.json");
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+    allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
+  });
+});
+
 const usage =
-  "layby-helper install --extension <id> [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\n";
+  "layby-helper install [--extension <id>] [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\n";
 const missing = "No Chrome or Chromium found. Name its folder with --browser-folder.\n";
 test.each([
-  { args: ["install"], status: 1, stderr: "Add --extension with Layby's id.\n" },
+  { args: ["install"], status: 1, stderr: missing },
   { args: ["install", "--extension"], status: 1, stderr: "Add --extension with Layby's id.\n" },
   { args: ["install", "--extension", extension], status: 1, stderr: missing },
   {
@@ -229,6 +246,43 @@ describe("connected helper", () => {
     }
   });
 
+  test("a profile is listed under the name Chrome has for it", async () => {
+    const info_cache = { Default: { name: "Acme shop" }, "Profile 1": { name: "Side work" } };
+    writeFileSync(join(folder, "Local State"), JSON.stringify({ profile: { info_cache } }));
+    const a = profile({ ...acme, name: "Unnamed profile" }, "Default");
+    expect(await a.next()).toEqual(welcome);
+    const b = profile({ ...home, name: "Unnamed profile" }, "Profile 1");
+
+    expect(await b.next()).toEqual({
+      ...welcome,
+      others: [online({ ...acme, name: "Acme shop" })],
+    });
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [online({ ...home, name: "Side work" })],
+    });
+    await b.stop();
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [offline({ ...home, name: "Side work" })],
+    });
+  });
+
+  test.each([
+    ["missing", null],
+    ["broken", '{"profile":'],
+  ])("with Local State %s, a profile stays unnamed", async (_, localState) => {
+    if (localState !== null) writeFileSync(join(folder, "Local State"), localState);
+    const a = profile({ ...acme, name: "Unnamed profile" }, "Default");
+    expect(await a.next()).toEqual(welcome);
+    profile({ ...home, name: "Unnamed profile" }, "Profile 1");
+
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [online({ ...home, name: "Unnamed profile" })],
+    });
+  });
+
   test("a rename survives leaving, returning without a mark and deleting the closed folder", async () => {
     const { a, b } = await pair();
     const renamed = { ...home, name: "Studio" };
@@ -269,13 +323,17 @@ describe("connected helper", () => {
 
   test("two open requests return only their own first answer, even in reverse order", async () => {
     const { a, b } = await pair();
-    a.send(open, { ...open, requestId: second, url: "http://home.example" });
-    expect(await b.next()).toEqual({ type: "open", ...expected });
+    a.send(
+      { ...open, reason: "card" },
+      { ...open, requestId: second, url: "http://home.example", reason: "move" },
+    );
+    expect(await b.next()).toEqual({ type: "open", ...expected, reason: "card" });
     expect(await b.next()).toEqual({
       type: "open",
       from: acme.id,
       requestId: second,
       url: "http://home.example/",
+      reason: "move",
     });
     b.send({ ...refused, requestId: second }, { ...done, requestId: second }, done, refused, {
       type: "rename",
@@ -290,36 +348,51 @@ describe("connected helper", () => {
     expect(existsSync(join(folder, "starts"))).toBe(false);
   });
 
-  test("a closed profile gets the address first in welcome on every restart until done", async () => {
-    const a = await closed();
-    const started = browserStarted();
-    a.send(open);
-    expect(await started).toBe(
-      JSON.stringify([
-        `--user-data-dir=${folder}`,
-        "--profile-directory=Profile 1",
-        "https://acme.example/a%20page",
-      ]) + "\n",
-    );
-    for (const answer of [false, true]) {
-      const b = profile(home, "Profile 1");
-      expect(await b.next()).toEqual({ ...welcome, others: [online(acme)], expect: [expected] });
-      expect(await a.next()).toEqual({ type: "others", others: [online(home)] });
-      if (answer) {
-        b.send(done);
-        expect(await a.next()).toEqual(done);
+  test.each(["card", "move"])(
+    "a closed profile gets the address and reason %s first in welcome on every restart until done",
+    async (reason) => {
+      const a = await closed();
+      const started = browserStarted();
+      a.send({ ...open, reason });
+      expect(await started).toBe(
+        JSON.stringify([
+          `--user-data-dir=${folder}`,
+          "--profile-directory=Profile 1",
+          "https://acme.example/a%20page",
+        ]) + "\n",
+      );
+      for (const answer of [false, true]) {
+        const b = profile(home, "Profile 1");
+        expect(await b.next()).toEqual({
+          ...welcome,
+          others: [online(acme)],
+          expect: [{ ...expected, reason }],
+        });
+        expect(await a.next()).toEqual({ type: "others", others: [online(home)] });
+        if (answer) {
+          b.send(done);
+          expect(await a.next()).toEqual(done);
+        }
+        await b.stop();
+        expect(await a.next()).toEqual({ type: "others", others: [offline(home)] });
       }
-      await b.stop();
-      expect(await a.next()).toEqual({ type: "others", others: [offline(home)] });
-    }
-    const again = profile(home, "Profile 1");
-    expect(await again.next()).toEqual({ ...welcome, others: [online(acme)] });
+      const again = profile(home, "Profile 1");
+      expect(await again.next()).toEqual({ ...welcome, others: [online(acme)] });
+    },
+  );
+
+  test("an open with no reason, from an older Layby, reaches the other profile as a rule", async () => {
+    const { a, b } = await pair();
+    a.send(open);
+    expect(await b.next()).toEqual({ type: "open", ...expected });
   });
 
   test("welcome collects expectations and keeps other early messages in order", async () => {
     const share = { type: "share", shared: { changedAt: 3, value: ["Studio"] } };
     const early = { type: "open", ...expected, requestId: second };
-    const before = { [home.id]: [early, { type: "expect", ...expected }, share] };
+    // A helper from before there was a reason sends none.
+    const unreasoned = { type: "expect", requestId, from: acme.id, url: expected.url };
+    const before = { [home.id]: [early, unreasoned, share] };
     const peer = spawn("bun", [
       join(import.meta.dirname, "testing/peer.ts"),
       join(folder, "Layby/v1/live"),

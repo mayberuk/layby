@@ -35,7 +35,7 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Layby never takes a tab out of your group | What people arrange by hand has to stay | Cleaning up left-over groups | Suggested |
 | Overdue pages are unloaded and then closed, though text typed in them is lost | Chrome can't say which pages hold text, Layby must never interrupt, and version 1 doesn't save half-typed text | Letting Chrome ask, going back to the earlier tab once it asks, or first moving the tab to a small window of its own | Suggested |
 
-**Known risk, accepted by the owner:** a browser managed by a company may block the helper. Everything except links and moving between profiles works without it.
+**Known risk, accepted by the owner:** a browser managed by a company may block the helper. Everything except sharing rules, links and moving between profiles works without it.
 
 **Turned down as features:** a Slack integration, a morning window, a "production is red" warning, ticket bundles and a weekly summary. Layby manages your tabs, not your day.
 
@@ -80,6 +80,10 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Decision | Why | Turned down | By |
 | --- | --- | --- | --- |
 | Each feature is one round that runs after the comparison and changes only what differs. They're listed in `features/index.ts` | A stopped background, a missed event or a refused drag is put right by the next run | Reacting to each event with its own code, which needs more code to repair half-done work | Suggested |
+| Each profile keeps its own copy of the shared rules, and the later change wins as a whole | Every profile works with the helper stopped. The price is that two profiles edited while apart keep only the later set | | Suggested |
+| A profile's first meeting with the shared rules keeps both sets | Rules made before sharing aren't lost | Keeping only the later set | Suggested |
+| Profiles are listed under Chrome's own names, which the helper reads | Nothing to type, and no new permission | Asking the person to type a name | Suggested |
+| One command installs the helper, with no id to copy | The manifest's `key` gives Layby the same id on every computer | Copying the id from `chrome://extensions` | Suggested |
 | Pages send edits as small instructions, not whole settings | The popup and the Rules page can both be open, and neither may overwrite the other | Sending a full copy of the settings | Suggested |
 | Layby saves that it's about to move a tab, then moves it | Chrome sends the same events for Layby's moves and the person's | Comparing places instead of listening | Suggested |
 | Layby records which group it put a tab in | A group's name alone can't say who put the tab there | Guessing from the group | Suggested |

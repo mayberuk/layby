@@ -1,12 +1,13 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { EXTENSION_ID } from "@layby/shared/protocol";
 
 import { connect } from "./connect";
 import { browserFolders, installIn, programPath, uninstallFrom } from "./install";
 
 function usage(): never {
-  console.error("layby-helper install --extension <id> [--browser-folder <folder>]");
+  console.error("layby-helper install [--extension <id>] [--browser-folder <folder>]");
   console.error("layby-helper uninstall [--browser-folder <folder>]");
   process.exit(2);
 }
@@ -28,8 +29,7 @@ function folders(folder?: string): string[] {
   return found;
 }
 
-function install(extension: string | undefined, folder?: string) {
-  if (!extension) fail("Add --extension with Layby's id.");
+function install(extension: string, folder?: string) {
   const program = programPath(process.argv0, process.env.PATH ?? "", process.execPath);
   for (const path of folders(folder)) {
     installIn(path, extension, program);
@@ -62,7 +62,7 @@ if (command === "connect") {
     } else usage();
   }
   try {
-    if (command === "install") install(extension, folder);
+    if (command === "install") install(extension ?? EXTENSION_ID, folder);
     else if (command === "uninstall") uninstall(folder);
     else usage();
   } catch (error) {

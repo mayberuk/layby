@@ -631,6 +631,67 @@ test("opening another rule doesn't undo a newer change to an untouched one", asy
   expect(await values(page)).toEqual(["theirs.example", "two.example"]);
 });
 
+test("Done on an untouched rule doesn't undo a newer change to it, or bring it back", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  await row(page, "one.example").click();
+  // The second rule's row shows when the page has heard of the change.
+  await seed(page, {
+    rules: [siteRule("one", "theirs.example"), siteRule("two", "heard.example")],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+  await done(page).click();
+  await expect(row(page, "theirs.example")).toBeFocused();
+  expect(await values(page)).toEqual(["theirs.example", "heard.example"]);
+
+  await row(page, "theirs.example").click();
+  await siteBox(page).fill("typed.example");
+  await seed(page, { rules: [siteRule("two", "alone.example")] });
+  await expect(row(page, "alone.example")).toBeVisible();
+  await siteBox(page).fill("theirs.example");
+  await done(page).click();
+  await expect(done(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  expect(await values(page)).toEqual(["alone.example"]);
+});
+
+test("Done on an untouched group name doesn't undo a rename made elsewhere", async ({
+  context,
+  origin,
+}) => {
+  const rules = [{ ...siteRule("one", "one.example"), then: { group: "r" } }, TWO_RULES[1]!];
+  const page = await openRules(context, origin, { ...WITH_GROUPS, rules });
+  await row(page, "one.example").click();
+  await button(page, "Rename").click();
+  await seed(page, {
+    groups: [{ ...GROUPS[0]!, name: "Renamed" }, GROUPS[1]],
+    rules: [rules[0], siteRule("two", "heard.example")],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+
+  await done(page).click();
+
+  await expect(done(page)).toHaveCount(0);
+  await expect(row(page, "one.example")).toContainText("Renamed");
+});
+
+test("Undo goes once a change made elsewhere has ended it", async ({ context, origin }) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  const other = await openRules(context, origin);
+  const links = (each: Page) => each.getByRole("checkbox");
+  await links(page).click();
+  await expect(undo(page)).toBeVisible();
+
+  await links(other).click();
+
+  await expect(undo(other)).toBeVisible();
+  await expect(undo(page)).toHaveCount(0);
+  await undoLast(other);
+  await expect(links(page)).toBeChecked();
+});
+
 type Edits = { held?: boolean; refused?: boolean; waiting: (() => void)[] };
 
 /** Keeps back the answer to every edit while `held` is set, and refuses them while `refused` is. */
@@ -844,8 +905,23 @@ test.describe("from the popup", () => {
       async (url) => (await chrome.tabs.create({ url, active: false })).id!,
       address(title),
     );
-  const activate = (popup: Page, id: number) =>
-    popup.evaluate((tab) => chrome.tabs.update(tab, { active: true }), id);
+  const isSavedInFront = (popup: Page, id: number) =>
+    popup.evaluate(async (tabId) => {
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const database = await settled(indexedDB.open("layby"));
+      const rows = await settled(database.transaction("tabs").objectStore("tabs").getAll());
+      database.close();
+      return rows.some((row) => row.tabId === tabId && row.active);
+    }, id);
+  // The popup names the current tab from Chrome, which can be before the switch is saved.
+  const activate = async (popup: Page, id: number) => {
+    await popup.evaluate((tab) => chrome.tabs.update(tab, { active: true }), id);
+    await expect.poll(() => isSavedInFront(popup, id)).toBe(true);
+  };
 
   async function openPopup(context: BrowserContext, origin: string) {
     const popup = await context.newPage();

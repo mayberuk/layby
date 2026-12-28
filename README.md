@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. Each Chrome profile keeps its own rules. Sharing them between profiles is planned for a later version.
+Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. With its small helper installed, your Chrome profiles share one set of rules. Moving tabs between profiles and handling links from other apps aren't built yet.
 
 Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. A tab it closes for being unused loses any text typed in it.
 
@@ -33,3 +33,13 @@ vp run dev
 ```
 
 `vp run dev` rebuilds as you edit. If it doesn't open a browser by itself, load the extension by hand: open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `extension/.output/chrome-mv3-dev`.
+
+## Share rules between profiles
+
+This builds Layby and installs the [helper](helper/README.md), on Linux or macOS. Run it in a terminal, in the Layby folder:
+
+```sh
+vp install && vp run helper:install
+```
+
+Then, in each profile, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder. Chrome runs the helper from this checkout, so run the command again if you move or delete it.

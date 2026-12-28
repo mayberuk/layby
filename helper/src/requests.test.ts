@@ -32,7 +32,7 @@ test.each([
   "a request to a profile that is $kind gets no-answer after $limit ms",
   ({ kind, limit }) => {
     const { answers, requests } = setUp();
-    requests.add({ requestId: FIRST, to: WORK, url: DOCS }, kind);
+    requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, kind);
 
     vi.advanceTimersByTime(limit - 1);
     expect(answers).toEqual([]);
@@ -46,7 +46,7 @@ test.each(["open", "closed"] as const)(
   "only the first result for a request that is %s is passed on",
   (kind) => {
     const { answers, requests } = setUp();
-    requests.add({ requestId: FIRST, to: WORK, url: DOCS }, kind);
+    requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, kind);
 
     requests.settle(FIRST, "done");
     requests.settle(FIRST, "refused");
@@ -66,14 +66,14 @@ test("a result for a request nobody made is ignored", () => {
 
 test("a profile leaving ends its open requests and keeps the ones starting it", () => {
   const { answers, requests } = setUp();
-  requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "open");
-  requests.add({ requestId: SECOND, to: WORK, url: MAIL }, "closed");
-  requests.add({ requestId: THIRD, to: HOME, url: DOCS }, "open");
+  requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "open");
+  requests.add({ requestId: SECOND, to: WORK, url: MAIL, reason: "move" }, "closed");
+  requests.add({ requestId: THIRD, to: HOME, url: DOCS, reason: "card" }, "open");
 
   requests.left(WORK);
 
   expect(answers).toEqual([[FIRST, "no-answer"]]);
-  expect(requests.expectedBy(WORK)).toEqual([{ requestId: SECOND, url: MAIL }]);
+  expect(requests.expectedBy(WORK)).toEqual([{ requestId: SECOND, url: MAIL, reason: "move" }]);
 
   requests.settle(SECOND, "done");
   requests.settle(THIRD, "done");
@@ -86,40 +86,43 @@ test("a profile leaving ends its open requests and keeps the ones starting it", 
 
 test("each closed profile expects its own addresses, oldest first, and no open ones", () => {
   const { requests } = setUp();
-  requests.add({ requestId: SECOND, to: WORK, url: MAIL }, "closed");
-  requests.add({ requestId: THIRD, to: HOME, url: DOCS }, "closed");
-  requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "closed");
-  requests.add({ requestId: "7d3b0f65-2e8a-4c19-b5d4-a1f9036e8c72", to: WORK, url: DOCS }, "open");
+  requests.add({ requestId: SECOND, to: WORK, url: MAIL, reason: "move" }, "closed");
+  requests.add({ requestId: THIRD, to: HOME, url: DOCS, reason: "card" }, "closed");
+  requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "closed");
+  requests.add(
+    { requestId: "7d3b0f65-2e8a-4c19-b5d4-a1f9036e8c72", to: WORK, url: DOCS, reason: "card" },
+    "open",
+  );
 
   expect(requests.expectedBy(WORK)).toEqual([
-    { requestId: SECOND, url: MAIL },
-    { requestId: FIRST, url: DOCS },
+    { requestId: SECOND, url: MAIL, reason: "move" },
+    { requestId: FIRST, url: DOCS, reason: "card" },
   ]);
-  expect(requests.expectedBy(HOME)).toEqual([{ requestId: THIRD, url: DOCS }]);
+  expect(requests.expectedBy(HOME)).toEqual([{ requestId: THIRD, url: DOCS, reason: "card" }]);
 });
 
 test.each(["done", "refused", "cannot-start", "no-such-profile"] as const)(
   "an address stops being expected as soon as its request ends with %s",
   (result) => {
     const { answers, requests } = setUp();
-    requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "closed");
-    requests.add({ requestId: SECOND, to: HOME, url: MAIL }, "closed");
+    requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "closed");
+    requests.add({ requestId: SECOND, to: HOME, url: MAIL, reason: "move" }, "closed");
 
     requests.settle(FIRST, result);
 
     expect(answers).toEqual([[FIRST, result]]);
     expect(requests.expectedBy(WORK)).toEqual([]);
-    expect(requests.expectedBy(HOME)).toEqual([{ requestId: SECOND, url: MAIL }]);
+    expect(requests.expectedBy(HOME)).toEqual([{ requestId: SECOND, url: MAIL, reason: "move" }]);
   },
 );
 
 test("an unconfirmed address is expected until 5 minutes after it was asked for", () => {
   const { answers, requests } = setUp();
-  requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "closed");
+  requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "closed");
 
   vi.advanceTimersByTime(5 * 60_000 - 1);
   expect(answers).toEqual([[FIRST, "no-answer"]]);
-  expect(requests.expectedBy(WORK)).toEqual([{ requestId: FIRST, url: DOCS }]);
+  expect(requests.expectedBy(WORK)).toEqual([{ requestId: FIRST, url: DOCS, reason: "card" }]);
 
   vi.advanceTimersByTime(1);
   expect(requests.expectedBy(WORK)).toEqual([]);
@@ -130,7 +133,7 @@ test.each(["done", "refused", "cannot-start"] as const)(
   "%s after no-answer stops the address being expected and answers nothing",
   (result) => {
     const { answers, requests } = setUp();
-    requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "closed");
+    requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "closed");
     vi.advanceTimersByTime(60_000);
 
     requests.settle(FIRST, result);
@@ -142,16 +145,16 @@ test.each(["done", "refused", "cannot-start"] as const)(
 
 test("a second request with an id in use is ignored", () => {
   const { answers, requests } = setUp();
-  requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "closed");
-  requests.add({ requestId: FIRST, to: HOME, url: MAIL }, "open");
+  requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "closed");
+  requests.add({ requestId: FIRST, to: HOME, url: MAIL, reason: "move" }, "open");
 
   vi.advanceTimersByTime(59_999);
   expect(answers).toEqual([]);
-  expect(requests.expectedBy(WORK)).toEqual([{ requestId: FIRST, url: DOCS }]);
+  expect(requests.expectedBy(WORK)).toEqual([{ requestId: FIRST, url: DOCS, reason: "card" }]);
   expect(requests.expectedBy(HOME)).toEqual([]);
 
   vi.advanceTimersByTime(1);
-  requests.add({ requestId: FIRST, to: HOME, url: MAIL }, "closed");
+  requests.add({ requestId: FIRST, to: HOME, url: MAIL, reason: "move" }, "closed");
   vi.advanceTimersByTime(10 * 60_000);
   expect(answers).toEqual([[FIRST, "no-answer"]]);
   expect(requests.expectedBy(HOME)).toEqual([]);
@@ -159,8 +162,8 @@ test("a second request with an id in use is ignored", () => {
 
 test("stopping clears every timer and answers nothing", () => {
   const { answers, requests } = setUp();
-  requests.add({ requestId: FIRST, to: WORK, url: DOCS }, "open");
-  requests.add({ requestId: SECOND, to: HOME, url: MAIL }, "closed");
+  requests.add({ requestId: FIRST, to: WORK, url: DOCS, reason: "card" }, "open");
+  requests.add({ requestId: SECOND, to: HOME, url: MAIL, reason: "move" }, "closed");
 
   requests.stop();
 

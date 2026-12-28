@@ -48,7 +48,7 @@ test("two profiles find each other, and one opens an address in the other @smoke
 
   expect(answer.result).toBe("done");
   expect((await second.received()).filter(({ type }) => type === "open")).toEqual([
-    { type: "open", requestId: answer.requestId, from: first.id, url },
+    { type: "open", requestId: answer.requestId, from: first.id, url, reason: "rule" },
   ]);
   expect(await copiesOf(second, url)).toBe(1);
   expect(await copiesOf(first, url)).toBe(0);
@@ -71,7 +71,7 @@ test("an address opens a profile that has no window, after telling it what to ex
     protocol: 1,
     others: [{ id: first.id, name: first.name, here: true }],
     shared: null,
-    expect: [{ requestId: answer.requestId, from: first.id, url }],
+    expect: [{ requestId: answer.requestId, from: first.id, url, reason: "rule" }],
   });
   expect(await copiesOf(second, url)).toBe(1);
 });
@@ -118,7 +118,7 @@ test("an address still arrives once after the other profile's background code st
   expect(answer.result).toBe("done");
   expect((await second.received())[0]).toMatchObject({
     type: "welcome",
-    expect: [{ requestId: answer.requestId, from: first.id, url }],
+    expect: [{ requestId: answer.requestId, from: first.id, url, reason: "rule" }],
   });
   expect(await copiesOf(second, url)).toBe(1);
 });

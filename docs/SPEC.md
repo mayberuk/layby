@@ -36,6 +36,9 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 | [Links from other apps](#8-links-from-other-apps) | Opens each link in the right profile | [Wrong profile?](mocks/link-wrong-profile.html) |
 | [No duplicates](#9-no-duplicates) | Goes to the tab you already have | [Already open](mocks/link-already-open.html) |
 | [First run](#10-first-run) | Names the profile and suggests rules | [First run](mocks/first-run.html) |
+| [Shared rules](#sharing-between-profiles) | Keeps the rules the same in every profile | Not drawn |
+
+Move, links from other apps, no duplicates and first run aren't built yet.
 
 ## How to read this spec
 
@@ -59,7 +62,7 @@ Clicking the toolbar icon opens the popup. From top to bottom, it shows the foll
    - **Snooze** sends it away until later.
    - **Keep** never closes it or makes it dormant. **(new)** Rules can still group or pin it. A pinned tab doesn't need Keep, so the button is off.
    - **Pin** pins it to the start of the tab bar.
-   - **Move** closes it here and opens it in another profile. It arrives with the helper.
+   - **Move** closes it here and opens it in another profile. It isn't built yet.
 4. **Your other tabs**, soonest to close first, under these headings. Empty ones are hidden.
    - **Just back:** snoozed tabs that have returned. **(new)** A tab stays here until you open it or close it.
    - **Coming back:** tabs that are still snoozed. **(new)** Clicking one opens it now.
@@ -174,7 +177,7 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 
 Rules read as sentences: *Site is **localhost** → **Claude**, closes after 12 hours*. The page has three parts:
 
-- **Links from other apps:** which profile a link opens in.
+- **Links from other apps:** which profile a link opens in. Not built yet.
 - **Tabs:** what happens to tabs in general.
 - **Tab order:** how groups are arranged.
 
@@ -219,7 +222,7 @@ Capital letters never matter. For "address is like", the address is shown in par
 - **An unfinished regular expression** matches nothing, and the editor says why.
 - **(new)** Look-ahead, look-behind, `\1` and other references back, `\p{…}`, and very long or very large patterns don't work either. Layby runs patterns on its own matcher, because a bad one can stall the built-in one for seconds. It reads the first 5,000 characters of a title or address.
 - **New rules** can start from an open tab. Layby suggests a pattern in which address parts containing numbers become "anything". New rules go to the top.
-- **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved.
+- **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved. **(new)** Done on a rule you didn't change saves nothing, so a newer change from another profile stays.
 
 ### Groups
 
@@ -231,6 +234,33 @@ Capital letters never matter. For "address is like", the address is shown in par
 - Giving a group a name that's already taken merges the two. **(new)** A group can't be called "Dormant", with or without a number.
 - **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and Layby leaves it there. With the box on, a link from one of Layby's groups also follows a rename, and returns to the group when reopened, until a rule moves it to another group.
 - **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical. A new group takes the first colour not in use.
+
+### Sharing between profiles
+
+Rules, groups, tab order, time limits and the links checkbox are the same in every profile of one browser on one computer. Tabs, open, snoozed or closed, stay in their profile. Sharing needs the [helper](../helper/README.md), installed once with `vp install && vp run helper:install`. Without it, each profile keeps its own rules, and everything else works.
+
+- **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
+- **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
+- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost.
+- **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
+- **(new)** Another profile is listed under the name Chrome has for it, or "Unnamed profile" if the helper can't read that. A new name shows when that profile next connects.
+- **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. So can one edited while another profile passes its older copy on to a new one. Nothing is lost, and you can delete the double. A deleted rule can also come back when a third profile joins with newer rules of its own.
+
+**(new)** One line on the Rules page says where sharing stands:
+
+| When | The line says |
+| --- | --- |
+| Other profiles have Layby, open or not | "Shared with Acme and Home" |
+| This is the only one | "No other profile has Layby yet" |
+| The helper isn't installed, or doesn't allow this copy of Layby | "Rules not shared", with the command and **Try again** |
+| The helper has stopped, says nothing for 5 seconds, or is a different version from Layby | "Helper not answering", with the command and **Try again** |
+
+A connection that worked and then dropped is also tried again after a minute.
+
+**Done when**
+- A rule changed in one profile is saved there and applied to open tabs in the others.
+- Receiving the joined rules a second time changes nothing.
+- With the helper missing, stopped or silent, the rest of Layby works as before.
 
 ### Suggestions
 
@@ -290,6 +320,8 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 
 ![A small card asking whether the link opened in the wrong profile](mocks/link-wrong-profile.png)
 
+Not built yet.
+
 Chrome opens a link from chat or email in whichever profile you used last. Layby sends it to the right one.
 
 | When you click a link | What happens | Mock |
@@ -346,6 +378,8 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 ![A card saying the page was already open](mocks/link-already-open.png)
 
+Not built yet.
+
 [Open this mock](mocks/link-already-open.html)
 
 - Opening a link that's already open takes you to that tab, with a card offering **Open another copy** for when you want two.
@@ -363,9 +397,9 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 [Open this mock](mocks/first-run.html)
 
-One page opens after installing, in each profile.
+Not built yet. One page opens after installing, in each profile.
 
-- **Name this profile.** An extension can't see the name Chrome uses, so the person types one.
+- **Name this profile.** An extension can't see the name Chrome uses, so the person types one. **(new)** Sharing rules already uses [Chrome's name](#sharing-between-profiles), which the helper reads.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start".
 - **Links from other apps** is a checkbox, off to begin with. If ticked, the Links section opens next, at the helper step.
 - Closing the page adds nothing, and Layby still works.
@@ -396,7 +430,7 @@ The full design guide is [DESIGN.md](DESIGN.md). Before any store release, shift
 
 ## How it's built
 
-**The extension** runs separately in each Chrome profile. It does everything except moving links and tabs between profiles.
+**The extension** runs separately in each Chrome profile. It does everything except passing rules, links and tabs between profiles.
 
 **The helper** is a small program on your computer that Chrome starts and talks to directly (Chrome calls this native messaging). It passes messages between the profiles, and makes no network requests.
 
@@ -414,7 +448,8 @@ An open-source extension, [Tabstack](https://github.com/Ruyven/tabstack), descri
 | Data | Where |
 | --- | --- |
 | Open, snoozed and closed tabs | In IndexedDB through `idb`, in that profile only |
-| Rules, groups, order and time limits | In Chrome's extension storage in each profile. The helper will share them between profiles, and each will keep its own copy |
+| Rules, groups, order and time limits | In Chrome's extension storage in each profile. The helper shares them between profiles, and each keeps its own copy |
+| The newest shared rules, and each profile's id, name and folder | In the browser's data folder, [written by the helper](../helper/README.md#what-is-written-where) |
 | When Layby was installed, and when the computer last woke | In extension storage, in that profile only |
 
 macOS and Linux come first.
@@ -433,7 +468,7 @@ macOS and Linux come first.
 | Rules and settings | Chrome's extension storage, checked with Valibot |
 | Search, snooze times, dragging and pattern matching | Our own code |
 | Tests in a real browser | Playwright with Chromium |
-| Helper | Runs on Bun, compiled to a single file and installed with Homebrew |
+| Helper | Runs on Bun, compiled to a single file and installed from the checkout with one command. **(new)** Homebrew later |
 
 **The everyday commands:** `vp check` for formatting, linting and types, `vp test` for unit tests, `vp run dev` or `vp run build` for the extension, and `vp run e2e` for the browser tests. The ones with `run` are scripts that call WXT, because it has its own commands and doesn't use `vp dev` or `vp build`.
 
@@ -483,14 +518,14 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 
 ### Permissions and privacy
 
-- Layby asks to see tab titles and addresses, manage tab groups, store data and set timers.
+- Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to its helper.
+- The helper reads [a little from Chrome's data folder](../helper/README.md#what-it-reads-from-chromes-folder), to find and name each profile.
 - **(new)** The `favicon` permission lets Layby show page icons from Chrome's own store without making network requests.
 - **(new)** Layby is off in incognito windows. It only records tabs in normal windows.
 - Nothing leaves your computer. There's no account, server or usage tracking.
 
-When the helper and link handling ship, the following will apply.
+When link handling ships, the following will apply.
 
-- Layby will need permission to talk to the helper.
 - **Layby will ask for access to web pages only when you turn on link handling.** The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
 - Layby adds the card to a page only when it has something to ask. Nothing runs on other pages.
 - If you say no, tab rules, snoozing and closing all still work. Link rules still work too, and questions appear as a mark on the toolbar icon.
@@ -512,6 +547,7 @@ When the helper and link handling ship, the following will apply.
 
 - Renaming a profile after the first run.
 - **(new)** The first week's list of tabs Layby would have closed. It's built like the closed list, without a mock.
+- **(new)** The [sharing line](#sharing-between-profiles) on the Rules page. It's built without a mock.
 
 ## Open questions
 
@@ -529,7 +565,7 @@ When the helper and link handling ship, the following will apply.
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 5 are built, and are useful without the helper.
+Steps 2 to 5 are built, and are useful without the helper. From step 6, the helper and shared rules are built. Move, link rules, "Wrong profile?" and already-open links aren't.
 
 ## Later, maybe, and no
 

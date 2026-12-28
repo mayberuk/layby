@@ -1,5 +1,6 @@
 import { newShared } from "@layby/shared";
 import { createRoot } from "react-dom/client";
+import { saveProfiles } from "../src/chrome/session";
 import { saveSettings } from "../src/chrome/settings";
 import { openStore } from "../src/chrome/store";
 import { Popup } from "../src/entrypoints/popup/Popup";
@@ -82,6 +83,8 @@ async function play(scene: Scene): Promise<void> {
   });
   await store.write({ put: marked });
   await pretend.settle();
+  // Once the background code has had its own say.
+  if (scene.profiles) await saveProfiles(scene.profiles);
   if (scene.unreadable) pretend.fail("database.open");
 
   setTheme(theme === "dark");

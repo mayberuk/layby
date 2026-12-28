@@ -1,4 +1,6 @@
+import type { OtherProfile } from "@layby/shared/protocol";
 import * as v from "valibot";
+import { announce } from "./changes";
 
 /** False after Chrome starts or Layby reloads. */
 export async function sessionKnown(): Promise<boolean> {
@@ -27,4 +29,32 @@ export async function rememberDrag(groupIds: number[]): Promise<void> {
 
 export async function forgetDrag(): Promise<void> {
   await chrome.storage.session.remove(DRAG);
+}
+
+const HELPER_STATES = [
+  "connecting",
+  "here",
+  "not-installed",
+  "not-allowed",
+  "stopped",
+  "old-helper",
+  "old-layby",
+] as const;
+export type HelperState = (typeof HELPER_STATES)[number];
+export type ProfilesView = { helper: HelperState; others: OtherProfile[] };
+
+const ProfilesSchema = v.object({
+  helper: v.picklist(HELPER_STATES),
+  others: v.array(v.object({ id: v.string(), name: v.string(), here: v.boolean() })),
+});
+
+export async function loadProfiles(): Promise<ProfilesView> {
+  const { profiles } = await chrome.storage.session.get("profiles");
+  const read = v.safeParse(ProfilesSchema, profiles);
+  return read.success ? read.output : { helper: "connecting", others: [] };
+}
+
+export async function saveProfiles(view: ProfilesView): Promise<void> {
+  await chrome.storage.session.set({ profiles: view });
+  announce("profiles");
 }
