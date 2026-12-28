@@ -188,7 +188,15 @@ test("the manifest requests only the tab and helper permissions and disallows in
   expect(wxtConfig.manifest).toMatchObject({
     minimum_chrome_version: "127",
     incognito: "not_allowed",
-    permissions: ["tabs", "tabGroups", "storage", "alarms", "favicon", "nativeMessaging"],
+    permissions: [
+      "tabs",
+      "tabGroups",
+      "storage",
+      "alarms",
+      "favicon",
+      "nativeMessaging",
+      "webNavigation",
+    ],
   });
   expect(wxtConfig.manifest).not.toHaveProperty("optional_permissions");
   expect(wxtConfig.manifest).not.toHaveProperty("host_permissions");
