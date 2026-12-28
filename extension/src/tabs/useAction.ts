@@ -19,6 +19,7 @@ function editDone(edit: Edit): string {
     case "move-rule":
       return "Rule moved.";
     case "order":
+    case "move-chip":
       return "Tab order saved.";
     case "limits":
       return "Time limits saved.";

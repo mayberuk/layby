@@ -699,6 +699,66 @@ test("saving in turn: a change made while another is unanswered is saved after i
     .toEqual([true, "c", "uno.example"]);
 });
 
+test("saving in turn: chip moves and limits made before the first is shown are all kept", async ({
+  context,
+  origin,
+}) => {
+  await controlEdits(context);
+  const page = await openRules(context, origin, WITH_GROUPS);
+  await page.evaluate(() => {
+    (globalThis as unknown as Edits).held = true;
+  });
+  await chip(page, "Claude").press("ArrowLeft");
+  await chip(page, "Dormant").press("ArrowLeft");
+  await choose(page, "Dormant after", "1 day");
+  await choose(page, "Closes after", "2 weeks");
+  await page.evaluate(() => {
+    const state = globalThis as unknown as Edits;
+    state.held = false;
+    for (const send of state.waiting.splice(0)) send();
+  });
+
+  await expect
+    .poll(async () => {
+      const { order, dormantAfter, closeAfter } = await stored(page);
+      return { order, dormantAfter, closeAfter };
+    })
+    .toEqual({ order: ["c", "r", "dormant", "other"], dormantAfter: DAY, closeAfter: 14 * DAY });
+});
+
+test("closed tabs that can't be read leave the page and a new rule's draft as they were", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  await page.evaluate(() => {
+    const real = Reflect.get(IDBIndex.prototype, "getAll") as IDBIndex["getAll"];
+    IDBIndex.prototype.getAll = function (this: IDBIndex, ...args) {
+      if (this.name !== "closedAt") return real.apply(this, args);
+      // Answers only when the test refuses it, so that the draft is typed first.
+      return new Promise((_, reject) => {
+        (globalThis as unknown as { refuse: () => void }).refuse = () => reject(new Error("Gone."));
+      }) as unknown as IDBRequest;
+    };
+  });
+  await newRule(page).click();
+  await button(page, "Start blank").click();
+  await siteBox(page).fill("acme.example");
+  await choose(page, "Add an action", "Close it after");
+
+  const warned = page.waitForEvent("console", (message) =>
+    message.text().startsWith("Layby couldn't read its records."),
+  );
+  await page.evaluate(() => (globalThis as unknown as { refuse: () => void }).refuse());
+  await warned;
+
+  await expect(siteBox(page)).toHaveValue("acme.example");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await values(page)).toEqual(["one.example", "two.example"]);
+  await done(page).click();
+  await expect.poll(() => values(page)).toEqual(["acme.example", "one.example", "two.example"]);
+});
+
 test("saving in turn: a failed save keeps a draft whose rule another window changed", async ({
   context,
   origin,

@@ -9,7 +9,8 @@ type Entry = { id: string; name: string; color: string | null };
 export function OrderChips(props: {
   order: string[];
   groups: RuleGroup[];
-  onOrder: (order: string[]) => void;
+  /** The chip goes before the other one, or last for null. */
+  onMove: (id: string, before: string | null) => void;
 }) {
   const { order } = props;
   const chips = order.flatMap((id): Entry[] => {
@@ -40,7 +41,7 @@ export function OrderChips(props: {
     const next = reorder(order, id, order.indexOf(onto));
     if (next === order) return false;
     setMoved({ id, from: placeOf(id) });
-    props.onOrder(next);
+    props.onMove(id, next[next.indexOf(id) + 1] ?? null);
     return true;
   }
 

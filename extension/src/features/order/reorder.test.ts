@@ -30,7 +30,7 @@ const reviews: RuleGroup = { id: "reviews", name: "Reviews", color: "orange" };
 
 function labels(shownOrder: string[], groups: RuleGroup[]): string[] {
   const markup = renderToStaticMarkup(
-    createElement(OrderChips, { order: shownOrder, groups, onOrder: () => {} }),
+    createElement(OrderChips, { order: shownOrder, groups, onMove: () => {} }),
   );
   expect(markup).toContain("Pinned");
   return [...markup.matchAll(/aria-label="([^"]*, \d+ of \d+)"/g)].map((match) => match[1]!);

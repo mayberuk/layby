@@ -19,7 +19,10 @@ export type Edit =
   /** Joins two groups when the name is taken. */
   | { type: "rename-group"; id: string; name: string }
   | { type: "order"; order: string[] }
-  | { type: "limits"; dormantAfter: number | null; closeAfter: number | null }
+  /** Puts one chip of the order before another, or last for null. */
+  | { type: "move-chip"; id: string; before: string | null }
+  /** A limit left out stays as it is. */
+  | { type: "limits"; dormantAfter?: number | null; closeAfter?: number | null }
   | { type: "links-join"; on: boolean }
   /** Several edits that are one change, so one undo puts all of them back. */
   | { type: "batch"; edits: Edit[] };
@@ -122,6 +125,13 @@ function renameGroup(shared: Shared, id: string, to: string): Shared {
   };
 }
 
+function moveChip(shared: Shared, id: string, before: string | null): Shared {
+  if (!shared.order.includes(id) || id === before) return shared;
+  const rest = shared.order.filter((other) => other !== id);
+  const to = before === null ? rest.length : rest.indexOf(before);
+  return to < 0 ? shared : { ...shared, order: rest.toSpliced(to, 0, id) };
+}
+
 function change(shared: Shared, edit: Edit): Shared {
   switch (edit.type) {
     case "save-rule":
@@ -142,8 +152,12 @@ function change(shared: Shared, edit: Edit): Shared {
       return renameGroup(shared, edit.id, edit.name);
     case "order":
       return { ...shared, order: edit.order };
-    case "limits":
-      return { ...shared, dormantAfter: edit.dormantAfter, closeAfter: edit.closeAfter };
+    case "move-chip":
+      return moveChip(shared, edit.id, edit.before);
+    case "limits": {
+      const { dormantAfter = shared.dormantAfter, closeAfter = shared.closeAfter } = edit;
+      return { ...shared, dormantAfter, closeAfter };
+    }
     case "links-join":
       return { ...shared, linksJoinGroup: edit.on };
     case "batch":

@@ -153,6 +153,21 @@ test.each<[string, Edit, Partial<Shared>]>([
     { type: "limits", dormantAfter: 12 * HOUR, closeAfter: null },
     { closeAfter: null },
   ],
+  [
+    "a chip goes before another",
+    { type: "move-chip", id: "g1", before: "g0" },
+    { order: ["g1", "g0", "other", "dormant"] },
+  ],
+  [
+    "a chip goes last",
+    { type: "move-chip", id: "g0", before: null },
+    { order: ["g1", "other", "dormant", "g0"] },
+  ],
+  [
+    "one limit leaves the other",
+    { type: "limits", closeAfter: 14 * DAY },
+    { closeAfter: 14 * DAY },
+  ],
   ["links join the group", { type: "links-join", on: true }, { linksJoinGroup: true }],
 ])("%s", (_, edit, changes) => {
   const original = copy(before);
@@ -195,6 +210,9 @@ test.each<[string, Edit]>([
   ["the same order", { type: "order", order: ["g0", "g1", "other", "dormant"] }],
   ["the same limits", { type: "limits", dormantAfter: 12 * HOUR, closeAfter: 3 * DAY }],
   ["links join left off", { type: "links-join", on: false }],
+  ["a chip already before the other", { type: "move-chip", id: "g0", before: "g1" }],
+  ["moving an unknown chip", { type: "move-chip", id: "gone", before: "g0" }],
+  ["a chip before an unknown one", { type: "move-chip", id: "g0", before: "gone" }],
 ])("%s changes nothing", (_, edit) => {
   expect(applyEdit(before, edit, 1000)).toBe(before);
 });

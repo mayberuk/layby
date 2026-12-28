@@ -285,6 +285,34 @@ test("Try again brings the closed list after its first read fails", async () => 
   stop();
 });
 
+test("an optional closed list that can't be read leaves the view, and is read again", async () => {
+  pretend = pretendChrome();
+  answerLooks();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await (await openStore()).write({ put: [openTab("a", "Orders"), closedTab("b", "Invoices")] });
+  await pretend.settle();
+  const open = indexedDB.open.bind(indexedDB);
+  let connection: IDBDatabase | undefined;
+  const spy = vi.spyOn(indexedDB, "open").mockImplementation((name, version) => {
+    const request = open(name, version);
+    request.addEventListener("success", () => (connection = request.result));
+    return request;
+  });
+  const live = createLiveTabs();
+  const stop = live.subscribe(() => {});
+  await pretend.settle();
+
+  connection?.close();
+  const stopClosed = live.subscribeOptionalClosed(() => {});
+  await pretend.settle();
+
+  expect(titles(live)).toEqual(["Orders"]);
+  expect(live.closed()?.map((tab) => tab.title)).toEqual(["Invoices"]);
+  spy.mockRestore();
+  stopClosed();
+  stop();
+});
+
 test("a failed look shows the failed view, though older records exist", async () => {
   pretend = pretendChrome();
   await (await openStore()).write({ put: [openTab("a", "Old name")] });

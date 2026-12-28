@@ -48,6 +48,7 @@ function placeOf(edit: Edit, shared: Shared): string {
     case "rename-group":
       return row(edit.id);
     case "order":
+    case "move-chip":
       return "[data-order] button";
     case "limits":
       return '[aria-label="Dormant after"]';
@@ -66,7 +67,7 @@ export function RulesPage() {
   const settings = useSettings();
   const view = useTabs();
   const [editing, setEditing] = useState<Editing>(null);
-  const closed = useClosedTabs(isEditor(editing));
+  const closed = useClosedTabs(isEditor(editing), { optional: true });
   const { shown, run, edit } = useAction();
   const address = useSyncExternalStore(onHashChange, () => location.hash);
 
@@ -245,7 +246,7 @@ export function RulesPage() {
                 <OrderChips
                   order={shared.order}
                   groups={shared.groups}
-                  onOrder={(order) => void send({ type: "order", order })}
+                  onMove={(id, before) => void send({ type: "move-chip", id, before })}
                 />
               </Section>
             </div>

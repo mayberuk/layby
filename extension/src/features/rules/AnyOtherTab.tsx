@@ -36,9 +36,7 @@ export function AnyOtherTab(props: {
             label="Dormant after"
             value={String(dormantAfter ?? "never")}
             options={options(LIMITS)}
-            onChange={(value) =>
-              props.onEdit({ type: "limits", dormantAfter: limit(value), closeAfter })
-            }
+            onChange={(value) => props.onEdit({ type: "limits", dormantAfter: limit(value) })}
           />
         </span>
         <span className={css.limit}>
@@ -47,9 +45,7 @@ export function AnyOtherTab(props: {
             label="Closes after"
             value={String(closeAfter ?? "never")}
             options={options(longer)}
-            onChange={(value) =>
-              props.onEdit({ type: "limits", dormantAfter, closeAfter: limit(value) })
-            }
+            onChange={(value) => props.onEdit({ type: "limits", closeAfter: limit(value) })}
           />
         </span>
       </span>
