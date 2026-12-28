@@ -177,26 +177,23 @@ export function RuleEditor(props: {
     props.onMove(by);
   }
 
-  const pending = draft.group;
-  const groups = shared.groups.map((group) => (group.id === pending?.id ? pending : group));
-  if (pending && !groups.includes(pending) && pending.name.trim()) groups.push(pending);
-  const chosen =
-    pending?.id === rule.then.group ? pending : groups.find(({ id }) => id === rule.then.group);
-  const reserved = /^Dormant( \d+)?$/.test(pending?.name.trim() ?? "");
+  const renamed = draft.renamed ?? [];
+  const groups = shared.groups.map((group) => renamed.find(({ id }) => id === group.id) ?? group);
+  if (draft.group?.name.trim()) groups.push(draft.group);
+  const chosen = draft.group ?? groups.find(({ id }) => id === rule.then.group);
+  const reserved = /^Dormant( \d+)?$/.test(chosen?.name.trim() ?? "");
 
   function settleName() {
     setNaming(false);
-    if (!pending) return;
-    const name = pending.name.trim();
-    const isNew = !shared.groups.some(({ id }) => id === pending.id);
-    if (!isNew) {
+    if (!chosen) return;
+    const name = chosen.name.trim();
+    if (!draft.group) {
       if (!name || reserved) {
-        const { group: _, ...unrenamed } = draft;
-        update(unrenamed);
+        update({ ...draft, renamed: renamed.filter(({ id }) => id !== chosen.id) });
       }
       return;
     }
-    const taken = shared.groups.find((group) => group.name.trim() === name);
+    const taken = groups.find((group) => group !== draft.group && group.name.trim() === name);
     if (taken) update(chooseGroup(draft, taken.id, shared.groups));
     else if (!name || reserved) update(addAction(removeAction(draft, "group"), "group"));
   }
@@ -217,7 +214,7 @@ export function RuleEditor(props: {
             <TextInput
               label="Group name"
               placeholder="Name"
-              value={pending?.name ?? ""}
+              value={chosen?.name ?? ""}
               onChange={(name) => update(nameGroup(draft, name))}
             />
           </span>
@@ -255,7 +252,7 @@ export function RuleEditor(props: {
               type="button"
               className={css.link}
               onClick={() => {
-                if (chosen !== pending) update(renameGroup(draft, shared.groups));
+                update(renameGroup(draft, shared.groups));
                 setNaming(true);
               }}
             >

@@ -23,11 +23,18 @@ const opened = (editing: Editing) => JSON.stringify(editing);
 function editsFor(draft: Draft, shared: Shared): Edit[] {
   const { rule, group } = draft;
   const stored = shared.rules.find(({ id }) => id === rule.id);
-  const existing = shared.groups.find(({ id }) => id === group?.id);
-  let made = group && !existing ? group : undefined;
+  const rename = (id: string, name: string): Edit => ({ type: "rename-group", id, name });
+  // Leaves out those that wouldn't change anything, or whose name is refused.
+  const renamed = (draft.renamed ?? []).filter(
+    ({ id, name }) => applyEdit(shared, rename(id, name), 0) !== shared,
+  );
+  // Each gives up its old name before the save, so a name handed on doesn't join two groups.
+  const freeing = renamed.map(({ id }) => rename(id, `\0${id}`));
+  const freed = applyEdit(shared, { type: "batch", edits: freeing }, 0);
+  let made = group && !shared.groups.some(({ id }) => id === group.id) ? group : undefined;
   const then = { ...rule.then };
   // A new group with no name, or Layby's own, is refused. The rule keeps the group it had.
-  if (made && applyEdit(shared, { type: "save-rule", rule, group: made }, 0) === shared) {
+  if (made && applyEdit(freed, { type: "save-rule", rule, group: made }, 0) === freed) {
     made = undefined;
     then.group = stored?.then.group;
   }
@@ -38,11 +45,8 @@ function editsFor(draft: Draft, shared: Shared): Edit[] {
   const edits: Edit[] = [];
   if (!isEmptyRule(saved)) edits.push({ type: "save-rule", rule: saved, group: made });
   else if (stored) edits.push({ type: "delete-rule", id: rule.id });
-  // After the save, because renaming to a taken name removes the id the rule was saved with.
-  if (group && existing && group.name.trim() !== existing.name) {
-    edits.push({ type: "rename-group", id: group.id, name: group.name });
-  }
-  return edits;
+  // New names come after the save, because a taken one removes the id the rule was saved with.
+  return [...freeing, ...edits, ...renamed.map(({ id, name }) => rename(id, name))];
 }
 
 export function RuleList(props: {
@@ -93,7 +97,8 @@ export function RuleList(props: {
     const edits = editsFor(draft, latest.current.shared);
     const [first, ...more] = edits;
     if (first) latest.current.onEdit(more.length > 0 ? { type: "batch", edits } : first);
-    const dropped = edits.some((edit) => edit.type === "delete-rule") || (draft.isNew && !edits[0]);
+    const isAdded = edits.some((edit) => edit.type === "save-rule");
+    const dropped = edits.some((edit) => edit.type === "delete-rule") || (draft.isNew && !isAdded);
     close(from, dropped ? neighbour(draft.rule.id) : draft.rule.id);
   }
 

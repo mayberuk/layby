@@ -11,7 +11,9 @@ export function matchesOf(
   tabs: OpenTab[],
   closed: ClosedTab[] | null,
 ) {
-  const { rule, group } = draft;
+  const { rule } = draft;
+  // The rule's group as it will be named, which matters when that name is another group's.
+  const group = draft.group ?? draft.renamed?.find(({ id }) => id === rule.then.group);
   const at = shared.rules.findIndex(({ id }) => id === rule.id);
   // A new rule goes to the top, so nothing is higher than it.
   const above = readRules({ ...shared, rules: shared.rules.slice(0, Math.max(at, 0)) });

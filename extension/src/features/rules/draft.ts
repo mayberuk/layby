@@ -8,8 +8,8 @@ import {
 } from "@layby/shared";
 import type { ACTION_WORDS } from "./words";
 
-/** `group` is one being made or renamed, which isn't saved until the rule is. */
-export type Draft = { rule: Rule; group?: RuleGroup; isNew: boolean };
+/** `group` is one being made and `renamed` have new names. Neither is saved until the rule is. */
+export type Draft = { rule: Rule; group?: RuleGroup; renamed?: RuleGroup[]; isNew: boolean };
 
 type Action = keyof typeof ACTION_WORDS;
 
@@ -44,7 +44,8 @@ export function addAction(draft: Draft, action: Action): Draft {
     // A pinned tab sits outside groups and never closes. Only the profile still applies.
     const { profile } = then;
     const pinned: Then = profile === undefined ? { pin: true } : { pin: true, profile };
-    return { rule: { ...draft.rule, then: pinned }, isNew: draft.isNew };
+    const { group: _, ...kept } = draft;
+    return { ...kept, rule: { ...draft.rule, then: pinned } };
   }
   const added: Then =
     action === "group"
@@ -128,27 +129,33 @@ export function blankDraft(id: string): Draft {
 
 /** An id that none of `groups` has starts a new group, in the first colour not in use. */
 export function chooseGroup(draft: Draft, id: string, groups: RuleGroup[]): Draft {
+  const { group: _, ...kept } = draft;
   const next: Draft = {
+    ...kept,
     rule: { ...draft.rule, then: { ...draft.rule.then, group: id } },
-    isNew: draft.isNew,
   };
-  if (groups.some((group) => group.id === id)) {
-    // A rename waits for Done, whichever group the rule then takes.
-    const isRenaming = groups.some((group) => group.id === draft.group?.id);
-    return isRenaming ? { ...next, group: draft.group! } : next;
-  }
+  if (groups.some((group) => group.id === id)) return next;
   const color =
     COLORS.find((color) => groups.every((group) => group.color !== color)) ??
     COLORS[groups.length % COLORS.length]!;
   return { ...next, group: { id, name: "", color } };
 }
 
+/** Names the group being made, or else the one being renamed that the rule uses. */
 export function nameGroup(draft: Draft, name: string): Draft {
-  return draft.group ? { ...draft, group: { ...draft.group, name } } : draft;
+  const { group, renamed, rule } = draft;
+  if (group) return { ...draft, group: { ...group, name } };
+  if (!renamed?.some(({ id }) => id === rule.then.group)) return draft;
+  return {
+    ...draft,
+    renamed: renamed.map((other) => (other.id === rule.then.group ? { ...other, name } : other)),
+  };
 }
 
 /** Starts renaming the group the rule uses. */
 export function renameGroup(draft: Draft, groups: RuleGroup[]): Draft {
   const group = groups.find(({ id }) => id === draft.rule.then.group);
-  return group ? { ...draft, group: { ...group } } : draft;
+  const renamed = draft.renamed ?? [];
+  if (!group || renamed.some(({ id }) => id === group.id)) return draft;
+  return { ...draft, renamed: [...renamed, { ...group }] };
 }

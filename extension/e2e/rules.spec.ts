@@ -130,6 +130,70 @@ test("one Undo puts back a renamed group and a rule that was emptied", async ({ 
   await expect(row(page, "blog")).toContainText("Reading");
 });
 
+async function renameTo(page: Page, name: string): Promise<void> {
+  await button(page, "Rename").click();
+  await page.getByRole("textbox", { name: "Group name" }).fill(name);
+  await button(page, "Choose from list").click();
+}
+
+async function choose(page: Page, group: string): Promise<void> {
+  await page.getByRole("combobox", { name: "Group" }).click();
+  await page.getByRole("option", { name: group }).click();
+}
+
+for (const name of ["Bills", "Reading"]) {
+  test(`one Undo puts back a rename and the new group ${name} made after it`, async ({ page }) => {
+    await row(page, "news").click();
+    await renameTo(page, "Later");
+    await choose(page, "New group…");
+    await page.getByRole("textbox", { name: "Group name" }).fill(name);
+    await done(page).click();
+
+    await expect(row(page, "news")).toContainText(name);
+    await expect(row(page, "blog")).toContainText("Later");
+
+    await button(page, "Undo").click();
+
+    await expect(row(page, "news")).toContainText("Reading");
+    await expect(row(page, "blog")).toContainText("Reading");
+    await expect(row(page, "pay")).toContainText("Errands");
+  });
+}
+
+test("one Undo puts back two renamed groups", async ({ page }) => {
+  await row(page, "news").click();
+  await renameTo(page, "Later");
+  await choose(page, "Errands");
+  await renameTo(page, "Chores");
+  await done(page).click();
+
+  await expect(row(page, "news")).toContainText("Chores");
+  await expect(row(page, "pay")).toContainText("Chores");
+  await expect(row(page, "blog")).toContainText("Later");
+
+  await button(page, "Undo").click();
+
+  await expect(row(page, "news")).toContainText("Reading");
+  await expect(row(page, "pay")).toContainText("Errands");
+  await expect(row(page, "blog")).toContainText("Reading");
+});
+
+test("two groups that swap names stay two groups", async ({ page }) => {
+  await row(page, "news").click();
+  await renameTo(page, "Spare");
+  await choose(page, "Errands");
+  await renameTo(page, "Reading");
+  await choose(page, "Spare");
+  await renameTo(page, "Errands");
+  await done(page).click();
+
+  await expect(row(page, "blog")).toContainText("Errands");
+  await expect(row(page, "pay")).toContainText("Reading");
+  await row(page, "news").click();
+  await page.getByRole("combobox", { name: "Group" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Errands", "Reading", "New group…"]);
+});
+
 test("a renamed group keeps its new name when the rule then takes another", async ({ page }) => {
   await row(page, "news").click();
   await button(page, "Rename").click();

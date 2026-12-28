@@ -179,18 +179,38 @@ describe("groups", () => {
 
   test("renaming keeps the group's id and colour", () => {
     const renaming = renameGroup(draft({ group: "g1" }), [reading]);
-    expect(nameGroup(renaming, "Later").group).toEqual({ ...reading, name: "Later" });
+    expect(nameGroup(renaming, "Later").renamed).toEqual([{ ...reading, name: "Later" }]);
     expect(reading.name).toBe("Reading");
   });
 
-  test("a rename is kept when the rule then takes another group", () => {
-    const used: RuleGroup[] = [reading, { id: "g2", name: "Errands", color: "blue" }];
-    const renamed = nameGroup(renameGroup(draft({ group: "g1" }), used), "Later");
-    const later = { ...reading, name: "Later" };
+  const errands: RuleGroup = { id: "g2", name: "Errands", color: "blue" };
+  const used = [reading, errands];
+  const later = { ...reading, name: "Later" };
+  const renamedReading = () => nameGroup(renameGroup(draft({ group: "g1" }), used), "Later");
 
-    const other = chooseGroup(renamed, "g2", used);
-    expect(other).toStrictEqual({ ...draft({ group: "g2" }), group: later });
-    expect(chooseGroup(other, "g1", used).group).toEqual(later);
+  test("a rename is kept whatever the rule does next", () => {
+    const renamed = renamedReading();
+    const made = chooseGroup(renamed, "n", used);
+
+    for (const next of [
+      chooseGroup(renamed, "g2", used),
+      made,
+      nameGroup(made, "Bills"),
+      removeAction(renamed, "group"),
+      addAction(renamed, "pin"),
+    ]) {
+      expect(next.renamed).toEqual([later]);
+    }
+    expect(nameGroup(made, "Bills").group?.name).toBe("Bills");
+  });
+
+  test("renaming a second group keeps the first", () => {
+    const second = renameGroup(chooseGroup(renamedReading(), "g2", used), used);
+    const both = nameGroup(second, "Chores");
+    expect(both.renamed).toEqual([later, { ...errands, name: "Chores" }]);
+
+    const again = renameGroup(chooseGroup(both, "g1", used), used);
+    expect(again.renamed).toEqual(both.renamed);
   });
 
   test("there is nothing to name or rename until a group is chosen", () => {
