@@ -88,6 +88,9 @@ function layoutViolations(files: Record<string, string>): string[] {
 test("source files respect the feature and shared folder boundaries", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const files = globSync("{extension,shared}/src/**/*.{ts,tsx,mts}", { cwd: root }).sort();
+  expect(files).toContain("extension/src/entrypoints/background.ts");
+  expect(files).toContain("shared/src/index.ts");
+
   const sources = Object.fromEntries(
     files.map((file) => [file, readFileSync(join(root, file), "utf8")]),
   );

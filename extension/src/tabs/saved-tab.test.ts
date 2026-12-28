@@ -77,7 +77,10 @@ test.each([
 test.each([
   ["version 0", { ...full, ...open, version: 0 }],
   ["version 2", { ...full, ...open, version: 2 }],
+  ["version 1 as a string", { ...full, ...open, version: "1" }],
   ["a missing address", { ...required, ...open }],
+  ["a missing address in a closed tab", { ...required, ...closed }],
+  ["a missing address in a snoozed tab", { ...required, ...snoozed }],
   ["an undefined address", { ...full, ...open, url: undefined }],
   ["an empty state", { ...full, ...open, state: "" }],
   ["an unknown state", { ...full, ...open, state: "hidden" }],
