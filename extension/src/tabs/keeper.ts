@@ -3,6 +3,7 @@ import { faviconUrl } from "../chrome/favicon";
 import { rememberDrag, rememberSession, sessionKnown } from "../chrome/session";
 import { openStore, type Store } from "../chrome/store";
 import { type LiveTab, liveTabs } from "../chrome/tabs";
+import type { Profiles } from "../profiles/profiles";
 import { follow } from "./follow";
 import type { ClosedTab, OpenTab, SnoozedTab } from "./saved-tab";
 
@@ -12,6 +13,8 @@ export type Keeper = {
   closing: Set<string>;
   /** Chrome's ids of groups the person dragged, until a round takes them out. */
   draggedGroups: Set<number>;
+  /** Missing where nothing is shared, as in most tests. */
+  profiles?: Profiles;
   /** Runs one job at a time, in the order they were asked for. */
   inTurn<T>(job: () => Promise<T>): Promise<T>;
   /** Compares the records with Chrome. Only inside `inTurn`. */
