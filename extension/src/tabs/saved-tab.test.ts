@@ -62,20 +62,24 @@ test.each(fullRecords)("reads a full $state record unchanged", (raw) => {
 });
 
 test.each([
-  ["open", { state: "open", tabId: 9 }, { leaving: null }],
-  ["closed", { state: "closed", closedAt: 30, why: { kind: "quit" } }, {}],
-  ["snoozed", { state: "snoozed", snoozedAt: 30, until: 100 }, {}],
-] as const)("fills every default in a minimal %s record", (_, state, stateDefaults) => {
+  ["minimal open", { state: "open", tabId: 9 }, { leaving: null }],
+  ["minimal closed", { state: "closed", closedAt: 30, why: { kind: "quit" } }, {}],
+  ["minimal snoozed", { state: "snoozed", snoozedAt: 30, until: 100 }, {}],
+  ["partially populated open", { state: "open", tabId: 9, kept: true }, { leaving: null }],
+] as const)("fills every missing default in a %s record", (_, state, stateDefaults) => {
   const raw = { ...required, ...address, ...state };
   const original = structuredClone(raw);
 
-  expect(readSavedTab(raw)).toStrictEqual({ ...original, ...defaults, ...stateDefaults });
+  expect(readSavedTab(raw)).toStrictEqual({ ...defaults, ...stateDefaults, ...original });
   expect(raw).toStrictEqual(original);
 });
 
 test.each([
+  ["version 0", { ...full, ...open, version: 0 }],
   ["version 2", { ...full, ...open, version: 2 }],
   ["a missing address", { ...required, ...open }],
+  ["an undefined address", { ...full, ...open, url: undefined }],
+  ["an empty state", { ...full, ...open, state: "" }],
   ["an unknown state", { ...full, ...open, state: "hidden" }],
   ["an unknown reason", { ...full, ...closed, why: { kind: "hidden" } }],
   ["an unused reason without a limit", { ...full, ...closed, why: { kind: "unused" } }],
@@ -107,13 +111,18 @@ test("reads a leaving marker for a tab about to be snoozed", () => {
     pinnedBy: "person",
   };
 
-  expect(readSavedTab(raw)).toStrictEqual(raw);
+  const original = structuredClone(raw);
+
+  expect(readSavedTab(raw)).toStrictEqual(original);
+  expect(raw).toStrictEqual(original);
 });
 
 test("reads a tab closed as a duplicate", () => {
   const raw = { ...full, ...closed, why: { kind: "duplicate" } };
+  const original = structuredClone(raw);
 
-  expect(readSavedTab(raw)).toStrictEqual(raw);
+  expect(readSavedTab(raw)).toStrictEqual(original);
+  expect(raw).toStrictEqual(original);
 });
 
 test("undo holds the full records from before the action", () => {

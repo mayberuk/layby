@@ -6,6 +6,12 @@ import { expect, test } from "vite-plus/test";
 import wxtConfig from "../wxt.config";
 
 const featuresRoot = "extension/src/features";
+const wxtAliasRoots = new Map([
+  ["@", "extension/src"],
+  ["~", "extension/src"],
+  ["@@", "extension"],
+  ["~~", "extension"],
+]);
 
 function within(path: string, folder: string): boolean {
   return path === folder || path.startsWith(folder + "/");
@@ -58,9 +64,14 @@ function layoutViolations(files: Record<string, string>): string[] {
       if (!specifier) continue;
 
       const address = specifier.replaceAll("\\", "/");
-      if (!/^\.\.?(?:\/|$)/.test(address)) continue;
+      const [prefix = ""] = address.split("/", 1);
+      const aliasRoot = wxtAliasRoots.get(prefix);
+      if (!aliasRoot && !/^\.\.?(?:\/|$)/.test(address)) continue;
 
-      const target = posix.join(posix.dirname(file), address).replace(/\/$/, "");
+      const resolved = aliasRoot
+        ? posix.join(aliasRoot, address.slice(prefix.length + 1))
+        : posix.join(posix.dirname(file), address);
+      const target = resolved.replace(/\/$/, "");
       const crossesFeatures =
         member !== undefined &&
         within(target, featuresRoot) &&
@@ -111,6 +122,37 @@ test.each([
   expect(layoutViolations({ [file]: source })).toEqual([file + " imports " + specifier]);
 });
 
+test.each([
+  ["extension/src/features/alpha/main.ts", 'import "@/features/beta";', "@/features/beta"],
+  ["extension/src/features/alpha/main.ts", 'import "~/features";', "~/features"],
+  [
+    "extension/src/features/alpha/main.ts",
+    'import "@@/src/features/beta";',
+    "@@/src/features/beta",
+  ],
+  [
+    "extension/src/features/alpha/main.ts",
+    'import "~~/src/features/beta";',
+    "~~/src/features/beta",
+  ],
+  [
+    "extension/src/features/alpha/one/two/three/four/main.mts",
+    'import("@/features/beta");',
+    "@/features/beta",
+  ],
+  [
+    "extension/src/features/alpha/main.ts",
+    'import "@/features/alphabet";',
+    "@/features/alphabet",
+  ],
+  ["shared/src/main.ts", 'import "@/chrome/item";', "@/chrome/item"],
+])(
+  "refuses a WXT alias that crosses a folder boundary in %s through %s",
+  (file, source, specifier) => {
+    expect(layoutViolations({ [file]: source })).toEqual([file + " imports " + specifier]);
+  },
+);
+
 test("only index.ts may sit directly in features", () => {
   expect(
     layoutViolations({
@@ -130,6 +172,8 @@ test("accepts feature-local imports, common modules and shared-local imports", (
       "extension/src/features/alpha/main.ts": [
         'import "./sub/item";',
         'export { item } from "../alpha/item";',
+        'import "@/features/alpha/item";',
+        'import "~~/src/ui/item";',
         'import "../../ui/item";',
         'import "../../chrome/item";',
         'import "@layby/shared";',
