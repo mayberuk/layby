@@ -1,6 +1,6 @@
 # Handoff
 
-**Where things stand, 27 December 2026:** the design is written up and the tools are set up. No features are built. The owner has approved building all of version 1.
+The popup, closed tabs and search are built. Rules, groups and tab order are next. The owner approved building all of version 1 on 27 December 2026.
 
 ## Read in this order
 
@@ -14,13 +14,19 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 
 ## What works now
 
-- The extension builds, loads in Chromium, and shows the logo and name on the popup and Rules pages.
-- `vp check` enforces the three folder rules and refuses network calls. Each was tested with a deliberate mistake.
-- The helper compiles, prints that it isn't built, and stops.
-- GitHub runs the checks, builds and browser tests on every push to `main` and every pull request.
-- `vp run mocks` redraws all 24 mocks from the prototype, after its 142 checks pass.
+- The popup shows open tabs across the profile's normal windows and lets you pin or unpin the current tab.
+- Layby records closed tabs and picks up missed changes when Chrome starts again. Search finds open and closed tabs. You can reopen, remove or clear closed entries and undo those actions. [Popup and closed tabs spec](docs/SPEC.md#1-the-popup)
+- The Rules page and the helper are still stubs. GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
 
-There are no unit tests yet, because there's no behaviour to test. Base UI, Lucide, Valibot and `idb` are installed but unused.
+### Review the popup
+
+Run `vp run screens` to see each scene in light and dark. Open a scene on its own at `/tabs`, `/search`, `/closed`, `/closed-cleared`, `/long` or `/empty`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
+
+### What's covered
+
+The Chromium tests use throwaway profiles and open the popup in a browser tab. They cover recording across restarts, switching to a tab in another window, finding a tab and using the popup actions and Undo. [Browser tests](extension/e2e)
+
+A real tab drag and macOS haven't been tried. The flow tests simulate Chrome refusing changes during a drag. [Restart experiment](docs/DECISIONS.md#what-the-restart-experiment-showed)
 
 ## Still open
 
@@ -51,20 +57,15 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 
 ## Building it
 
-Version 1 lands in three stages, in the spec's [build order](docs/SPEC.md#build-order). Each is useful alone:
+Start with rules, groups and tab order. Automatic closing and snooze follow. The helper can be built alongside them. [Build order](docs/SPEC.md#build-order)
 
-1. The popup, closed tabs and search (step 2). Finding tabs comes first, so nobody loses one when closing arrives.
-2. Rules, automatic closing and snooze (steps 3 to 5). The helper is built beside them, because they don't need it.
-3. Links, moving tabs between profiles, first run and suggestions (steps 6 and 7).
+- Use `closeTabs` inside `keeper.inTurn` for every feature that closes a tab. It saves the reason first and checks again before asking Chrome to close. [Closing code](extension/src/tabs/close.ts)
+- Chrome switches to pages with unsaved text and asks "Leave site?" when they are closed. Automatic closing has to account for the interruption. [What Chrome allows](docs/SPEC.md#what-chrome-allows)
+- Save state as you go and set timers again on startup. Chrome can stop the background code when it's idle. [Chrome rules](.claude/rules/chrome-api.md)
+- The prototype keeps everything in memory and uses a pretend clock. Use its behaviour and wording as a guide.
+- Plan a helper test with more than one real profile. The trial used one. [Trial results](docs/DECISIONS.md#what-the-trial-builds-showed)
 
-[TESTING.md](.claude/docs/TESTING.md) covers how it's tested.
-
-Things that will catch you out:
-
-- Chrome stops the background code after about 30 seconds idle. Save state at once, and set timers again on every start.
-- Changing tabs fails while someone is dragging one. Wait and try again.
-- The prototype keeps everything in memory and uses a pretend clock. Take its rules and wording, not its structure.
-- Test the helper with real profiles early. Only messages to one profile have been tried.
+[Testing guide](.claude/docs/TESTING.md)
 
 ## Before any public release
 

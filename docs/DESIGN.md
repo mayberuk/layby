@@ -8,6 +8,8 @@ Layby should feel calm and work well. It's a tool people glance at many times a 
 | --- | --- |
 | ![The popup in light mode](mocks/tabs.png) | ![The popup in dark mode](mocks/dark.png) |
 
+The review screens show the built popup with made-up tabs in light and dark. [Open the review screens](../HANDOFF.md#review-the-popup).
+
 ## Principles
 
 1. **Function first.** An earlier version had a full theatre-curtain theme. It was turned down for being far too much. If something is there only to look interesting, leave it out.
@@ -76,6 +78,7 @@ Dropdowns in the mocks are the browser's own. In the product they're Base UI, st
 - Plain, short and in sentence case: "Closes tomorrow", "Any other tab", "Always pin this site".
 - Use the same word everywhere: **snooze**, **keep**, **pin**, **move**, **dormant**, **closed tabs**, **profile**.
 - Name the cause: "Unused for 3 days", not "Closed automatically".
+- Show time since last use as "2 h ago".
 - When something can't be read, show an example that works.
 
 ## Accessibility
