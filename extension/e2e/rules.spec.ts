@@ -316,7 +316,7 @@ for (const [name, on, place] of [
 
     await edit(panel, { type: "rename-group", id: work.id, name: "Office" });
     await goesTo(panel, opener.url(), "Office, purple");
-    expect(await placeOf(panel, FIR)).toBe(place);
+    await goesTo(panel, FIR, place);
   });
 }
 
