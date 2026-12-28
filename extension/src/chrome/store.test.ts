@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
-import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { ClosedTab, OpenTab, SavedTab, SnoozedTab, Undo } from "../tabs/saved-tab";
 import { openStore, type Store } from "./store";
 import { refusal } from "./tabs";
@@ -97,6 +97,19 @@ async function expectUntouched(store: Store) {
   expect(await store.closed()).toStrictEqual([closedTab("closed")]);
   expect(await store.undo()).toStrictEqual(undoOf(openTab("open")));
 }
+
+test("one write persists a new tab, a removal and a replacement undo", async () => {
+  const store = await filled();
+  const added = openTab("new", 2);
+  const replacement = { id: "undo-birch", madeAt: 60, before: [closedTab("closed")] };
+
+  await store.write({ put: [added], remove: ["closed"], undo: replacement });
+
+  const reopened = await openStore();
+  expect(await reopened.open()).toStrictEqual([openTab("open"), added]);
+  expect(await reopened.closed()).toStrictEqual([]);
+  expect(await reopened.undo()).toStrictEqual(replacement);
+});
 
 test("a write with one bad record saves nothing and announces nothing", async () => {
   const store = await filled();
@@ -200,6 +213,34 @@ test("a row that can't be read is skipped and stays in the database", async () =
   database.close();
 });
 
+test("an unreadable row leaves readable neighbours in every lookup", async () => {
+  const store = await openStore();
+  const url = "https://acme.example/shared";
+  const firstOpen = openTab("open-a", 1);
+  const lastOpen = openTab("open-c", 3);
+  const older = { ...closedTab("away-a", 10), url, reopening: 50 };
+  const newer = { ...snoozedTab("away-c", 30), url, reopening: 70 };
+  const broken = { ...closedTab("away-b", 20), url, tabId: 2, reopening: 60, title: null };
+  await store.write({ put: [firstOpen, lastOpen, older, newer] });
+  const database = await openDB("layby");
+  try {
+    await database.put("tabs", broken);
+
+    expect(await store.open()).toStrictEqual([firstOpen, lastOpen]);
+    expect(await store.get(["open-a", "away-a", "away-b", "away-c", "open-c"])).toStrictEqual([
+      firstOpen,
+      older,
+      newer,
+      lastOpen,
+    ]);
+    expect(await store.away([url])).toStrictEqual([newer, older]);
+    expect(await store.reopening()).toStrictEqual([older, newer]);
+    expect(await database.get("tabs", "away-b")).toStrictEqual(broken);
+  } finally {
+    database.close();
+  }
+});
+
 test("away finds closed and snoozed tabs by address, newest first, but not open ones", async () => {
   const store = await openStore();
   const url = "https://acme.example/same";
@@ -273,6 +314,49 @@ test.each<[string, Parameters<Store["write"]>[0], string[]]>([
   const store = await filled();
 
   expect(await announced(() => store.write(change))).toStrictEqual(lists);
+});
+
+test("a write changing both lists announces each once", async () => {
+  const store = await openStore();
+
+  const messages = await announced(() =>
+    store.write({ put: [openTab("open"), closedTab("closed"), snoozedTab("snoozed")] }),
+  );
+
+  expect(messages).toStrictEqual(["closed", "open"]);
+});
+
+test("removing an absent key announces nothing", async () => {
+  const store = await filled();
+
+  expect(await announced(() => store.write({ remove: ["absent"] }))).toStrictEqual([]);
+});
+
+test("a write posts its announcement after the transaction completes", async () => {
+  const store = await openStore();
+  const events: unknown[] = [];
+  const startTransaction = IDBDatabase.prototype.transaction;
+
+  const start = vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(function (
+    this: IDBDatabase,
+    ...args
+  ) {
+    const transaction = startTransaction.apply(this, args);
+    transaction.addEventListener("complete", () => events.push("complete"));
+    return transaction;
+  });
+  const post = vi.spyOn(BroadcastChannel.prototype, "postMessage").mockImplementation((data) => {
+    events.push(data);
+  });
+
+  try {
+    await store.write({ put: [closedTab("closed")] });
+
+    expect(events).toStrictEqual(["complete", "closed"]);
+  } finally {
+    post.mockRestore();
+    start.mockRestore();
+  }
 });
 
 test("an open connection makes way for a newer version", async () => {

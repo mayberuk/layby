@@ -112,7 +112,8 @@ export async function openStore(): Promise<Store> {
       try {
         for (const key of remove) {
           const before = await tabs.get(key);
-          if (before) changed.add(listOf(before));
+          if (!before) continue;
+          changed.add(listOf(before));
           changed.add("closed");
           await tabs.delete(key);
         }
