@@ -240,6 +240,10 @@
     padding: 4px 34px 4px 58px;
   }
 
+  .start {
+    padding-right: 0;
+  }
+
   .when,
   .word,
   .join {

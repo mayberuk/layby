@@ -13,6 +13,8 @@ export const WhySchema = v.variant("kind", [
   v.object({ kind: v.literal("quit") }),
   v.object({ kind: v.literal("unused"), ms: v.number() }),
   v.object({ kind: v.literal("duplicate") }),
+  /** The other profile's id, and its name then. */
+  v.object({ kind: v.literal("moved"), to: v.string(), name: v.string() }),
 ]);
 
 export const LeavingSchema = v.variant("to", [
@@ -55,6 +57,13 @@ const common = {
   backAt: v.optional(v.nullable(v.number()), null),
 };
 
+/** A link from another app that nothing has been decided about yet. */
+export const ArrivalSchema = v.object({
+  /** The address that was clicked, before redirects. */
+  asked: v.string(),
+  at: v.number(),
+});
+
 export const OpenTabSchema = v.object({
   ...common,
   state: v.literal("open"),
@@ -66,6 +75,9 @@ export const OpenTabSchema = v.object({
   linked: v.optional(v.boolean()),
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
+  arrival: v.optional(ArrivalSchema),
+  /** Another profile was asked to open it. */
+  sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });
 
 export const ClosedTabSchema = v.object({

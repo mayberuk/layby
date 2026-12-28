@@ -104,7 +104,9 @@ export async function closeTabs(
   const stayed = new Set(found.map(({ key }) => key).filter((key) => closing.has(key)));
   const marked = found.flatMap((tab) => {
     const leaving = wanted.get(tab.key);
-    return leaving && !stayed.has(tab.key) ? [{ ...tab, leaving }] : [];
+    if (!leaving || stayed.has(tab.key)) return [];
+    if (leaving.to === "closed" && leaving.why.kind === "moved") delete tab.sending;
+    return [{ ...tab, leaving }];
   });
   if (marked.length === 0) return { closing: [], stayed: [...stayed] };
   await store.write({ put: marked });
@@ -122,7 +124,20 @@ export async function closeTabs(
     }
     closing.add(key);
     // In turn, because a comparison under way may have read this tab before it went.
-    const gone = () => void keeper.inTurn(async () => closing.delete(key));
+    const gone = () => {
+      keeper
+        .inTurn(async () => {
+          closing.delete(key);
+          // With the last window gone, comparisons ignore the empty list as Chrome may be quitting.
+          const { leaving } = tab;
+          if (leaving.to !== "closed" || leaving.why.kind !== "moved") return;
+          const [record] = await store.get([key]);
+          if (record?.state !== "open" || record.tabId !== tabId || !record.leaving) return;
+          const { why, closedAt } = leaving;
+          await store.write({ put: [{ ...record, state: "closed", why, closedAt }] });
+        })
+        .catch(() => {});
+    };
     removeTab(tabId).then(
       () => {
         gone();

@@ -2,6 +2,7 @@ import { LIMITS, readPattern, shownAddress, type Condition, type Shared } from "
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { faviconUrl } from "../../chrome/favicon";
+import type { OtherName } from "../../tabs/messages";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
@@ -12,6 +13,7 @@ import {
   addCondition,
   changeAction,
   changeCondition,
+  changeKind,
   chooseGroup,
   isUntouched,
   nameGroup,
@@ -25,12 +27,20 @@ import {
 } from "./draft";
 import { matchesOf } from "./matches";
 import css from "./RuleEditor.module.css";
-import { ACTION_WORDS, CONDITION_WORDS } from "./words";
+import { ACTION_WORDS, CONDITION_WORDS, GONE_PROFILE, profileOptions } from "./words";
 
 const LOOKS = Object.entries(CONDITION_WORDS).map(([value, { words }]) => ({
   value: value as Condition["look"],
   text: words,
 }));
+const isTitle = (look: Condition["look"]) => look === "title" || look === "title-regex";
+
+/** A saved link rule may still look at the title, so its own choice stays, marked. */
+const linkLooks = (current: Condition["look"]) =>
+  LOOKS.filter(({ value }) => !isTitle(value) || value === current).map(({ value, text }) => ({
+    value,
+    text: isTitle(value) ? `${text} (not for links)` : text,
+  }));
 
 const NEW_GROUP = "+";
 
@@ -90,6 +100,8 @@ export function RuleEditor(props: {
   onDone: (draft: Draft | null) => void;
   onDelete: () => void;
   onMove: (by: -1 | 1) => void;
+  /** This profile first, named "This profile". Missing: no link rules can be written. */
+  profiles?: OtherName[];
 }) {
   const { shared } = props;
   const [initial] = useState(props.draft);
@@ -100,6 +112,9 @@ export function RuleEditor(props: {
   const [naming, setNaming] = useState(false);
   const deferred = useDeferredValue(draft);
   const { rule } = draft;
+  const profiles = props.profiles ?? [];
+  const firstProfile = profiles[0]?.id;
+  const canChooseProfile = firstProfile !== undefined;
 
   const root = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -148,8 +163,12 @@ export function RuleEditor(props: {
   }, []);
 
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>("button, input")?.focus();
-  }, []);
+    const first =
+      initial.isNew && initial.rule.when === "link"
+        ? '[data-condition="0"] input[type="text"]'
+        : "button, input";
+    root.current?.querySelector<HTMLElement>(first)?.focus();
+  }, [initial]);
 
   useEffect(() => {
     if (naming) groupName.current?.querySelector("input")?.select();
@@ -207,6 +226,17 @@ export function RuleEditor(props: {
 
   function control(action: Action) {
     const { then } = rule;
+    if (action === "profile") {
+      return (
+        <Select
+          label="Profile"
+          value={profiles.find(({ id }) => id === then.profile)?.id ?? null}
+          placeholder={GONE_PROFILE}
+          options={profileOptions(profiles)}
+          onChange={(profile) => update(changeAction(draft, { profile }))}
+        />
+      );
+    }
     if (action === "group") {
       return naming ? (
         <>
@@ -305,11 +335,14 @@ export function RuleEditor(props: {
   }
 
   const actions: Action[] = [];
+  if (canChooseProfile && rule.when === "link" && rule.then.profile !== undefined) {
+    actions.push("profile");
+  }
   if (rule.then.group !== undefined) actions.push("group");
   if (rule.then.pin) actions.push("pin");
   if (rule.then.place !== undefined) actions.push("place");
   if (rule.then.close !== undefined) actions.push(rule.then.close === null ? "keep" : "close");
-  const more = openActions(rule);
+  const more = openActions(rule, canChooseProfile);
 
   return (
     <div
@@ -327,9 +360,24 @@ export function RuleEditor(props: {
       }}
     >
       <div>
-        <div className={css.line}>
+        <div className={canChooseProfile ? `${css.line} ${css.start}` : css.line}>
           <span className={css.when}>When</span>
-          <span>I open a tab</span>
+          {canChooseProfile ? (
+            <>
+              <span>I open</span>
+              <Select
+                label="What starts this rule"
+                value={rule.when}
+                options={[
+                  { value: "tab", text: "a tab" },
+                  { value: "link", text: "a link from another app" },
+                ]}
+                onChange={(when) => update(changeKind(draft, when, firstProfile))}
+              />
+            </>
+          ) : (
+            <span>I open a tab</span>
+          )}
         </div>
         {rule.conditions.map((condition, i) => {
           const parts = typing.includes(i) ? null : partsOf(condition);
@@ -355,7 +403,7 @@ export function RuleEditor(props: {
                 <Select
                   label="What to look at"
                   value={condition.look}
-                  options={LOOKS}
+                  options={rule.when === "link" ? linkLooks(condition.look) : LOOKS}
                   onChange={(look) => update(changeCondition(draft, i, { look }))}
                 />
               </span>
@@ -485,9 +533,10 @@ export function RuleEditor(props: {
                   text: capitalised(ACTION_WORDS[action].choose),
                 }))}
                 onChange={(action) => {
-                  // Pinning leaves nothing to add, so this dropdown goes.
-                  if (action === "pin") next.current = '[data-action="pin"] button';
-                  update(addAction(draft, action));
+                  if (action === "pin" || action === "profile") {
+                    next.current = `[data-action="${action}"] button`;
+                  }
+                  update(addAction(draft, action, firstProfile));
                 }}
               />
             </div>

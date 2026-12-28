@@ -12,7 +12,7 @@ export function closingOf(
   { settings, rules, watch }: Given,
   now: number,
 ): { at: number; limit: number } | null {
-  if (tab.active || tab.audible || isOwnPage(tab.url)) return null;
+  if (tab.sending || tab.active || tab.audible || isOwnPage(tab.url)) return null;
   const limit = limitFor({ outcome: rules.settle(tab) }, settings.shared);
   const at = closesAt({ ...tab, inUse: false }, limit, watch, settings.installedAt, now);
   if (limit === null || at === null) return null;

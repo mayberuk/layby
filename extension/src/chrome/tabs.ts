@@ -5,6 +5,7 @@ export type LiveTab = {
   windowId: number;
   index: number;
   url: string;
+  pendingUrl?: string;
   title: string;
   pinned: boolean;
   active: boolean;
@@ -40,6 +41,7 @@ export async function liveTabs(): Promise<LiveTab[]> {
           windowId: tab.windowId,
           index: tab.index,
           url: tab.url || (tab.pendingUrl ?? ""),
+          pendingUrl: tab.pendingUrl,
           title: tab.title ?? "",
           pinned: tab.pinned,
           active: tab.active,
@@ -63,14 +65,36 @@ export async function currentWindowId(): Promise<number> {
   return id;
 }
 
-/** Opens behind the current tab. */
+async function openWindow(url: string, focused: boolean): Promise<number> {
+  const opened = await chrome.windows.create({ url, focused });
+  const id = opened?.tabs?.[0]?.id;
+  if (id === undefined) throw new Error("Chrome gave the new window no tab");
+  return id;
+}
+
+/** Opens behind the current tab, or in a window of its own when the profile has none. */
 export async function openTab(where: {
   url: string;
   windowId?: number;
   index?: number;
 }): Promise<number> {
+  if (where.windowId === undefined) {
+    const windows = await chrome.windows.getAll({ windowTypes: ["normal"] });
+    if (windows.length === 0) return openWindow(where.url, false);
+  }
   const { id } = await chrome.tabs.create({ ...where, active: false });
   if (id === undefined) throw new Error("Chrome gave the new tab no id");
+  return id;
+}
+
+/** As the current tab of the window used last, which comes to the front. */
+export async function openInFront(url: string): Promise<number> {
+  // Rejects when the profile has no normal window.
+  const window = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
+  if (window?.id === undefined) return openWindow(url, true);
+  const { id } = await chrome.tabs.create({ url, windowId: window.id, active: true });
+  if (id === undefined) throw new Error("Chrome gave the new tab no id");
+  await chrome.windows.update(window.id, { focused: true });
   return id;
 }
 

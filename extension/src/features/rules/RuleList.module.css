@@ -53,6 +53,10 @@
   min-width: 0;
 }
 
+.profile {
+  overflow-wrap: anywhere;
+}
+
 .pinned {
   display: inline-flex;
   align-items: center;

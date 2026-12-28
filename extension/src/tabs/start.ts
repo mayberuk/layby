@@ -1,5 +1,6 @@
 import { readRules, wokeLate } from "@layby/shared";
 import { now } from "../chrome/clock";
+import { onPageStart } from "../chrome/links";
 import { onAsk } from "../chrome/messages";
 import { loadSettings } from "../chrome/settings";
 import { onTabChange, refusal } from "../chrome/tabs";
@@ -7,6 +8,7 @@ import { onTimer, setTimer, soon } from "../chrome/timers";
 import { loadWatch, rememberStartNoted, saveWatch, startNoted } from "../chrome/watch";
 import { createProfiles, RECONNECT } from "../profiles/profiles";
 import { answer } from "./actions";
+import { dropArrivals, noteStart } from "./arrivals";
 import { noticeStaying, resumeClosing } from "./close";
 import type { Feature, Round } from "./feature";
 import { createKeeper, type Keeper } from "./keeper";
@@ -50,10 +52,10 @@ async function compare(keeper: Keeper): Promise<Round | null> {
   const settings = await loadSettings(at);
   return {
     keeper,
-    saved,
+    saved: settings.linksOn ? saved : await dropArrivals(keeper, saved),
     live,
     settings,
-    rules: readRules(settings.shared),
+    rules: readRules(settings.shared, settings.linksOn),
     watch: await loadWatch(at),
     now: at,
     draggedGroups: [],
@@ -184,6 +186,16 @@ export function startBackground(features: Feature[] = []): void {
     if (change.restored !== undefined) restored.add(change.restored);
     if (change.moved !== undefined) moved.add(change.moved);
     void runSoon();
+  });
+  onPageStart((start) => {
+    openKeeper()
+      .then((keeper) => noteStart(keeper, start))
+      .then((isSaved) => {
+        if (isSaved) void runSoon();
+      })
+      .catch((error: unknown) => {
+        console.error("Layby couldn't note a link from another app.", error);
+      });
   });
   onTimer((name) => {
     void runSoon();

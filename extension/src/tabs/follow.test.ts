@@ -948,3 +948,27 @@ describe("Layby's Dormant group", () => {
     expect(put.map((tab) => tab.parkedIn)).toEqual([parkedIn]);
   });
 });
+
+describe("a link that's waiting to be decided", () => {
+  const waiting = { arrival: { asked: BIRCH, at: 1000 }, sending: { to: "home", at: 2000 } };
+  const saved = [openTab("a", 1, waiting)];
+  const marksOf = (tab: SavedTab | undefined) => {
+    const { arrival, sending } = tab as OpenTab;
+    return { arrival, sending };
+  };
+
+  test.each([
+    ["closed", { saved: [...saved, other], live: [otherLive] }],
+    ["put back between two comparisons", { saved, live: [liveTab(5)], restored: new Set([5]) }],
+    ["restored after a restart", { saved, live: [liveTab(5)], newSession: true }],
+    ["restored after a restart with its old id", { saved, live: [liveTab(1)], newSession: true }],
+  ])("is over once its tab is %s", (_, seen) => {
+    const { put } = compare(seen);
+    expect(put.map(marksOf)).toEqual([{ arrival: undefined, sending: undefined }]);
+  });
+
+  test("stays while its tab stays open", () => {
+    const { put } = compare({ saved, live: [liveTab(1, { title: "Orders" })] });
+    expect(put.map(marksOf)).toEqual([waiting]);
+  });
+});

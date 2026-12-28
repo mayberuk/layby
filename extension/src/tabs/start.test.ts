@@ -8,8 +8,9 @@ import {
   test,
   vi,
 } from "vite-plus/test";
+import * as links from "../chrome/links";
 import { ask } from "../chrome/messages";
-import { loadSettings } from "../chrome/settings";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { setPinned } from "../chrome/tabs";
 import { setTimer } from "../chrome/timers";
@@ -121,6 +122,28 @@ describe("a feature's round", () => {
     expect(rounds[0]?.rules.matches("mail", { url: ACME, title: "" })).toBe(false);
     expect(rounds[1]?.rules.matches("mail", { url: ACME, title: "" })).toBe(true);
     expect(rounds[1]?.watch.editedAt).toBe(NOON);
+  });
+
+  test("reads link rules only while this profile has link handling on", async () => {
+    const { feature, rounds } = watcher();
+    await begin(feature);
+    const rule = {
+      id: "mail",
+      when: "link" as const,
+      any: false,
+      conditions: [{ look: "site" as const, value: "acme.example" }],
+      then: { profile: "p1" },
+    };
+    const settings = { ...rounds[0]!.settings, shared: { ...newShared(), rules: [rule] } };
+    const clicked = { url: ACME, title: "", fromApp: true };
+
+    await saveSettings(settings);
+    await pretend.person.navigate(idOf(BIRCH), CEDAR);
+    expect(rounds.at(-1)?.rules.settle(clicked).profile).toBeNull();
+
+    await saveSettings({ ...settings, linksOn: true });
+    await pretend.person.navigate(idOf(CEDAR), BIRCH);
+    expect(rounds.at(-1)?.rules.settle(clicked).profile).toBe("p1");
   });
 
   test("sees what the one before it changed, once Chrome has been compared again", async () => {
@@ -597,4 +620,34 @@ test("a tab pinned after Chrome has answered a comparison isn't marked as moved"
 
   const acme = (await (await openStore()).open()).find((tab) => tab.url === ACME);
   expect([acme?.pinned, acme?.movedByHand]).toEqual([true, false]);
+});
+
+describe("a page that starts", () => {
+  test("is listened for before the background code first waits", async () => {
+    pretend = pretendChrome();
+    const added = vi.spyOn(links, "onPageStart");
+    await pretend.start(() => {
+      startBackground();
+      expect(added).toHaveBeenCalledOnce();
+    });
+    added.mockRestore();
+  });
+
+  test("gets the features a round once its arrival is saved", async () => {
+    const { feature, rounds } = watcher();
+    pretend = pretendChrome({ now: NOON, windows: [[{ url: ACME }]] });
+    await saveSettings({ version: 1, installedAt: NOON, shared: newShared(), linksOn: true });
+    const added = vi.spyOn(links, "onPageStart");
+    await start(feature);
+    const [hear] = added.mock.calls[0]!;
+    added.mockRestore();
+    const before = rounds.length;
+
+    // By hand, so that no tab changes and nothing else asks for a round.
+    hear({ tabId: idOf(ACME), asked: null, url: ACME, by: "app" });
+    await pretend.settle();
+
+    expect(rounds).toHaveLength(before + 1);
+    expect(rounds.at(-1)?.saved.map((tab) => tab.arrival)).toEqual([{ asked: ACME, at: NOON }]);
+  });
 });

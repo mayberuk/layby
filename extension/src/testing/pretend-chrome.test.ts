@@ -1213,3 +1213,82 @@ test("no helper is installed to begin with", async () => {
 
   expect(await error).toBe("Specified native messaging host not found.");
 });
+
+describe("pages starting", () => {
+  const listen = () => {
+    const heard: unknown[] = [];
+    chrome.tabs.onCreated.addListener(() => heard.push("created"));
+    chrome.webNavigation.onBeforeNavigate.addListener(({ url }) => heard.push(["asked", url]));
+    chrome.webNavigation.onCommitted.addListener((page) =>
+      heard.push([page.transitionType, page.transitionQualifiers, page.url]),
+    );
+    return heard;
+  };
+
+  test("a link from another app comes to the front, labelled as a start page", async () => {
+    const heard = listen();
+    const id = await pretend.person.fromApp("https://birch.example/");
+
+    expect(heard).toEqual([
+      "created",
+      ["asked", "https://birch.example/"],
+      ["start_page", [], "https://birch.example/"],
+    ]);
+    expect(pretend.tabs().at(-1)).toMatchObject({ tabId: id, active: true });
+  });
+
+  test("a redirected link from another app keeps the clicked address for the start", async () => {
+    const heard = listen();
+    await pretend.person.fromApp("https://birch.example/go", {
+      leadsTo: "https://birch.example/orders",
+    });
+
+    expect(heard).toEqual([
+      "created",
+      ["asked", "https://birch.example/go"],
+      ["start_page", ["server_redirect"], "https://birch.example/orders"],
+    ]);
+  });
+
+  test("typed addresses, bookmarks, links, reloads and going back have their labels", async () => {
+    const id = await pretend.person.fromApp("https://birch.example/");
+    const labels: unknown[] = [];
+    chrome.webNavigation.onCommitted.addListener((page) =>
+      labels.push([page.transitionType, page.transitionQualifiers.includes("forward_back")]),
+    );
+    await pretend.person.navigate(id, "https://birch.example/orders");
+    await pretend.person.back(id);
+    await pretend.person.bookmark(id, "https://birch.example/saved");
+    await chrome.tabs.reload(id);
+    await pretend.settle();
+    const linked = await pretend.person.link(id, "https://cedar.example/");
+    await pretend.person.close(linked);
+    await pretend.person.reopenLast();
+
+    expect(labels).toEqual([
+      ["typed", false],
+      ["start_page", true],
+      ["auto_bookmark", false],
+      ["reload", false],
+      ["link", false],
+      ["reload", false],
+    ]);
+  });
+});
+
+describe("windows", () => {
+  test("a tab can't be created when there is no window", async () => {
+    await pretend.person.close(idOf("https://acme.example/"));
+
+    expect(await messageOf(chrome.tabs.create({ url: "https://birch.example/" }))).toBe(
+      "No current window",
+    );
+  });
+
+  test("a refused new window leaves no window behind", async () => {
+    pretend.fail("windows.create");
+    await messageOf(chrome.windows.create({ url: "https://birch.example/" }));
+
+    expect(await chrome.windows.getAll()).toHaveLength(1);
+  });
+});

@@ -9,7 +9,7 @@ import {
 } from "vite-plus/test";
 import { newShared } from "@layby/shared";
 import { ask } from "../chrome/messages";
-import { loadSettings } from "../chrome/settings";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import { createKeeper } from "./keeper";
@@ -654,4 +654,17 @@ describe("what a page can ask", () => {
     expect(await records()).toEqual(before);
     expect(pretend.tabs()).toEqual(tabs);
   });
+});
+
+test("a link from another app is recorded from the click, and a closed record drops it", async () => {
+  await begin([ACME]);
+  await saveSettings({ ...(await loadSettings(NOON)), linksOn: true });
+
+  await pretend.person.fromApp(BIRCH, { leadsTo: CEDAR });
+  expect((await openRecord(CEDAR)).arrival).toEqual({ asked: BIRCH, at: NOON });
+
+  await pretend.person.close(idOf(CEDAR));
+  const { closed } = await records();
+  expect(closed.map((tab) => tab.url)).toEqual([CEDAR]);
+  expect(closed[0]).not.toHaveProperty("arrival");
 });

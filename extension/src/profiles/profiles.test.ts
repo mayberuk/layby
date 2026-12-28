@@ -15,9 +15,11 @@ import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { orderFeature } from "../features/order/round";
 import { rulesFeature } from "../features/rules/round";
+import { createKeeper } from "../tabs/keeper";
 import { startBackground } from "../tabs/start";
 import { localArea } from "../testing/local-area";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
+import { createProfiles } from "./profiles";
 import type { useProfiles } from "./useProfiles";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -160,6 +162,124 @@ describe("saying hello", () => {
     await start();
     const open = await (await openStore()).open();
     expect(open.map((tab) => tab.url).sort()).toEqual([ACME, BIRCH]);
+  });
+});
+
+describe("requests between profiles", () => {
+  async function line({ hasArrival = false } = {}) {
+    const keeper = await createKeeper();
+    if (hasArrival) {
+      const { saved } = await keeper.sync();
+      await keeper.store.write({ put: [{ ...saved[0]!, arrival: { asked: ACME, at: NOON } }] });
+    }
+    const changed = vi.fn<() => void>();
+    const profiles = createProfiles(keeper, changed);
+    profiles.connect();
+    await pretend.settle();
+    return { profiles, changed };
+  }
+
+  const request = {
+    requestId: crypto.randomUUID(),
+    url: ACME,
+    from: OTHER,
+    reason: "rule",
+  } as const;
+
+  test("only a welcomed line sends, and answers belong to their own request", async () => {
+    const { profiles } = await line();
+    expect(profiles.view()).toEqual({ helper: "connecting", others: [] });
+    expect(await profiles.open(OTHER, ACME)).toBe("no-helper");
+    await welcome();
+    const first = profiles.open(OTHER, ACME);
+    const second = profiles.open(OTHER, BIRCH);
+    const opens = pretend.helper.received().filter((message) => message.type === "open");
+    const a = opens[0]!.requestId;
+    const b = opens[1]!.requestId;
+    expect(a).not.toBe(b);
+    expect(opens).toEqual([
+      { type: "open", requestId: a, to: OTHER, url: ACME, reason: "rule" },
+      { type: "open", requestId: b, to: OTHER, url: BIRCH, reason: "rule" },
+    ]);
+    await pretend.helper.say({ type: "answer", requestId: b, result: "refused" });
+    await pretend.helper.say({ type: "answer", requestId: b, result: "done" });
+    await pretend.helper.say({ type: "answer", requestId: a, result: "done" });
+    expect(await Promise.all([first, second])).toEqual(["done", "refused"]);
+  });
+
+  test("welcome and expect wake a round with all unanswered addresses", async () => {
+    const { profiles, changed } = await line();
+    const next = { ...request, requestId: crypto.randomUUID(), url: BIRCH };
+    await pretend.helper.say({
+      type: "welcome",
+      protocol: 1,
+      others: [home],
+      shared: null,
+      expect: [request],
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(profiles.view()).toEqual({ helper: "here", others: [home] });
+    expect(profiles.expected()).toEqual([request]);
+    await pretend.helper.say({ type: "expect", ...next });
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(profiles.expected()).toEqual([request, next]);
+    profiles.answer(request.requestId, "done");
+    expect(profiles.expected()).toEqual([next]);
+    expect(pretend.helper.received().slice(1)).toEqual([
+      { type: "answer", requestId: request.requestId, result: "done" },
+    ]);
+    await pretend.helper.say({ type: "others", others: [] });
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(profiles.view()).toEqual({ helper: "here", others: [] });
+    await pretend.helper.end();
+    expect(changed).toHaveBeenCalledTimes(4);
+    expect(profiles.view()).toEqual({ helper: "stopped", others: [] });
+    expect(profiles.expected()).toEqual([]);
+  });
+
+  test("a failed connection wakes a round too", async () => {
+    pretend.helper.is("not-installed");
+    const { profiles, changed } = await line({ hasArrival: true });
+    expect(profiles.view()).toEqual({ helper: "not-installed", others: [] });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(await profiles.open(OTHER, ACME)).toBe("no-helper");
+  });
+
+  test("every change to the helper wakes a round while a tab's arrival is undecided", async () => {
+    const { changed } = await line({ hasArrival: true });
+    expect(changed).not.toHaveBeenCalled();
+    await welcome();
+    expect(changed).toHaveBeenCalledTimes(1);
+    await pretend.helper.say({ type: "others", others: [] });
+    expect(changed).toHaveBeenCalledTimes(2);
+    await pretend.helper.end();
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  test("no change to the helper wakes a round while nothing waits for it", async () => {
+    const { profiles, changed } = await line();
+    await welcome();
+    await pretend.helper.say({ type: "others", others: [] });
+    await pretend.helper.end();
+    expect(profiles.view()).toEqual({ helper: "stopped", others: [] });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  test("a failed connection wakes no round while nothing waits for it", async () => {
+    pretend.helper.is("not-installed");
+    const { profiles, changed } = await line();
+    expect(profiles.view()).toEqual({ helper: "not-installed", others: [] });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  test("a replacement welcome releases every waiter and forgets earlier expectations", async () => {
+    const { profiles } = await line();
+    await welcome();
+    await pretend.helper.say({ type: "expect", ...request });
+    const pending = [profiles.open(OTHER, ACME), profiles.open(OTHER, BIRCH)];
+    await welcome();
+    expect(await Promise.all(pending)).toEqual(["no-answer", "no-answer"]);
+    expect(profiles.expected()).toEqual([]);
   });
 });
 

@@ -88,6 +88,12 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Layby saves that it's about to move a tab, then moves it | Chrome sends the same events for Layby's moves and the person's | Comparing places instead of listening | Suggested |
 | Layby records which group it put a tab in | A group's name alone can't say who put the tab there | Guessing from the group | Suggested |
 | Our own matcher for regular expressions | A bad pattern can take the built-in one seconds. Ours grows only with the length of the text | The built-in engine, or refusing nested repeats. V8's safe engine isn't available | Suggested |
+| A link's tab closes only after the other profile confirms it has the page | A link that opens twice is a nuisance, and a lost one can't be forgiven | Closing it as soon as it's sent | Suggested |
+| Layby saves that it has decided about a link, then sends it | If Chrome stops Layby between the two, the link stays where it landed instead of being sent twice | Sending first | Suggested |
+| Link rules are tried on the page a link led to, then on the clicked address | A short link's own address says little about where it belongs, but someone may have a rule for it | Only one of the two | Suggested |
+| A link waits up to 5 seconds for the helper, then stays | Moving a page someone has started reading is worse than leaving it in the wrong profile | Moving it whenever the helper answers | Suggested |
+| Link rules can't look at the page's title | A link is decided when its page starts, before it has a title | Waiting up to 10 seconds for the title | Suggested |
+| The other profile opens the address that was clicked | The page it led to may be this profile's sign-in page | Opening the page it led to | Suggested |
 | Sleep is noticed by a check that runs late | Sleep, a closed Chrome and a stall all get the same 2 hours | A regular wake-up | Suggested |
 
 ### What the trial builds showed

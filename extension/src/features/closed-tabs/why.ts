@@ -23,5 +23,7 @@ export function whyClosed(why: Why): string {
       return `Unused for ${duration(why.ms)}`;
     case "duplicate":
       return "Same address as another tab";
+    case "moved":
+      return `Moved to ${why.name}`;
   }
 }

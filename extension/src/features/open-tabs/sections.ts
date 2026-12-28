@@ -21,6 +21,7 @@ export type SectionsInput = {
   open: OpenTab[];
   snoozed: SnoozedTab[];
   shared: Shared;
+  linksOn?: boolean;
   watch: Watch;
   installedAt: number;
   currentTabId: number | null;
@@ -75,7 +76,7 @@ function calendarDays(from: number, to: number): number {
 /** The headings of the popup's list, without the current tab and without empty ones. */
 export function sections(input: SectionsInput): Section[] {
   const { shared, watch, installedAt, now } = input;
-  const rules = readRules(shared);
+  const rules = readRules(shared, input.linksOn);
   const others = input.open.filter((tab) => tab.tabId !== input.currentTabId);
 
   const back = others
@@ -136,7 +137,7 @@ export function wouldHaveClosed(
 ): { starts: number; tabs: { tab: OpenTab; why: string }[] } | null {
   const starts = input.installedAt + FIRST_WEEK;
   if (input.now >= starts) return null;
-  const rules = readRules(input.shared);
+  const rules = readRules(input.shared, input.linksOn);
   const tabs = input.open
     .flatMap((tab) => {
       const limit = limitOf(tab, rules, input.shared);
@@ -155,8 +156,9 @@ export function wouldHaveClosed(
 export function describeCurrent(
   tab: OpenTab,
   shared: Shared,
+  linksOn?: boolean,
 ): { line: string; rule: string | null; site: string | null } {
-  const rules = readRules(shared);
+  const rules = readRules(shared, linksOn);
   const outcome = rules.settle(tab);
   const limit = limitOf(tab, rules, shared);
   const where = tab.group?.title || (tab.pinned ? "Pinned" : "");

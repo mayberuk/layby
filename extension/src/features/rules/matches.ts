@@ -21,7 +21,7 @@ export function matchesOf(
 
   function groupedHigher(page: Page): boolean {
     if (rule.then.group === undefined) return false;
-    const other = above.settle(page).group;
+    const other = above.settle(page, [rule.when]).group;
     return (
       other !== null && other.id !== rule.then.group && other.name.trim() !== group?.name.trim()
     );

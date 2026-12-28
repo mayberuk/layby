@@ -11,6 +11,7 @@ const cases: [string, Why, string][] = [
   ["closed by the person", { kind: "person" }, "Closed by you"],
   ["open at quit", { kind: "quit" }, "Open when Chrome quit"],
   ["a duplicate", { kind: "duplicate" }, "Same address as another tab"],
+  ["moved away", { kind: "moved", to: "p1", name: "Freelance" }, "Moved to Freelance"],
   ["one minute", unused(MINUTE), "Unused for 1 minute"],
   ["minutes", unused(20 * MINUTE), "Unused for 20 minutes"],
   ["not a whole number of hours", unused(90 * MINUTE), "Unused for 90 minutes"],

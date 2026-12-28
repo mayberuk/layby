@@ -90,6 +90,7 @@ export const SettingsSchema = v.object({
   installedAt: v.number(),
   shared: v.optional(SharedSchema, newShared),
   profileId: v.optional(v.string()),
+  linksOn: v.optional(v.boolean()),
 });
 
 export type Settings = v.InferOutput<typeof SettingsSchema>;

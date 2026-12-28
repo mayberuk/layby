@@ -59,7 +59,8 @@ async function play(scene: Scene): Promise<void> {
   };
   const pretend = pretendChrome({ now: NOW, windows: scene.windows });
   if (scene.rules) {
-    await saveSettings({ version: 1, installedAt: NOW, shared: scene.rules });
+    const { rules: shared, linksOn } = scene;
+    await saveSettings({ version: 1, installedAt: NOW, shared, linksOn });
   } else {
     const installedAt = scene.installedAt ?? NOW - 30 * 24 * 60 * 60_000;
     await saveSettings({ version: 1, installedAt, shared: scene.shared ?? newShared() });

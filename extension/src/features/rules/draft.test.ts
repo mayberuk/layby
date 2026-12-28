@@ -1,4 +1,11 @@
-import type { Condition, Rule, RuleGroup, Then } from "@layby/shared";
+import {
+  applyEdit,
+  newShared,
+  type Condition,
+  type Rule,
+  type RuleGroup,
+  type Then,
+} from "@layby/shared";
 import { describe, expect, test } from "vite-plus/test";
 import {
   addAction,
@@ -6,6 +13,7 @@ import {
   blankDraft,
   changeAction,
   changeCondition,
+  changeKind,
   chooseGroup,
   draftFromTab,
   isUntouched,
@@ -38,6 +46,11 @@ test("conditions are added, changed and removed by place", () => {
   expect(removeCondition(draft({}, [site, title]), 0).rule.conditions).toEqual([title]);
 });
 
+test("a condition added to a link rule looks at the site", () => {
+  const link = changeKind(draft({}), "link", "here");
+  expect(addCondition(link).rule.conditions).toEqual([site, { look: "site", value: "" }]);
+});
+
 describe("actions", () => {
   test.each([
     ["group", { group: "" }],
@@ -53,11 +66,58 @@ describe("actions", () => {
     expect(addAction(busy, "pin")).toStrictEqual(draft({ pin: true }));
   });
 
-  test("pinning leaves the profile", () => {
-    expect(addAction(draft({ profile: "Home", close: 1 }), "pin").rule.then).toEqual({
+  test("pinning a link rule keeps its profile through save", () => {
+    const link: Draft = {
+      isNew: false,
+      rule: {
+        id: "r1",
+        when: "link",
+        any: false,
+        conditions: [site],
+        then: { profile: "acme", close: null },
+      },
+    };
+    const pinned = addAction(link, "pin");
+    const expected: Rule = {
+      id: "r1",
+      when: "link",
+      any: false,
+      conditions: [site],
+      then: { pin: true, profile: "acme" },
+    };
+    expect(pinned.rule).toStrictEqual(expected);
+    expect(applyEdit(newShared(), { type: "save-rule", rule: pinned.rule }, 1).rules).toStrictEqual(
+      [expected],
+    );
+  });
+
+  test("a pinned link can drop, add and change its profile", () => {
+    const link = changeKind(draft({ pin: true }), "link", "here");
+    const removed = removeAction(link, "profile");
+    expect(removed.rule.then).toStrictEqual({ pin: true });
+    expect(openActions(removed.rule, true)).toStrictEqual(["profile"]);
+    const added = addAction(removed, "profile", "here");
+    expect(added.rule.then).toStrictEqual({ pin: true, profile: "here" });
+    expect(openActions(added.rule, true)).toStrictEqual([]);
+    expect(changeAction(added, { profile: "acme" }).rule.then).toStrictEqual({
       pin: true,
-      profile: "Home",
+      profile: "acme",
     });
+  });
+
+  test("a tab cannot add a profile action", () => {
+    const tab = draft({ group: "g1" });
+    expect(openActions(tab.rule, true)).toStrictEqual(["pin", "place", "close", "keep"]);
+    expect(addAction(tab, "profile", "here")).toStrictEqual(tab);
+  });
+
+  test("a link without profiles can't add a profile action", () => {
+    const link: Draft = {
+      isNew: false,
+      rule: { id: "r1", when: "link", any: false, conditions: [site], then: { pin: true } },
+    };
+    expect(openActions(link.rule)).toStrictEqual([]);
+    expect(addAction(link, "profile")).toStrictEqual(link);
   });
 
   test("place and time are changed", () => {
@@ -96,6 +156,54 @@ describe("actions", () => {
     [{ pin: true }, []],
   ] satisfies [Then, string[]][])("after %o can add %o", (then, open) => {
     expect(openActions(draft(then).rule)).toEqual(open);
+  });
+});
+
+describe("switching what starts a rule", () => {
+  const address: Condition = { look: "address", value: "a.example/pay/*" };
+  const tab = draft({ group: "g1", place: "start", close: null }, [site, address]);
+  const link: Draft = {
+    isNew: false,
+    rule: {
+      id: "r1",
+      when: "link",
+      any: false,
+      conditions: [site, address],
+      then: { group: "g1", place: "start", close: null, profile: "here" },
+    },
+  };
+
+  test("a link gets the first profile and keeps the other actions and conditions", () => {
+    expect(changeKind(tab, "link", "here")).toStrictEqual(link);
+    expect(openActions(link.rule, true)).toStrictEqual(["pin"]);
+  });
+
+  test.each([
+    ["title", "address"],
+    ["title-regex", "address-regex"],
+  ] as const)("a link turns %s into %s and keeps the value", (look, instead) => {
+    const before = draft({}, [{ look, value: "invoice" }, site]);
+    expect(changeKind(before, "link", "here").rule.conditions).toEqual([
+      { look: instead, value: "invoice" },
+      site,
+    ]);
+  });
+
+  test("a tab drops only the profile action", () => {
+    expect(changeKind(link, "tab", "here")).toStrictEqual(tab);
+  });
+
+  test("a rule can't switch to a link without a profile to offer", () => {
+    expect(changeKind(tab, "link")).toStrictEqual(tab);
+  });
+
+  test("editing a different action keeps the missing profile through save", () => {
+    const gone: Rule = { ...link.rule, then: { profile: "gone" } };
+    const saved = { ...newShared(), rules: [gone] };
+    const edited = changeAction({ isNew: false, rule: gone }, { close: null });
+    expect(applyEdit(saved, { type: "save-rule", rule: edited.rule }, 1).rules).toStrictEqual([
+      { ...gone, then: { profile: "gone", close: null } },
+    ]);
   });
 });
 
@@ -160,6 +268,19 @@ test("a blank rule asks for a site and a group", () => {
       any: false,
       conditions: [{ look: "site", value: "" }],
       then: { group: "" },
+    },
+  });
+});
+
+test("a blank link rule asks for a site and starts with the first profile", () => {
+  expect(blankDraft("new", "here")).toStrictEqual({
+    isNew: true,
+    rule: {
+      id: "new",
+      when: "link",
+      any: false,
+      conditions: [{ look: "site", value: "" }],
+      then: { profile: "here" },
     },
   });
 });

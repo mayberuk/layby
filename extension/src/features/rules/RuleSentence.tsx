@@ -1,16 +1,27 @@
 import type { Rule, RuleGroup } from "@layby/shared";
 import { ArrowRight, Pin } from "lucide-react";
 import { Fragment } from "react";
+import type { OtherName } from "../../tabs/messages";
 import { Chip } from "../../ui/Chip";
 import css from "./RuleList.module.css";
-import { ACTION_WORDS, CONDITION_WORDS } from "./words";
+import { ACTION_WORDS, CONDITION_WORDS, GONE_PROFILE } from "./words";
 
 /** The condition, the arrow and the result, as three siblings for the row's columns. */
-export function RuleSentence(props: { rule: Rule; groups: RuleGroup[] }) {
-  const { conditions, any, then } = props.rule;
+export function RuleSentence(props: {
+  rule: Rule;
+  groups: RuleGroup[];
+  /** This profile first, named "This profile". Missing: no link rules can be written. */
+  profiles?: OtherName[];
+}) {
+  const { conditions, any, then, when } = props.rule;
   const group = props.groups.find(({ id }) => id === then.group);
   const named = group?.name.trim() ? group : undefined;
-  const nothing = !named && !then.pin && !then.place && then.close === undefined;
+  const profile =
+    props.profiles && when === "link" && then.profile !== undefined
+      ? (props.profiles.find(({ id }) => id === then.profile)?.name ?? GONE_PROFILE)
+      : undefined;
+  const nothing =
+    profile === undefined && !named && !then.pin && !then.place && then.close === undefined;
   return (
     <>
       <span className={css.if}>
@@ -30,6 +41,11 @@ export function RuleSentence(props: { rule: Rule; groups: RuleGroup[] }) {
       </span>
       <ArrowRight size={16} aria-hidden="true" />
       <span className={css.do}>
+        {profile !== undefined && (
+          <span className={css.profile}>
+            {ACTION_WORDS.profile.says} {profile}
+          </span>
+        )}
         {named && <Chip color={named.color}>{named.name}</Chip>}
         {then.pin && (
           <span className={css.pinned}>

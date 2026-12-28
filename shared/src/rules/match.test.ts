@@ -178,3 +178,73 @@ test.each<[Rule["when"][], Partial<Outcome>]>([
 test("asking about a rule that isn't there matches nothing", () => {
   expect(read().matches("gone", page)).toBe(false);
 });
+
+const both = [
+  rule("a", here, { group: "g0", close: HOUR }),
+  rule("l", here, { group: "g1", profile: "Acme" }, { when: "link" }),
+];
+const asTab: Partial<Outcome> = {
+  group: reviews,
+  close: HOUR,
+  by: { group: "a", close: "a" },
+  matched: ["a"],
+};
+const asLink: Partial<Outcome> = {
+  group: reading,
+  close: HOUR,
+  profile: "Acme",
+  by: { group: "l", profile: "l", close: "a" },
+  matched: ["l", "a"],
+};
+
+test.each<[boolean, boolean, Partial<Outcome>]>([
+  [true, true, asLink],
+  [false, true, asTab],
+  [true, false, asTab],
+  [false, false, asTab],
+])("with links on %s, a tab from another app %s is settled", (linksOn, fromApp, expected) => {
+  const rules = readRules({ ...newShared(), groups, rules: both }, linksOn);
+
+  expect(rules.settle({ ...page, fromApp })).toStrictEqual({ ...nothing, ...expected });
+});
+
+test("link handling is off unless asked for", () => {
+  expect(read(...both).settle({ ...page, fromApp: true })).toStrictEqual({ ...nothing, ...asTab });
+});
+
+test.each<[string, Then, Partial<Outcome>]>([
+  [
+    "only names a profile",
+    { profile: "Acme" },
+    { profile: "Acme", by: { profile: "l" }, matched: [] },
+  ],
+  ["only sets a group", { group: "g1" }, { group: reading, by: { group: "l" }, matched: ["l"] }],
+  [
+    "names a profile and says never close",
+    { profile: "Acme", close: null },
+    { profile: "Acme", close: null, by: { profile: "l", close: "l" }, matched: ["l"] },
+  ],
+])("a link rule that %s", (_, then, expected) => {
+  const link = rule("l", here, then, { when: "link" });
+  const rules = readRules({ ...newShared(), groups, rules: [link] }, true);
+
+  expect(rules.settle({ ...page, fromApp: true })).toStrictEqual({ ...nothing, ...expected });
+});
+
+const untitled = { ...page, title: "", fromApp: true };
+const emptyTitle: Condition[] = [{ look: "title-regex", value: "^$" }];
+
+test.each<Then>([{ group: "g0" }, { pin: true }, { close: HOUR }])(
+  "a link rule for an empty title never gives %j",
+  (then) => {
+    const link = rule("l", emptyTitle, then, { when: "link" });
+    const rules = readRules({ ...newShared(), groups, rules: [link] }, true);
+
+    expect(rules.matches("l", untitled)).toBe(false);
+    expect(rules.settle(untitled)).toStrictEqual(nothing);
+  },
+);
+
+test("a tab rule for an empty title matches a page without one", () => {
+  expect(read(rule("a", emptyTitle, { pin: true })).matches("a", untitled)).toBe(true);
+});

@@ -38,7 +38,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 | [First run](#10-first-run) | Names the profile and suggests rules | [First run](mocks/first-run.html) |
 | [Shared rules](#sharing-between-profiles) | Keeps the rules the same in every profile | Not drawn |
 
-Move, links from other apps, no duplicates and first run aren't built yet.
+Move, no duplicates and first run aren't built yet. Links from other apps open by rule, and [the rest of that feature](#8-links-from-other-apps) isn't built.
 
 ## How to read this spec
 
@@ -177,7 +177,7 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 
 Rules read as sentences: *Site is **localhost** → **Claude**, closes after 12 hours*. The page has three parts:
 
-- **Links from other apps:** which profile a link opens in. Not built yet.
+- **Links from other apps:** which profile a link opens in.
 - **Tabs:** what happens to tabs in general.
 - **Tab order:** how groups are arranged.
 
@@ -195,9 +195,9 @@ The editor completes one sentence: **When I open** [a tab / a link from another 
 | --- | --- |
 | site is | That exact site, on any port. `example.com` doesn't include `docs.example.com` |
 | address is like | The whole address, where `*` means anything |
-| title contains | Any part of the title |
+| title contains | Any part of the title. Tab rules only |
 | address matches regex | A regular expression, anywhere in the address |
-| title matches regex | A regular expression, anywhere in the title |
+| title matches regex | A regular expression, anywhere in the title. Tab rules only |
 
 Capital letters never matter. For "address is like", the address is shown in parts, and pressing a part switches it to "anything". You can also type the pattern.
 
@@ -323,18 +323,30 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 
 ![A small card asking whether the link opened in the wrong profile](mocks/link-wrong-profile.png)
 
-Not built yet.
+**Built:** link rules, and the Links section that turns them on. **Not built yet:** the "Wrong profile?" and "already open" cards, access to web pages, and a choice for any other link.
 
 Chrome opens a link from chat or email in whichever profile you used last. Layby sends it to the right one.
 
 | When you click a link | What happens | Mock |
 | --- | --- | --- |
 | A rule matches | It opens in that profile, with no card | [Link rule](mocks/rule-link.html) |
-| No rule matches | It opens in the last-used profile and asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
-| This profile can't open the page | The same question, which stays until you answer | [No access](mocks/link-no-access.html) |
-| It's already open | You go to that tab | [Already open](mocks/link-already-open.html) |
+| No rule matches | It opens in the last-used profile. **Not built:** it asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
+| This profile can't open the page | **Not built:** the same question, which stays until you answer | [No access](mocks/link-no-access.html) |
+| It's already open | **Not built:** you go to that tab | [Already open](mocks/link-already-open.html) |
 
-**The "Wrong profile?" card**
+**How a link is sent (new)**
+- Rules are tried on the page the link led to, and then on the address that was clicked.
+- A link rule can't look at the page's title.
+- The other profile opens the address that was clicked.
+- The tab here closes only once the other profile says the page is open there. Closed tabs then says "Moved to" and that profile's name.
+- The other profile goes to a tab it already has at that exact address, or opens a new one. Its window comes to the front. A profile with no window is started.
+- The link stays where it landed if the helper is missing or stops, the other profile refuses or can't start, or its answer takes too long: 10 seconds from an open profile, 60 from a closed one. It also stays if its rule names this profile, or one that's gone.
+- While Layby is still connecting to the helper, a link waits up to 5 seconds. Without an answer by then, it stays.
+- Each link is decided about once. A rule made later doesn't move it.
+- If Chrome stops Layby halfway, the link is never lost or sent twice. It can stay open here as well as in the other profile.
+- In the profile where it ends up, a link rule's other actions apply too, such as its group.
+
+**The "Wrong profile?" card (not built)**
 - It sits inside the page, at the top right, and doesn't take the keyboard. Typing carries on in the page.
 - It stays open if you click elsewhere on the page.
 - Some pages don't allow it, such as Chrome's own. There, the toolbar icon is marked, and clicking it shows the same question.
@@ -342,7 +354,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - It goes away after 8 seconds, and waits while you hover over it or use it.
 - After moving, it asks whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
 
-**Any other link** on the Rules page can open in the last-used profile or in one you choose.
+**Any other link** on the Rules page can open in the last-used profile or in one you choose. Not built.
 
 **How Layby knows a link came from another app (new)**
 - Chrome labels the page load `start_page`. Bookmarks, typed addresses, links in pages and restored tabs get other labels.
@@ -362,16 +374,19 @@ Link handling is off until someone turns it on in the Links section of the Rules
 | --- | --- | --- |
 | Off | What it does, and **Turn on** | [Off](mocks/links-off.html) |
 | No helper yet | One command to copy. Layby carries on by itself once the helper answers | [Install the helper](mocks/links-helper.html) |
-| Ready to ask Chrome | What Chrome's warning will say, why Layby needs it, and a way to go on without the card | [Before Chrome's warning](mocks/links-access.html) |
+| Ready to ask Chrome | **Not built:** what Chrome's warning will say, why Layby needs it, and a way to go on without the card | [Before Chrome's warning](mocks/links-access.html) |
 | On | The link rules, and **Turn off** | [Rules](mocks/rules.html) |
-| Helper not answering | Where links go for now, with **Try again** and **Install it again**. The rules stay listed | [Not answering](mocks/links-helper-lost.html) |
+| Helper not answering | Where links go for now, with **Try again**. The rules stay listed. **Not built:** **Install it again** | [Not answering](mocks/links-helper-lost.html) |
 
 - Turning it off keeps the rules.
-- Without the card, a line under the rules offers to turn it on later.
+- Each profile has its own switch. With it off, no link leaves that profile, and link rules do nothing there.
+- Without the card, a line under the rules offers to turn it on later. Not built.
 - The install command in the mock is a placeholder until the helper has a name in Homebrew.
 
 **Done when**
 - A link with a rule ends up in the right profile, whichever profile was used last and even if the right one isn't open.
+- A typed address, a bookmark, a link in a page and a reload never move to another profile.
+- When the other profile doesn't confirm, the link is still open where it landed.
 - A tab you opened inside Chrome never triggers the question.
 - Typing in the page while the card is showing goes to the page.
 - Without the helper, everything else in Layby still works.
@@ -524,14 +539,15 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to its helper.
 - The helper reads [a little from Chrome's data folder](../helper/README.md#what-it-reads-from-chromes-folder), to find and name each profile.
 - **(new)** The `favicon` permission lets Layby show page icons from Chrome's own store without making network requests.
+- **(new)** The `webNavigation` permission tells Layby how each page was opened, which is how it knows a link from another app.
 - **(new)** Layby is off in incognito windows. It only records tabs in normal windows.
 - Nothing leaves your computer. There's no account, server or usage tracking.
 
-When link handling ships, the following will apply.
+When the cards ship, the following will apply.
 
-- **Layby will ask for access to web pages only when you turn on link handling.** The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
+- **Layby will ask for access to web pages only when you turn on link handling.** Link rules already work without it. The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
 - Layby adds the card to a page only when it has something to ask. Nothing runs on other pages.
-- If you say no, tab rules, snoozing and closing all still work. Link rules still work too, and questions appear as a mark on the toolbar icon.
+- If you say no, tab rules, snoozing and closing all still work. Questions appear as a mark on the toolbar icon.
 
 ## Differences from the mocks
 
@@ -568,7 +584,7 @@ When link handling ships, the following will apply.
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 5 are built, and are useful without the helper. From step 6, the helper and shared rules are built. Move, link rules, "Wrong profile?" and already-open links aren't.
+Steps 2 to 5 are built, and are useful without the helper. From step 6, the helper, shared rules and link rules are built. Move, "Wrong profile?" and already-open links aren't.
 
 ## Later, maybe, and no
 

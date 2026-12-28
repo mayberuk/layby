@@ -150,7 +150,13 @@ function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): Op
   const parkedIn = parkedInOf(record, tab, seen);
   if (latest.parkedIn !== parkedIn) latest.parkedIn = parkedIn;
   // Parsing drops the fields of the state it was in.
-  return record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
+  const opened: OpenTab = record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
+  // A tab that went and came back was restored, so the click it was waiting on is over.
+  if ((isBack || newSession) && (opened.arrival || opened.sending)) {
+    opened.arrival = undefined;
+    opened.sending = undefined;
+  }
+  return opened;
 }
 
 function asNew(

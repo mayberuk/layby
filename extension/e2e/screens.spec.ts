@@ -54,6 +54,9 @@ const rulesScenes = [
   "rules-shared",
   "rules-alone",
   "rules-not-answering",
+  "links-helper",
+  "links-on",
+  "links-helper-lost",
   "rule-editor",
   "rule-new",
   "rule-pin",
@@ -104,7 +107,8 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
     "Other tabs",
     "Dormant",
   ]);
-  await expect(page.getByText("Links from other apps")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Links from other apps" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
 });
 
 const SETUP = "In the Layby folder./layby-helper install";

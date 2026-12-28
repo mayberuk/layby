@@ -20,6 +20,8 @@ export type Scene = {
   unreadable?: boolean;
   /** Shows the Rules page with these rules, rather than the popup. */
   rules?: Shared;
+  /** Link handling is on in this profile. */
+  linksOn?: boolean;
   /** What the background code says about the helper, instead of the pretend Chrome's none. */
   profiles?: ProfilesView;
   /** The rules behind a popup scene. */
@@ -157,6 +159,23 @@ const editedRules: Shared = {
   ),
 };
 
+const linkRule = (id: string, value: string, profile: string): Rule => ({
+  id,
+  when: "link",
+  any: false,
+  conditions: [site(value)],
+  then: { profile },
+});
+
+const withLinkRules: Shared = {
+  ...everydayRules,
+  rules: [
+    linkRule("keebs", "keebshop.example", "Home"),
+    linkRule("gitlab", "gitlab.acme.example", "Acme"),
+    ...everydayRules.rules,
+  ],
+};
+
 const longName = "Every review of the quarterly retry budget ".repeat(3);
 const longRules: Shared = {
   ...everydayRules,
@@ -185,6 +204,7 @@ const sharing = (profiles: ProfilesView, shows: string): Scene => ({
 });
 
 const otherProfile = (name: string, here: boolean) => ({ id: name, name, here });
+const otherProfiles = [otherProfile("Acme", true), otherProfile("Home", false)];
 
 /** What the popup's scenes show, as the prototype has it. */
 const usual = { windows: everyday, shared: everydayRules, marks: asleep };
@@ -313,12 +333,26 @@ export const scenes: Record<string, Scene> = {
     at: "rule=calendar",
     shows: "Pinned tabs come first",
   },
-  "rules-shared": sharing(
-    { helper: "here", others: [otherProfile("Acme", true), otherProfile("Home", false)] },
-    "Shared with Acme and Home",
-  ),
+  "rules-shared": sharing({ helper: "here", others: otherProfiles }, "Shared with Acme and Home"),
   "rules-alone": sharing({ helper: "here", others: [] }, "No other profile has Layby yet"),
   "rules-not-answering": sharing({ helper: "stopped", others: [] }, "Helper not answering"),
+  "links-helper": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: everydayRules,
+    press: ["Turn on"],
+    shows: "First, install the helper",
+  },
+  "links-on": {
+    ...sharing({ helper: "here", others: otherProfiles }, "New link rule"),
+    rules: withLinkRules,
+    linksOn: true,
+  },
+  "links-helper-lost": {
+    ...sharing({ helper: "stopped", others: [] }, "The helper isn’t answering."),
+    rules: withLinkRules,
+    linksOn: true,
+  },
   "rules-empty": { windows: everyday, closed: [], rules: newShared(), shows: "Tab order" },
   "rules-long": {
     windows: everyday,

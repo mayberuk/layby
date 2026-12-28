@@ -98,6 +98,12 @@ test.each([
   ["an unknown reason", { ...full, ...closed, why: { kind: "hidden" } }],
   ["an unused reason without a limit", { ...full, ...closed, why: { kind: "unused" } }],
   ["an unknown leaving state", { ...full, ...open, leaving: { to: "hidden" } }],
+  ["a move without the profile's name", { ...full, ...closed, why: { kind: "moved", to: "p1" } }],
+  ["a move without the profile", { ...full, ...closed, why: { kind: "moved", name: "Freelance" } }],
+  ["an arrival without the clicked address", { ...full, ...open, arrival: { at: 1 } }],
+  ["an arrival without a time", { ...full, ...open, arrival: { asked: "" } }],
+  ["a send without a profile", { ...full, ...open, sending: { at: 1 } }],
+  ["a send without a time", { ...full, ...open, sending: { to: "p1" } }],
   ["an invalid reopening time", { ...full, ...snoozed, reopening: "soon" }],
 ])("rejects a record with %s without changing it", (_, raw) => {
   const original = structuredClone(raw);
@@ -153,4 +159,25 @@ test("undo of an edit holds the shared settings from before it, and nothing else
   expect(safeParse(UndoSchema, { ...raw, shared: { ...shared, rules: "none" } }).success).toBe(
     false,
   );
+});
+
+const moved = { kind: "moved", to: "p1", name: "Freelance" } as const;
+
+test.each([
+  [
+    "a link being decided and sent",
+    {
+      ...full,
+      ...open,
+      arrival: { asked: "https://acme.example/r", at: 50 },
+      sending: { to: "p1", at: 55 },
+    },
+  ],
+  ["a move under way", { ...full, ...open, leaving: { to: "closed", why: moved, closedAt: 30 } }],
+  ["a moved tab", { ...full, ...closed, why: moved }],
+])("reads %s back", (_, raw) => {
+  const original = structuredClone(raw);
+
+  expect(readSavedTab(raw)).toStrictEqual(original);
+  expect(raw).toStrictEqual(original);
 });

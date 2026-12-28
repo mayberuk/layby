@@ -2,8 +2,9 @@ import type { Condition, Rule, RuleGroup, Then } from "@layby/shared";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vite-plus/test";
+import type { OtherName } from "../../tabs/messages";
 import { RuleSentence } from "./RuleSentence";
-import { ACTION_WORDS, CONDITION_WORDS } from "./words";
+import { ACTION_WORDS, CONDITION_WORDS, profileOptions } from "./words";
 
 const groups: RuleGroup[] = [{ id: "g1", name: "Claude", color: "purple" }];
 
@@ -56,6 +57,44 @@ test.each([
   expect(read(markup([localhost], then))).toBe(`Site is localhost → ${result}`);
 });
 
+test.each([
+  ["acme", "Site is localhost → opens in Acme"],
+  ["gone", "Site is localhost → opens in a profile that's gone"],
+])("words a link rule for profile %s", (profile, sentence) => {
+  const rule: Rule = {
+    id: "r1",
+    when: "link",
+    any: false,
+    conditions: [localhost],
+    then: { profile },
+  };
+  const profiles: OtherName[] = [
+    { id: "here", name: "This profile" },
+    { id: "acme", name: "Acme" },
+  ];
+  const html = renderToStaticMarkup(createElement(RuleSentence, { rule, groups, profiles }));
+  expect(read(html).replaceAll("&#x27;", "'")).toBe(sentence);
+});
+
+test.each([
+  [[{ id: "here", name: "This profile" }], [{ value: "here", text: "This profile" }]],
+  [
+    [
+      { id: "here", name: "This profile" },
+      { id: "acme", name: "Acme" },
+    ],
+    [
+      { value: "here", text: "This profile" },
+      { value: "acme", text: "Acme" },
+    ],
+  ],
+] satisfies [OtherName[], { value: string; text: string }[]][])(
+  "offers exactly the available profiles %o",
+  (profiles, options) => {
+    expect(profileOptions(profiles)).toStrictEqual(options);
+  },
+);
+
 describe("two conditions", () => {
   const two: Condition[] = [
     { look: "site", value: "a.example" },
@@ -93,5 +132,6 @@ test("the editor's wording for each condition and action is the prototype's", ()
     "place it at the",
     "close it after",
     "never close it",
+    "open it in the profile",
   ]);
 });

@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. With its small helper installed, your Chrome profiles share one set of rules. Moving tabs between profiles and handling links from other apps aren't built yet.
+Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. With its small helper installed, your Chrome profiles share one set of rules, and links from other apps can open in the profile you choose. Moving tabs between profiles by hand isn't built yet.
 
 Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. A tab it closes for being unused loses any text typed in it.
 
@@ -43,3 +43,13 @@ vp install && vp run helper:install
 ```
 
 Then, in each profile, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder. Chrome runs the helper from this checkout, so run the command again if you move or delete it.
+
+## Open links in the right profile
+
+Set up the helper as above first.
+
+1. Open the Rules page in the profile that links from other apps open in now. Under **Links from other apps**, press **Turn on**. The switch is separate in each profile, so turn it on in every one that may get a link.
+2. Press **New link rule**, say which site or address it's for, pick the profile it opens in, and press **Done**.
+3. Click such a link in another app. It may show in the first profile for a moment, then opens in the one you chose.
+
+Without the helper, or if the other profile doesn't answer, the link stays where Chrome opened it.

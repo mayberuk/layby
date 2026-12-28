@@ -42,6 +42,7 @@ test("the extension has the id its key gives, and asks for no access to web page
     "storage",
     "tabGroups",
     "tabs",
+    "webNavigation",
   ]);
   for (const none of [
     "host_permissions",

@@ -328,3 +328,20 @@ describe("the current tab's line", () => {
     expect(describeCurrent(open("x", { url: "data:text/html,hi" }), newShared()).site).toBe(null);
   });
 });
+
+test.each([
+  [true, "Closes after 1 hour unused", "Closes today", ["Unused for 1 hour"]],
+  [undefined, "Closes after 3 days unused", "Later", []],
+])(
+  "with links on %s, a tab from another app is timed by the rules in use",
+  (linksOn, line, heading, overdue) => {
+    const shared = withRules({ ...rule({ close: HOUR }), when: "link" });
+    const fresh = open("Orders", { fromApp: true });
+    const old = open("Invoices", { fromApp: true, lastUsed: NOW - 2 * HOUR });
+
+    expect(describeCurrent(fresh, shared, linksOn).line).toBe(line);
+    expect(listed({ open: [fresh], shared, linksOn }).map(([title]) => title)).toEqual([heading]);
+    const week = input({ open: [old], shared, linksOn, installedAt: NOW - DAY });
+    expect(wouldHaveClosed(week)?.tabs.map(({ why }) => why)).toEqual(overdue);
+  },
+);
