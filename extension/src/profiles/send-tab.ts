@@ -7,8 +7,16 @@ import { isWebAddress } from "./receive";
 
 export type Sent = "moved" | "changed" | "gone" | "no-helper" | Exclude<Result, "done">;
 
-/** Call outside inTurn. The helper can take a minute to start the other profile. */
-export async function sendTab(keeper: Keeper, key: string, to: string): Promise<Sent> {
+/**
+ * Call outside inTurn. The helper can take a minute to start the other profile.
+ * Pass `decided`, the address the decision was about, when the person could have left it since.
+ */
+export async function sendTab(
+  keeper: Keeper,
+  key: string,
+  to: string,
+  decided?: string,
+): Promise<Sent> {
   const { store, profiles, sending } = keeper;
   const start = await keeper.inTurn(async () => {
     const { saved, live } = await keeper.sync();
@@ -16,6 +24,7 @@ export async function sendTab(keeper: Keeper, key: string, to: string): Promise<
     const shown = live.find((each) => each.tabId === tab?.tabId);
     if (!tab || !shown) return "gone";
     if (sending.has(key) || tab.url !== shown.url || !isWebAddress(tab.url)) return "changed";
+    if (decided !== undefined && tab.url !== decided) return "changed";
 
     const at = now();
     await store.write({ put: [{ ...tab, sending: { to, at } }] });

@@ -194,6 +194,23 @@ test("a new background forgets the pending send and ignores a late done", async 
   expect(await keeper.store.closed()).toEqual([]);
 });
 
+test("a page opened after the decision stays here, and only the address decided about is sent", async () => {
+  const { pretend, keeper, tab, opens, urls, record } = await begin();
+  const next = "https://acme.example/opened-by-hand";
+  await pretend.person.navigate(tab.tabId, next);
+  const sent = sendTab(keeper, tab.key, HOME, ACME);
+  await pretend.settle();
+  expect(opens()).toEqual([]);
+  expect(await sent).toBe("changed");
+  expect(urls()).toEqual([BIRCH, next]);
+  expect((await record())?.sending).toBeUndefined();
+  expect(await keeper.store.closed()).toEqual([]);
+
+  void sendTab(keeper, tab.key, HOME, next);
+  await pretend.settle();
+  expect(opens()).toMatchObject([{ to: HOME, url: next }]);
+});
+
 test("a changed fragment before done keeps the new address open", async () => {
   const { pretend, tab, waiting, record, urls, keeper } = await begin();
   const { sent, answer } = await waiting();
