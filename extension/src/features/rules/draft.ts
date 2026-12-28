@@ -80,7 +80,10 @@ export function addAction(draft: Draft, action: Action, firstProfile?: string): 
   return withRule(draft, { then: { ...then, ...added } });
 }
 
-export function changeAction(draft: Draft, change: Pick<Then, "place" | "close" | "profile">): Draft {
+export function changeAction(
+  draft: Draft,
+  change: Pick<Then, "place" | "close" | "profile">,
+): Draft {
   return withRule(draft, { then: { ...draft.rule.then, ...change } });
 }
 
