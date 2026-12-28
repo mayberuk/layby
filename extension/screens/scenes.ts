@@ -1,3 +1,4 @@
+import { newShared, type Rule, type Shared } from "@layby/shared";
 import type { ClosedTab, Why } from "../src/tabs/saved-tab";
 import type { PretendTab } from "../src/testing/pretend-chrome";
 
@@ -16,7 +17,11 @@ export type Scene = {
   type?: string;
   /** The popup's first read of the database fails. */
   unreadable?: boolean;
-  /** Text the popup holds once it shows what the scene is for. */
+  /** Shows the Rules page with these rules, rather than the popup. */
+  rules?: Shared;
+  /** What the Rules page is asked to open, such as "rule=…". */
+  at?: string;
+  /** Text the screen holds once it shows what the scene is for. */
   shows: string;
 };
 
@@ -85,6 +90,67 @@ const old = [
   },
 ];
 
+const site = (value: string) => ({ look: "site" as const, value });
+const tabRule = (
+  id: string,
+  conditions: Rule["conditions"],
+  then: Rule["then"],
+  any = false,
+): Rule => ({ id, when: "tab", any, conditions, then });
+
+const payRequests = {
+  look: "address" as const,
+  value: "gitlab.acme.example/pay/*",
+  example: "gitlab.acme.example/pay/471",
+};
+
+const everydayRules: Shared = {
+  ...newShared(),
+  groups: [
+    { id: "reviews", name: "Reviews", color: "orange" },
+    { id: "claude", name: "Claude", color: "purple" },
+    { id: "reading", name: "Reading", color: "blue" },
+    { id: "errands", name: "Errands", color: "pink" },
+  ],
+  order: ["reviews", "claude", "reading", "errands", "other", "dormant"],
+  rules: [
+    tabRule("reviews", [payRequests], { group: "reviews", close: 3 * DAY }),
+    tabRule("claude", [site("localhost")], { group: "claude", close: 12 * HOUR }),
+    tabRule(
+      "reading",
+      [site("docs.example.com"), site("pgnotes.example")],
+      { group: "reading", close: 14 * DAY },
+      true,
+    ),
+    tabRule("errands", [{ look: "title", value: "on sale" }], { group: "errands", close: 3 * DAY }),
+    tabRule("search", [site("search.example")], { close: 2 * HOUR }),
+    tabRule("calendar", [site("calendar.example")], { pin: true }),
+  ],
+};
+
+const editedRules: Shared = {
+  ...everydayRules,
+  rules: everydayRules.rules.map((rule) =>
+    rule.id === "reviews"
+      ? { ...rule, any: true, conditions: [payRequests, { look: "title", value: "retry" }] }
+      : rule,
+  ),
+};
+
+const longName = "Every review of the quarterly retry budget ".repeat(3);
+const longRules: Shared = {
+  ...everydayRules,
+  groups: [{ id: "reviews", name: longName, color: "orange" }],
+  order: ["reviews", "other", "dormant"],
+  rules: [
+    tabRule(
+      "long",
+      [{ look: "address", value: `acme.example/${"a-very-long-path-segment".repeat(6)}/*` }],
+      { group: "reviews", close: 3 * DAY },
+    ),
+  ],
+};
+
 // The second window's tab is in front there, so it counts as used now.
 const everyday = [[current, ...others, goBackoff], [timePackage]];
 
@@ -142,6 +208,35 @@ export const scenes: Record<string, Scene> = {
     closed: closedTabs(old),
     press: ["Closed tabs", "Connection pool limits"],
     shows: "is open again.",
+  },
+  rules: { windows: everyday, closed: closedTabs(old), rules: everydayRules, shows: "Tab order" },
+  "rule-editor": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: editedRules,
+    at: "rule=reviews",
+    shows: "Idempotency keys",
+  },
+  "rule-new": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: everydayRules,
+    press: ["New tab rule"],
+    shows: "Start from a tab",
+  },
+  "rule-pin": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: everydayRules,
+    at: "rule=calendar",
+    shows: "Pinned tabs come first",
+  },
+  "rules-empty": { windows: everyday, closed: [], rules: newShared(), shows: "Tab order" },
+  "rules-long": {
+    windows: everyday,
+    closed: closedTabs(old),
+    rules: longRules,
+    shows: "Tab order",
   },
 };
 

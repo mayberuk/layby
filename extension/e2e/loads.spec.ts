@@ -4,7 +4,7 @@ import { expect, test } from "./extension.ts";
 
 const firstThing = {
   popup: { role: "textbox", name: "Find any tab, open or closed" },
-  rules: { role: "heading", name: "Layby" },
+  rules: { role: "heading", name: "Rules" },
 } as const;
 
 for (const [page, { role, name }] of Object.entries(firstThing)) {

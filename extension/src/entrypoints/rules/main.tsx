@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { Brand } from "../../ui/Brand";
 import "../../ui/base.css";
+import { RulesPage } from "./RulesPage";
 
-createRoot(document.getElementById("root")!).render(<Brand />);
+createRoot(document.getElementById("root")!).render(<RulesPage />);

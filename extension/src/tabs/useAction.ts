@@ -1,3 +1,4 @@
+import type { Edit } from "@layby/shared";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "../chrome/messages";
@@ -10,6 +11,29 @@ const PROBLEMS: Record<Problem, string> = {
   "not-saved": "That couldn’t be saved, so nothing changed.",
   failed: "That didn’t work. Try again.",
 };
+
+function editDone(edit: Edit): string {
+  switch (edit.type) {
+    case "delete-rule":
+      return "Rule deleted.";
+    case "move-rule":
+      return "Rule moved.";
+    case "order":
+      return "Tab order saved.";
+    case "limits":
+      return "Time limits saved.";
+    case "links-join":
+      return "Links setting saved.";
+    case "batch":
+      return edit.edits.some(({ type }) => type === "delete-rule")
+        ? "Rule deleted."
+        : "Rule saved.";
+    case "save-rule":
+    case "pin-site":
+    case "rename-group":
+      return "Rule saved.";
+  }
+}
 
 const failed: Answer = { ok: false, problem: "failed" };
 // A Chrome call can hang for good, and every later press waits on this one.
@@ -42,10 +66,14 @@ export function useAction() {
       const retry = sent?.do === "undo" && answer.problem !== "gone" ? sent.id : null;
       next = { text: PROBLEMS[answer.problem], undo: retry };
     } else if (answer.undo !== null) next = { text: done, undo: answer.undo };
+    // An edit that changed nothing leaves the last change's Undo on offer.
+    const isUnchanged = answer.ok && answer.undo === null && (asked as Ask | null)?.do === "edit";
     // Rendered before returning, so that the caller can move the focus to Undo.
-    flushSync(() => setShown(next));
+    flushSync(() => setShown((last) => (isUnchanged && last?.undo ? last : next)));
     return answer.ok;
   }
 
-  return { shown, run, hide: () => setShown(null) };
+  const edit = (change: Edit) => run(() => ({ do: "edit", edit: change }), editDone(change));
+
+  return { shown, run, edit, hide: () => setShown(null) };
 }

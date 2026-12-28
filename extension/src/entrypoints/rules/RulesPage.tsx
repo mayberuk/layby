@@ -1,0 +1,252 @@
+import type { Edit, Shared } from "@layby/shared";
+import { Plus } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { OrderChips } from "../../features/order/OrderChips";
+import { AnyOtherTab } from "../../features/rules/AnyOtherTab";
+import { type Editing, RuleList } from "../../features/rules/RuleList";
+import { useAction } from "../../tabs/useAction";
+import { useSettings } from "../../tabs/useSettings";
+import { useClosedTabs, useTabs } from "../../tabs/useTabs";
+import { Button } from "../../ui/Button";
+import { Message } from "../../ui/Message";
+import { Section } from "../../ui/Section";
+import css from "./RulesPage.module.css";
+
+function onHashChange(listener: () => void): () => void {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
+const isEditor = (editing: Editing) => editing !== null && editing !== "start";
+
+const storedRule = (shared: Shared, editing: Editing) =>
+  JSON.stringify(
+    editing !== null && editing !== "start" && "rule" in editing
+      ? shared.rules.find(({ id }) => id === editing.rule)
+      : null,
+  );
+
+const NEW_RULE = "[data-new] button";
+
+/** Where the focus goes once an edit is undone. */
+function placeOf(edit: Edit, shared: Shared): string {
+  const row = (id: string) => `[data-rule="${CSS.escape(id)}"]`;
+  switch (edit.type) {
+    case "save-rule":
+      // Undoing a new rule takes its row away.
+      return shared.rules.some(({ id }) => id === edit.rule.id) ? row(edit.rule.id) : NEW_RULE;
+    case "delete-rule":
+    case "move-rule":
+    case "rename-group":
+      return row(edit.id);
+    case "order":
+      return "[data-order] button";
+    case "limits":
+      return '[aria-label="Dormant after"]';
+    case "links-join":
+      return "input[type=checkbox]";
+    case "pin-site":
+      return NEW_RULE;
+    case "batch": {
+      const main = edit.edits.find(({ type }) => type === "save-rule" || type === "delete-rule");
+      return main ? placeOf(main, shared) : NEW_RULE;
+    }
+  }
+}
+
+export function RulesPage() {
+  const settings = useSettings();
+  const view = useTabs();
+  const [editing, setEditing] = useState<Editing>(null);
+  const closed = useClosedTabs(isEditor(editing));
+  const { shown, run, edit } = useAction();
+  const address = useSyncExternalStore(onHashChange, () => location.hash);
+
+  const page = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The edit the rule list has just handed over, until it says whether to close. */
+  const handed = useRef<Promise<boolean> | null>(null);
+  /** What to open once the open editor has saved. */
+  const wanted = useRef<Editing>(null);
+  const openedAs = useRef({ editing: "", rule: "" });
+  const undoPlace = useRef("");
+  const returnTo = useRef<string | null>(null);
+  const wasEditing = useRef(false);
+  const isRetrying = useRef(false);
+
+  const shared = settings.status === "ready" ? settings.settings.shared : null;
+  const isReady = shared !== null && view.status === "ready";
+  const isFailed = settings.status === "failed" || view.status === "failed";
+
+  const find = (selector: string) => page.current?.querySelector<HTMLElement>(selector);
+  const doneButton = () =>
+    [...(page.current?.querySelectorAll<HTMLElement>("[data-tabs] li button") ?? [])].find(
+      (button) => button.textContent === "Done",
+    );
+
+  async function send(change: Edit): Promise<boolean> {
+    const place = shared ? placeOf(change, shared) : NEW_RULE;
+    const isDone = await edit(change);
+    if (isDone) undoPlace.current = place;
+    return isDone;
+  }
+
+  function onListEdit(change: Edit) {
+    handed.current = send(change);
+    // A move is handed over without a close after it.
+    queueMicrotask(() => (handed.current = null));
+  }
+
+  // The list closes its editor as soon as it hands over an edit, so the page waits for the answer,
+  // and saves the open editor before another takes its place, to keep the draft if that fails.
+  function onEditing(next: Editing) {
+    const sent = handed.current;
+    handed.current = null;
+    if (next === null) {
+      const after = wanted.current;
+      wanted.current = null;
+      if (!sent) setEditing(after);
+      else void sent.then((isSaved) => isSaved && setEditing(after));
+      return;
+    }
+    if (JSON.stringify(next) === JSON.stringify(editing)) return;
+    // Done on an untouched editor would write its old rule over a newer one from another window.
+    const isOutdated = shared !== null && storedRule(shared, editing) !== openedAs.current.rule;
+    const done = isEditor(editing) && !isOutdated ? doneButton() : undefined;
+    if (done) {
+      wanted.current = next;
+      done.click();
+    } else setEditing(next);
+  }
+
+  function undo(id: string) {
+    const place = undoPlace.current;
+    const done = doneButton();
+    const target = done ?? find(place);
+    (target ?? find(NEW_RULE))?.focus();
+    // The row an undo brings back isn't there yet.
+    returnTo.current = target ? null : place;
+    void run(() => ({ do: "undo", id }), "");
+  }
+
+  function retry() {
+    isRetrying.current = true;
+    if (settings.status === "failed") settings.retry();
+    if (view.status === "failed") view.retry();
+  }
+
+  useEffect(() => {
+    // The second test stops a later render from opening it again.
+    if (!address || !location.hash || !shared || view.status !== "ready") return;
+    history.replaceState(null, "", location.pathname + location.search);
+    const asked = new URLSearchParams(address.slice(1));
+    const rule = shared.rules.find(({ id, when }) => id === asked.get("rule") && when === "tab");
+    const tab = view.open.find(({ key }) => key === asked.get("tab"));
+    if (rule) onEditing({ rule: rule.id });
+    else if (tab) onEditing({ from: tab.key });
+  });
+
+  // After the rule list's own effect, which moves the focus to a closed editor's row.
+  useLayoutEffect(() => {
+    if (isRetrying.current && (isReady || isFailed)) {
+      isRetrying.current = false;
+      heading.current?.focus();
+    }
+    const back = returnTo.current && find(returnTo.current);
+    if (back) {
+      back.focus();
+      returnTo.current = null;
+    }
+    if (wasEditing.current && editing === null && document.activeElement === document.body) {
+      find(NEW_RULE)?.focus();
+    }
+    wasEditing.current = isEditor(editing);
+    const key = JSON.stringify(editing);
+    if (shared && openedAs.current.editing !== key) {
+      openedAs.current = { editing: key, rule: storedRule(shared, editing) };
+    }
+  });
+
+  return (
+    <main ref={page} className={css.page} data-rules>
+      <h1 ref={heading} className={css.title} tabIndex={-1}>
+        Rules
+      </h1>
+      {isFailed ? (
+        <div className={css.failed}>
+          <p role="alert">Layby couldn’t read your rules.</p>
+          <Button onClick={retry}>Try again</Button>
+        </div>
+      ) : (
+        shared &&
+        view.status === "ready" && (
+          <>
+            <p className={css.lead}>If two rules disagree, the higher one wins.</p>
+            <div data-tabs>
+              <Section
+                title="Tabs"
+                action={
+                  <span data-new>
+                    <Button
+                      icon={<Plus size={16} aria-hidden="true" />}
+                      onClick={() => onEditing("start")}
+                    >
+                      New tab rule
+                    </Button>
+                  </span>
+                }
+              >
+                <RuleList
+                  kind="tab"
+                  shared={shared}
+                  tabs={view.open}
+                  closed={closed}
+                  editing={editing}
+                  onEditing={onEditing}
+                  onEdit={onListEdit}
+                  rest={
+                    <AnyOtherTab
+                      shared={shared}
+                      tabs={view.open}
+                      onEdit={(one) => void send(one)}
+                    />
+                  }
+                />
+                <label className={css.check}>
+                  <input
+                    type="checkbox"
+                    checked={shared.linksJoinGroup}
+                    onChange={(event) =>
+                      void send({ type: "links-join", on: event.target.checked })
+                    }
+                  />
+                  Links join the group of the tab that opened them
+                </label>
+              </Section>
+            </div>
+            <div data-order>
+              <Section
+                title="Tab order"
+                note="Drag to reorder, or use the arrow keys. Dragging a group in the tab bar works too."
+              >
+                <OrderChips
+                  order={shared.order}
+                  groups={shared.groups}
+                  onOrder={(order) => void send({ type: "order", order })}
+                />
+              </Section>
+            </div>
+          </>
+        )
+      )}
+      {shown && (
+        <div className={css.message}>
+          <Message
+            text={shown.text}
+            onUndo={shown.undo === null ? undefined : () => undo(shown.undo!)}
+          />
+        </div>
+      )}
+    </main>
+  );
+}

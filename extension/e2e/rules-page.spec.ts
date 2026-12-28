@@ -1,0 +1,823 @@
+import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { expect, test } from "./extension.ts";
+import { putClosed } from "./saved.ts";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+const siteRule = (id: string, value: string) => ({
+  id,
+  when: "tab",
+  any: false,
+  conditions: [{ look: "site", value }],
+  then: { close: DAY },
+});
+const TWO_RULES = [siteRule("one", "one.example"), siteRule("two", "two.example")];
+const GROUPS = [
+  { id: "r", name: "Reviews", color: "orange" },
+  { id: "c", name: "Claude", color: "purple" },
+];
+const WITH_GROUPS = { groups: GROUPS, order: ["r", "c", "other", "dormant"] };
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const newRule = (page: Page) => button(page, "New tab rule");
+const done = (page: Page) => button(page, "Done");
+const undo = (page: Page) => button(page, "Undo");
+const rows = (page: Page) => page.locator("[data-rule]");
+const row = (page: Page, text: string) => rows(page).filter({ hasText: text });
+const siteBox = (page: Page) => page.getByRole("textbox", { name: "Value for “site is”" });
+const dropdown = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
+const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
+const chip = (page: Page, name: string) =>
+  page.getByRole("button", { name: new RegExp(`^${name},`) });
+const chips = (page: Page) =>
+  page
+    .locator("button[draggable=true]")
+    .evaluateAll((found) => found.map((each) => each.getAttribute("title")));
+const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+
+/** A change made before the last one is answered is ignored, so this waits for the answer. */
+async function undoLast(page: Page) {
+  await undo(page).click();
+  await expect(undo(page)).toHaveCount(0);
+}
+
+async function choose(page: Page, name: string, value: string) {
+  await dropdown(page, name).click();
+  await option(page, value).click();
+}
+
+async function openRules(context: BrowserContext, origin: string, changes?: object) {
+  const page = await context.newPage();
+  await page.goto(`${origin}/rules.html`);
+  await expect(newRule(page)).toBeVisible();
+  if (changes) await seed(page, changes);
+  return page;
+}
+
+/** Changes what's stored, as another window would. */
+async function seed(page: Page, changes: object) {
+  await page.evaluate(async (next) => {
+    const { settings } = await chrome.storage.local.get<{ settings: { shared: object } }>(
+      "settings",
+    );
+    await chrome.storage.local.set({
+      settings: { ...settings, shared: { ...settings.shared, ...next } },
+    });
+    new BroadcastChannel("layby").postMessage("settings");
+  }, changes);
+}
+
+type Stored = {
+  rules: { id: string; conditions: { value: string }[] }[];
+  order: string[];
+  dormantAfter: number | null;
+  closeAfter: number | null;
+  linksJoinGroup: boolean;
+};
+
+const stored = (page: Page) =>
+  page.evaluate(
+    async () =>
+      (await chrome.storage.local.get<{ settings: { shared: Stored } }>("settings")).settings
+        .shared,
+  );
+const values = async (page: Page) =>
+  (await stored(page)).rules.map((rule) => rule.conditions[0]!.value);
+
+/** A page at a made-up address, answered here so that nothing is asked of the network. */
+async function visit(context: BrowserContext, address: string, title: string) {
+  await context.route(`https://${address}`, (route) =>
+    route.fulfill({ contentType: "text/html", body: `<title>${title}</title>` }),
+  );
+  const page = await context.newPage();
+  await page.goto(`https://${address}`);
+  return page;
+}
+
+async function focusShows(page: Page) {
+  await expect(page.locator(":focus")).toBeInViewport();
+}
+
+async function tabTo(page: Page, target: Locator) {
+  await expect(target).toBeVisible();
+  for (let presses = 0; presses < 60; presses++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+    await focusShows(page);
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Holds back every later read of the database until `release` is called. */
+async function holdReads(page: Page) {
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("layby");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const tabs = database.transaction("tabs", "readwrite").objectStore("tabs");
+    let isHeld = true;
+    const hold = () => {
+      if (isHeld) tabs.count().onsuccess = hold;
+    };
+    hold();
+    (globalThis as unknown as { release: () => void }).release = () => {
+      isHeld = false;
+      database.close();
+    };
+  });
+}
+const release = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { release: () => void }).release());
+
+test(
+  "make, edit, move and delete a rule by mouse, each with undo",
+  { tag: "@smoke" },
+  async ({ context, origin }) => {
+    const page = await openRules(context, origin, { rules: TWO_RULES });
+    await expect(rows(page)).toHaveCount(2);
+
+    await newRule(page).click();
+    await button(page, "Start blank").click();
+    await siteBox(page).fill("acme.example");
+    await choose(page, "Add an action", "Close it after");
+    await done(page).click();
+
+    await expect(status(page, "Rule saved.")).toBeVisible();
+    await expect(done(page)).toHaveCount(0);
+    await expect.poll(() => values(page)).toEqual(["acme.example", "one.example", "two.example"]);
+    await expect(row(page, "acme.example")).toContainText("closes after 3 days");
+    await undoLast(page);
+    await expect.poll(() => values(page)).toEqual(["one.example", "two.example"]);
+    await expect(rows(page)).toHaveCount(2);
+
+    await row(page, "one.example").click();
+    await siteBox(page).fill("uno.example");
+    await done(page).click();
+    await expect(status(page, "Rule saved.")).toBeVisible();
+    await expect(row(page, "uno.example")).toBeVisible();
+    await undoLast(page);
+    await expect.poll(() => values(page)).toEqual(["one.example", "two.example"]);
+
+    await row(page, "two.example").click();
+    await button(page, "Move up").click();
+    await expect(status(page, "Rule moved.")).toBeVisible();
+    await expect.poll(() => values(page)).toEqual(["two.example", "one.example"]);
+    // Done changes nothing more, so Undo for the move stays on offer.
+    await done(page).click();
+    await expect(done(page)).toHaveCount(0);
+    await expect(status(page, "Rule moved.")).toBeVisible();
+    await undoLast(page);
+    await expect.poll(() => values(page)).toEqual(["one.example", "two.example"]);
+
+    await row(page, "one.example").click();
+    await button(page, "Delete").click();
+    await expect(status(page, "Rule deleted.")).toBeVisible();
+    await expect(rows(page)).toHaveCount(1);
+    await undoLast(page);
+    await expect(rows(page)).toHaveCount(2);
+    await expect.poll(() => values(page)).toEqual(["one.example", "two.example"]);
+  },
+);
+
+test("the keyboard makes, edits, orders, deletes and undoes, with focus always on view", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { ...WITH_GROUPS, rules: TWO_RULES });
+  await expect(rows(page)).toHaveCount(2);
+
+  await tabTo(page, newRule(page));
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "Start blank"));
+  await page.keyboard.press("Enter");
+  await focusShows(page);
+  await tabTo(page, siteBox(page));
+  await page.keyboard.type("acme.example");
+  await tabTo(page, dropdown(page, "Add an action"));
+  await page.keyboard.press("Enter");
+  await expect(option(page, "Put it in the group")).toHaveCount(0);
+  for (let presses = 0; presses < 5; presses++) {
+    const item = option(page, "Close it after");
+    if (await item.evaluate((element) => element === document.activeElement)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("Enter");
+  await expect(dropdown(page, "Time unused")).toBeVisible();
+  await tabTo(page, done(page));
+  await page.keyboard.press("Enter");
+  await expect(row(page, "acme.example")).toBeFocused();
+  await focusShows(page);
+
+  await tabTo(page, undo(page));
+  await page.keyboard.press("Enter");
+  await expect(undo(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(2);
+  await focusShows(page);
+
+  await tabTo(page, row(page, "one.example"));
+  await page.keyboard.press("Enter");
+  await tabTo(page, siteBox(page));
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("uno.example");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "uno.example")).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "Move down"));
+  await page.keyboard.press("Enter");
+  await expect(status(page, "Rule moved.")).toBeVisible();
+  await focusShows(page);
+  await page.keyboard.press("Escape");
+  await expect(row(page, "uno.example")).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "Delete"));
+  await page.keyboard.press("Enter");
+  await expect(status(page, "Rule deleted.")).toBeVisible();
+  await expect(row(page, "two.example")).toBeFocused();
+  await tabTo(page, undo(page));
+  await page.keyboard.press("Enter");
+  await expect(undo(page)).toHaveCount(0);
+  await expect(row(page, "uno.example")).toBeFocused();
+
+  await tabTo(page, chip(page, "Reviews"));
+  await page.keyboard.press("ArrowRight");
+  await expect(status(page, "Tab order saved.")).toBeVisible();
+  await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
+  await expect(chip(page, "Reviews")).toBeFocused();
+  await tabTo(page, undo(page));
+  await page.keyboard.press("Enter");
+  await expect.poll(() => chips(page)).toEqual(["Reviews", "Claude", "Other tabs", "Dormant"]);
+  await focusShows(page);
+});
+
+test("the message sits at the bottom of the window, clear of whatever is focused", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.getByRole("checkbox").click();
+  const message = status(page, "Links setting saved.");
+  await expect(message).toBeVisible();
+  const box = (await message.boundingBox())!;
+  expect(box.y + box.height).toBeGreaterThan(1000 - 60);
+
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await seed(page, {
+    rules: Array.from({ length: 8 }, (_, at) => siteRule(`r${at}`, `${at}.example`)),
+  });
+  await expect(rows(page)).toHaveCount(8);
+  await newRule(page).focus();
+  for (let presses = 0; presses < 12; presses++) {
+    await page.keyboard.press("Tab");
+    const isOnView = await page.evaluate(() => {
+      const focused = document.activeElement!;
+      const { x, y, width, height } = focused.getBoundingClientRect();
+      return focused.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    expect(isOnView, `after ${presses + 1} presses`).toBe(true);
+  }
+});
+
+test("deleting the only rule leaves the focus on view", async ({ context, origin }) => {
+  const page = await openRules(context, origin, { rules: [siteRule("one", "one.example")] });
+  await row(page, "one.example").press("Enter");
+  await button(page, "Delete").press("Enter");
+
+  await expect(rows(page)).toHaveCount(0);
+  await expect(newRule(page)).toBeFocused();
+});
+
+test("a rule with no value, or nothing to do, isn't saved", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+
+  for (const site of ["", "acme.example"]) {
+    await newRule(page).click();
+    await button(page, "Start blank").click();
+    if (site) await siteBox(page).fill(site);
+    else await choose(page, "Add an action", "Close it after");
+    await done(page).click();
+
+    await expect(done(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(undo(page)).toHaveCount(0);
+    await focusShows(page);
+    expect((await stored(page)).rules).toEqual([]);
+  }
+});
+
+test("a rule started from a tab has its address", async ({ context, origin }) => {
+  await visit(context, "acme.example/pay/471", "Pay 471");
+  const page = await openRules(context, origin);
+
+  await newRule(page).click();
+  await expect(page.getByRole("heading", { name: "Start from a tab" })).toBeVisible();
+  await page.getByRole("button", { name: /Pay 471/ }).click();
+  await expect(button(page, "anything")).toBeVisible();
+  await done(page).click();
+
+  await expect(row(page, "acme.example/pay/*")).toBeFocused();
+  await expect(status(page, "Rule saved.")).toBeVisible();
+  expect(await values(page)).toEqual(["acme.example/pay/*"]);
+});
+
+test("the address opens the right editor, and is then cleared", async ({ context, origin }) => {
+  await visit(context, "acme.example/pay/471", "Pay 471");
+  const first = await openRules(context, origin, { rules: TWO_RULES });
+  const key = await first.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("layby");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const all = database.transaction("tabs").objectStore("tabs").getAll();
+    await new Promise((resolve) => (all.onsuccess = resolve));
+    database.close();
+    return (all.result as { key: string; url: string }[]).find(({ url }) =>
+      url.endsWith("/pay/471"),
+    )!.key;
+  });
+  const goTo = (page: Page, hash: string) =>
+    page.evaluate((next) => {
+      location.hash = next;
+    }, hash);
+  const hashOf = (page: Page) => page.evaluate(() => location.hash);
+
+  const page = await context.newPage();
+  await page.goto(`${origin}/rules.html#rule=two`);
+  await expect(siteBox(page)).toHaveValue("two.example");
+  await expect.poll(() => hashOf(page)).toBe("");
+
+  await goTo(page, "#rule=one");
+  await expect(siteBox(page)).toHaveValue("one.example");
+  await expect(done(page)).toHaveCount(1);
+  await expect.poll(() => hashOf(page)).toBe("");
+
+  await goTo(page, `#tab=${key}`);
+  await expect(button(page, "anything")).toBeVisible();
+  await expect.poll(() => hashOf(page)).toBe("");
+
+  for (const unknown of ["#rule=nothing", "#tab=nothing"]) {
+    const plain = await context.newPage();
+    await plain.goto(`${origin}/rules.html${unknown}`);
+    await expect(newRule(plain)).toBeVisible();
+    await expect.poll(() => hashOf(plain)).toBe("");
+    await expect(done(plain)).toHaveCount(0);
+    await expect(plain.getByRole("heading", { name: "Start from a tab" })).toHaveCount(0);
+  }
+});
+
+test("a change in another window shows without a reload", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+  const other = await openRules(context, origin);
+
+  await seed(other, { ...WITH_GROUPS, rules: TWO_RULES });
+  await choose(other, "Dormant after", "20 minutes");
+
+  await expect(rows(page)).toHaveCount(2);
+  await expect.poll(() => chips(page)).toEqual(["Reviews", "Claude", "Other tabs", "Dormant"]);
+  await expect(dropdown(page, "Dormant after")).toHaveText("20 minutes");
+
+  await chip(other, "Claude").press("ArrowLeft");
+  await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
+});
+
+test("closes after always stays longer than dormant after", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+  const dormant = dropdown(page, "Dormant after");
+  const closes = dropdown(page, "Closes after");
+  const offered = async () => {
+    await closes.click();
+    await expect(page.getByRole("option").first()).toBeVisible();
+    const options = await page.getByRole("option").allTextContents();
+    await page.keyboard.press("Escape");
+    return options;
+  };
+
+  await choose(page, "Dormant after", "1 day");
+  await expect(status(page, "Time limits saved.")).toBeVisible();
+  await expect(closes).toHaveText("3 days");
+
+  await choose(page, "Dormant after", "3 days");
+  await expect(closes).toHaveText("2 weeks");
+  expect(await offered()).toEqual(["2 weeks", "never"]);
+  await undoLast(page);
+  await expect(dormant).toHaveText("1 day");
+  await expect(closes).toHaveText("3 days");
+
+  await choose(page, "Dormant after", "2 weeks");
+  await expect(closes).toHaveText("never");
+  expect(await offered()).toEqual(["never"]);
+
+  await choose(page, "Dormant after", "never");
+  await expect(dormant).toHaveText("never");
+  expect(await offered()).toEqual([
+    "20 minutes",
+    "2 hours",
+    "12 hours",
+    "1 day",
+    "3 days",
+    "2 weeks",
+    "never",
+  ]);
+  await choose(page, "Closes after", "20 minutes");
+  await expect
+    .poll(async () => {
+      const { dormantAfter, closeAfter } = await stored(page);
+      return [dormantAfter, closeAfter];
+    })
+    .toEqual([null, 20 * 60_000]);
+});
+
+test("any other tab counts the tabs no rule matches", async ({ context, origin }) => {
+  await visit(context, "one.example/a", "Matched");
+  await visit(context, "else.example/b", "Unmatched");
+  const page = await openRules(context, origin, { rules: [siteRule("one", "one.example")] });
+  const all = await page.evaluate(async () => (await chrome.tabs.query({})).length);
+
+  await expect(page.getByRole("listitem").filter({ hasText: "Any other tab" })).toContainText(
+    `${all - 1} open`,
+  );
+  await expect(row(page, "one.example")).toContainText("1 open");
+});
+
+test("the links setting is saved at once, with undo", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+  const box = page.getByRole("checkbox", {
+    name: "Links join the group of the tab that opened them",
+  });
+
+  await box.click();
+  await expect(status(page, "Links setting saved.")).toBeVisible();
+  await expect(box).toBeChecked();
+  expect((await stored(page)).linksJoinGroup).toBe(true);
+  await undoLast(page);
+  await expect(box).not.toBeChecked();
+});
+
+test("a chip moved by drag or by arrow keys is saved", async ({ context, origin }) => {
+  const page = await openRules(context, origin, WITH_GROUPS);
+  const order = async () => (await stored(page)).order;
+
+  await chip(page, "Claude").dragTo(chip(page, "Reviews"));
+  await expect(status(page, "Tab order saved.")).toBeVisible();
+  await expect.poll(order).toEqual(["c", "r", "other", "dormant"]);
+  await page.reload();
+  await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
+
+  await chip(page, "Claude").press("ArrowRight");
+  await expect.poll(order).toEqual(["r", "c", "other", "dormant"]);
+});
+
+test("the page has only the tab rules and their order", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+
+  await expect(page.getByRole("heading")).toHaveText(["Rules", "Tabs", "Tab order"]);
+  await expect(page.getByText("If two rules disagree, the higher one wins.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("listitem")).toContainText("Any other tab");
+  await expect(newRule(page)).toBeVisible();
+  await expect(page.getByText(/Links from other apps|Close these sooner|profile/)).toHaveCount(0);
+});
+
+test("while the rules are loading only the heading shows", async ({ context, origin }) => {
+  const holder = await openRules(context, origin);
+  await holdReads(holder);
+  const page = await context.newPage();
+  await page.goto(`${origin}/rules.html`);
+
+  await expect(page.getByRole("heading")).toHaveText(["Rules"]);
+  await expect(page.locator("main")).toHaveText("Rules");
+  await release(holder);
+  await expect(newRule(page)).toBeVisible();
+});
+
+for (const [what, part] of [
+  ["the settings can't be read", "storage"],
+  ["the background code is missing", "background"],
+] as const) {
+  test(`when ${what} it says so, and Try again reads them again`, async ({ context, origin }) => {
+    const page = await context.newPage();
+    await page.addInitScript((broken) => {
+      const state = globalThis as unknown as { isBroken: boolean };
+      state.isBroken = true;
+      const api = (broken === "storage" ? chrome.storage.local : chrome.runtime) as unknown as {
+        [name: string]: (...args: unknown[]) => Promise<unknown>;
+      };
+      const name = broken === "storage" ? "get" : "sendMessage";
+      const real = api[name]!.bind(api);
+      api[name] = (...args) =>
+        state.isBroken ? Promise.reject(new Error("Gone.")) : real(...args);
+    }, part);
+    await page.goto(`${origin}/rules.html`);
+
+    await expect(page.getByRole("alert")).toHaveText("Layby couldn’t read your rules.");
+    await expect(newRule(page)).toHaveCount(0);
+    // In one step, because a change announced meanwhile would read again and remove the button.
+    await button(page, "Try again").evaluate((tryAgain: HTMLElement) => {
+      (globalThis as unknown as { isBroken: boolean }).isBroken = false;
+      tryAgain.click();
+    });
+
+    await expect(newRule(page)).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await focusShows(page);
+  });
+}
+
+test("a failed save says why and keeps the editor and its draft", async ({ context, origin }) => {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const state = globalThis as unknown as { answer: string; unanswered: number };
+    state.unanswered = 0;
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime) as (
+      m: unknown,
+    ) => Promise<unknown>;
+    chrome.runtime.sendMessage = ((message: { do: string }) => {
+      if (message.do !== "edit" || !state.answer) return real(message);
+      if (state.answer === "never") {
+        state.unanswered++;
+        return new Promise(() => {});
+      }
+      return state.answer === "lost"
+        ? Promise.reject(new Error("No answer."))
+        : Promise.resolve({ ok: false, problem: "not-saved" });
+    }) as typeof chrome.runtime.sendMessage;
+  });
+  const answer = (how: string) =>
+    page.evaluate((next) => {
+      (globalThis as unknown as { answer: string }).answer = next;
+    }, how);
+  await page.goto(`${origin}/rules.html`);
+  await expect(newRule(page)).toBeVisible();
+  await seed(page, { rules: TWO_RULES });
+  await row(page, "one.example").click();
+  await siteBox(page).fill("uno.example");
+
+  await answer("refused");
+  await done(page).click();
+  await expect(status(page, "That couldn’t be saved, so nothing changed.")).toBeVisible();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+
+  await page.clock.install();
+  await answer("never");
+  await done(page).click();
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { unanswered: number }).unanswered))
+    .toBe(1);
+  await page.clock.fastForward(10_000);
+  await expect(status(page, "That didn’t work. Try again.")).toBeVisible();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+
+  await answer("refused");
+  await done(page).click();
+  await expect(status(page, "That couldn’t be saved, so nothing changed.")).toBeVisible();
+
+  await answer("lost");
+  await done(page).click();
+  await expect(status(page, "That didn’t work. Try again.")).toBeVisible();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+
+  await row(page, "two.example").click();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+  await button(page, "Delete").click();
+  await expect(siteBox(page)).toHaveValue("uno.example");
+  expect(await values(page)).toEqual(["one.example", "two.example"]);
+
+  await answer("");
+  await row(page, "two.example").click();
+  await expect(siteBox(page)).toHaveValue("two.example");
+  await expect.poll(() => values(page)).toEqual(["uno.example", "two.example"]);
+});
+
+test("a draft is kept while another window changes or deletes its rule", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  const other = await openRules(context, origin);
+
+  await row(page, "one.example").click();
+  await siteBox(page).fill("mine.example");
+  await seed(other, { rules: [siteRule("one", "theirs.example"), TWO_RULES[1]] });
+  await expect(siteBox(page)).toHaveValue("mine.example");
+  await done(page).click();
+  await expect.poll(() => values(page)).toEqual(["mine.example", "two.example"]);
+
+  await row(page, "two.example").click();
+  await siteBox(page).fill("kept.example");
+  await seed(other, { rules: [siteRule("one", "mine.example")] });
+  await expect(rows(page)).toHaveCount(1);
+  await expect(siteBox(page)).toHaveValue("kept.example");
+  await done(page).click();
+  await expect.poll(() => values(page)).toEqual(["kept.example", "mine.example"]);
+});
+
+test("opening another rule doesn't undo a newer change to an untouched one", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  await row(page, "one.example").click();
+  await seed(page, { rules: [siteRule("one", "theirs.example"), TWO_RULES[1]] });
+  await expect.poll(() => values(page)).toEqual(["theirs.example", "two.example"]);
+
+  await row(page, "two.example").click();
+
+  await expect(siteBox(page)).toHaveValue("two.example");
+  await expect(row(page, "theirs.example")).toBeVisible();
+  expect(await values(page)).toEqual(["theirs.example", "two.example"]);
+});
+
+test("a slow pattern over 10,000 closed tabs leaves the page taking typing", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin);
+  await putClosed(
+    page,
+    Array.from({ length: 10_000 }, (_, at) => ({
+      url: `https://acme.example/${at}`,
+      title: `${"a".repeat(40)}! ${at}`,
+      closedAt: at + 1,
+    })),
+  );
+  await newRule(page).click();
+  await button(page, "Start blank").click();
+  await choose(page, "What to look at", "title matches regex");
+  const box = page.getByRole("textbox", { name: "Value for “title matches regex”" });
+
+  await box.pressSequentially("^(a+)+$");
+  await box.pressSequentially("|typed");
+
+  await expect(box).toHaveValue("^(a+)+$|typed");
+});
+
+test.describe("from the popup", () => {
+  const address = (title: string) => `data:text/html,<title>${title}</title>`;
+  const openRows = (popup: Page) => popup.locator("[data-row]");
+  const results = (popup: Page) => popup.locator("li:not([aria-hidden])");
+  const search = (popup: Page) =>
+    popup.getByRole("textbox", { name: "Find any tab, open or closed" });
+  const current = (popup: Page) => popup.getByRole("region", { name: "Current tab" });
+  const create = (popup: Page, title: string) =>
+    popup.evaluate(
+      async (url) => (await chrome.tabs.create({ url, active: false })).id!,
+      address(title),
+    );
+  const activate = (popup: Page, id: number) =>
+    popup.evaluate((tab) => chrome.tabs.update(tab, { active: true }), id);
+
+  async function openPopup(context: BrowserContext, origin: string) {
+    const popup = await context.newPage();
+    await popup.goto(`${origin}/popup.html`);
+    const birch = await create(popup, "Birch notes");
+    await activate(popup, birch);
+    await expect(current(popup)).toContainText("Birch notes");
+    return popup;
+  }
+
+  test("tabs with one address are each listed, and 101 matches load after 100", async ({
+    context,
+    origin,
+  }) => {
+    const popup = await openPopup(context, origin);
+    await create(popup, "Twin page");
+    await create(popup, "Twin page");
+    await expect(openRows(popup).filter({ hasText: "Twin page" })).toHaveCount(2);
+
+    const closed = (word: string, count: number) =>
+      Array.from({ length: count }, (_, at) => ({
+        url: `https://acme.example/${word}`,
+        title: `${word} entry`,
+        closedAt: at + 1,
+      }));
+    await putClosed(popup, [...closed("hundred", 100), ...closed("over", 101)]);
+
+    await search(popup).fill("hundred");
+    await expect(results(popup)).toHaveCount(100);
+    await expect(popup.locator("li[aria-hidden]")).toHaveCount(0);
+
+    await search(popup).fill("over");
+    await expect(results(popup)).toHaveCount(100);
+    await popup.locator("li[aria-hidden]").scrollIntoViewIfNeeded();
+    await expect(results(popup)).toHaveCount(101);
+  });
+
+  test("a search result changes from Open to Closed as its tab closes", async ({
+    context,
+    origin,
+  }) => {
+    const popup = await openPopup(context, origin);
+    const id = await create(popup, "Delta plan");
+    await search(popup).fill("delta");
+    await expect(results(popup)).toHaveText([/Delta plan.*Open$/]);
+
+    await popup.evaluate((tab) => chrome.tabs.remove(tab), id);
+
+    await expect(results(popup)).toHaveText([/Delta plan.*Closed$/]);
+  });
+
+  test("an open tab is found by its address alone", async ({ context, origin }) => {
+    await visit(context, "acme.example/zebra", "Delta plan");
+    const popup = await openPopup(context, origin);
+
+    await search(popup).fill("zebra");
+
+    await expect(results(popup)).toHaveText([/Delta plan.*Open$/]);
+  });
+
+  test("a newer search typed while the closed tabs are read decides the results", async ({
+    context,
+    origin,
+  }) => {
+    const popup = await openPopup(context, origin);
+    await putClosed(popup, [
+      { url: "https://acme.example/1", title: "Amber ledger", closedAt: 1 },
+      { url: "https://acme.example/2", title: "Birch ledger", closedAt: 2 },
+    ]);
+    await holdReads(popup);
+
+    await search(popup).fill("amber");
+    await search(popup).fill("birch");
+    await release(popup);
+
+    await expect(results(popup)).toHaveText([/Birch notes.*Open$/, /Birch ledger.*Closed$/]);
+  });
+
+  test("choosing a tab that isn't in front in another window goes to it", async ({
+    context,
+    origin,
+  }) => {
+    const popup = await openPopup(context, origin);
+    const home = await popup.evaluate(async () => (await chrome.windows.getCurrent()).id!);
+    const far = await popup.evaluate(
+      async (urls) => (await chrome.windows.create({ url: urls }))!.id!,
+      [address("Far front"), address("Far behind")],
+    );
+    await popup.evaluate((id) => chrome.windows.update(id, { focused: true }), home);
+
+    await openRows(popup).filter({ hasText: "Far behind" }).click();
+
+    await expect
+      .poll(() =>
+        popup.evaluate(async () => {
+          const last = await chrome.windows.getLastFocused({ populate: true });
+          return [last.id, last.tabs?.find((tab) => tab.active)?.title];
+        }),
+      )
+      .toEqual([far, "Far behind"]);
+  });
+
+  test("while the tabs are read only the search box shows", async ({ context, origin }) => {
+    const holder = await openPopup(context, origin);
+    await holdReads(holder);
+    const popup = await context.newPage();
+    await popup.goto(`${origin}/popup.html`);
+
+    await expect(search(popup)).toBeVisible();
+    await expect(openRows(popup)).toHaveCount(0);
+    await expect(popup.getByRole("button")).toHaveCount(0);
+    await expect(popup.getByRole("alert")).toHaveCount(0);
+    await release(holder);
+    await expect(popup.getByRole("button", { name: /Closed tabs/ })).toBeVisible();
+  });
+
+  test("Enter with two matches chooses the one used last", async ({ context, origin }) => {
+    const popup = await openPopup(context, origin);
+    const home = await create(popup, "Home");
+    for (const name of ["Elm two", "Elm one"]) {
+      await activate(popup, await create(popup, name));
+      await expect(current(popup)).toContainText(name);
+    }
+    await activate(popup, home);
+    await expect(current(popup)).toContainText("Home");
+
+    await search(popup).fill("elm");
+    await expect(results(popup)).toHaveText([/Elm one/, /Elm two/]);
+    await popup.keyboard.press("Enter");
+
+    await expect
+      .poll(() =>
+        popup.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          return tab?.title;
+        }),
+      )
+      .toBe("Elm one");
+  });
+
+  test("the arrows reach a closed result below the open ones", async ({ context, origin }) => {
+    const popup = await openPopup(context, origin);
+    await putClosed(popup, [{ url: "https://acme.example/2", title: "Birch ledger", closedAt: 2 }]);
+    await search(popup).fill("birch");
+    await expect(openRows(popup)).toHaveCount(2);
+
+    await popup.keyboard.press("ArrowDown");
+    await popup.keyboard.press("ArrowDown");
+
+    await expect(openRows(popup).filter({ hasText: "Birch ledger" })).toBeFocused();
+  });
+});
