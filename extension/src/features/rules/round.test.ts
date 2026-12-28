@@ -500,6 +500,9 @@ describe("a tab that comes back", () => {
 test("Layby's Dormant group can change its count, but another name makes it theirs", async () => {
   const dormant = { title: "Dormant 1", color: "grey" };
   await begin([[FIR, { url: ELM, group: dormant }]], acmeToWork);
+  const elm = await recordOf(ELM);
+  const parked = { ...elm, movedByHand: false, dormant: true, parkedIn: elm.group!.id };
+  await (await openStore()).write({ put: [parked] });
   await pretend.person.link(idOf(ELM), BIRCH);
   await pretend.person.renameGroup("Dormant 1", "Dormant 2");
   expect(await marked()).toEqual([]);

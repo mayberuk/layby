@@ -93,6 +93,11 @@ function windowOf(text: string): PretendTab[] {
 async function begin(windows: string[], ...others: Feature[]): Promise<void> {
   pretend = pretendChrome({ now: NOON, windows: windows.map(windowOf) });
   await start(...others);
+  // Layby only counts a group it recorded making as its own.
+  const parked = (await records()).filter((tab) => tab.group?.title === "Dormant");
+  const marks = { movedByHand: false, dormant: true };
+  const put = parked.map((tab) => ({ ...tab, ...marks, parkedIn: tab.group!.id }));
+  await (await openStore()).write({ put });
   await edit(making("Work"), making("Trees"));
 }
 

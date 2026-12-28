@@ -1,5 +1,5 @@
 import type { Rules, Shared } from "@layby/shared";
-import { isDormantGroup, type Step } from "../../tabs/arrange";
+import { dormantGroups, type Step } from "../../tabs/arrange";
 import type { OpenTab } from "../../tabs/saved-tab";
 
 type Item = {
@@ -29,6 +29,7 @@ export function byWindow(tabs: OpenTab[]): OpenTab[][] {
 
 /** The unpinned tabs of one window, from left to right. */
 export function blocksOf(tabs: OpenTab[], shared: Shared, rules: Rules): Block[] {
+  const dormant = dormantGroups(tabs);
   const idByName = new Map(shared.groups.map(({ id, name }) => [name, id]));
 
   function known(tab: OpenTab, id: string | null): Block {
@@ -39,7 +40,7 @@ export function blocksOf(tabs: OpenTab[], shared: Shared, rules: Rules): Block[]
 
   function blockOf(tab: OpenTab): Block {
     const { group } = tab;
-    if (group && isDormantGroup(group)) return known(tab, "dormant");
+    if (group && dormant.has(group.id)) return known(tab, "dormant");
     if (group) return known(tab, idByName.get(group.title) ?? null);
     if (tab.movedByHand) return known(tab, null);
     const { place } = rules.settle(tab);

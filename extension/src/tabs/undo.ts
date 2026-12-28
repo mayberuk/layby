@@ -3,6 +3,7 @@ import { now } from "../chrome/clock";
 import { loadSettings } from "../chrome/settings";
 import {
   currentWindowId,
+  type LiveTab,
   openTab,
   type Place,
   placeTab,
@@ -27,20 +28,27 @@ import { saveShared } from "./shared";
 export const UNDO_LASTS = 10 * 60_000;
 
 type AwayTab = ClosedTab | SnoozedTab;
-type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "putIn" | "movedByHand" | "dormant">;
+type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "putIn" | "parkedIn" | "movedByHand" | "dormant">;
 
 const NO_MARKS: Marks = {
   kept: false,
   pinnedBy: null,
   putIn: undefined,
+  parkedIn: undefined,
   movedByHand: false,
   dormant: false,
 };
 /** Only these. A whole record would also bring its state and tab id. */
-const marksOf = ({ kept, pinnedBy, putIn, movedByHand, dormant }: OpenTab): Marks => ({
+const marksOf = (
+  { kept, pinnedBy, putIn, parkedIn, movedByHand, dormant, group }: OpenTab,
+  live: LiveTab[],
+): Marks => ({
   kept,
   pinnedBy,
   putIn,
+  // When the group has gone, putting the tab back makes a new one.
+  parkedIn:
+    parkedIn === undefined || live.some((tab) => tab.group?.id === group?.id) ? parkedIn : "new",
   movedByHand,
   dormant,
 });
@@ -267,7 +275,8 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const problem = await sendBack(keeper, toSendBack, id);
       if (problem) return { ok: false, problem };
     }
-    for (const { before, tab } of toOpen) await openAgain(keeper, tab, before, marksOf(before));
+    for (const { before, tab } of toOpen)
+      await openAgain(keeper, tab, before, marksOf(before, live));
 
     // Marked as Layby's own moves, or a stop halfway would leave them looking like the person's.
     const asMoving = toPlace.map(({ tab }) => ({ ...tab, moving: true }));
@@ -275,6 +284,7 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const placing = toPlace.map(({ before, tab }) => ({
         ...tab,
         putIn: before.putIn,
+        parkedIn: marksOf(before, live).parkedIn,
         moving: true,
       }));
       await store.write({ put: placing });

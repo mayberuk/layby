@@ -12,7 +12,7 @@ import { openStore } from "../chrome/store";
 import * as chromeTabs from "../chrome/tabs";
 import { type LiveTab, liveTabs } from "../chrome/tabs";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
-import { arrange, isDormantGroup, type Step } from "./arrange";
+import { arrange, looksDormant, type Step } from "./arrange";
 import type { Feature } from "./feature";
 import type { OpenTab } from "./saved-tab";
 import { startBackground } from "./start";
@@ -555,6 +555,6 @@ test.each([
   ["dormant", "grey", false],
   ["Not Dormant", "grey", false],
   ["", "grey", false],
-])("a group called '%s' in %s is Layby's own: %s", (title, color, expected) => {
-  expect(isDormantGroup({ id: 1, title, color, collapsed: true })).toBe(expected);
+])("a group called '%s' in %s looks like Layby's own: %s", (title, color, expected) => {
+  expect(looksDormant({ id: 1, title, color, collapsed: true })).toBe(expected);
 });

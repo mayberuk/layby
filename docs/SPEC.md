@@ -275,6 +275,7 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 - Dormant tabs sit in one collapsed grey group called "Dormant 2", where the number is a count.
 - Clicking one wakes it. It returns to its usual place, and its 12 hours start again. **(new)** A rule that starts matching it, or setting the dormant time to "never", wakes it too.
 - **(new)** Layby takes a tab out of the group only if it recorded that it put it there. A tab you drag in stays, even when you click it, keep it or a rule matches it, until you drag it out. A tab you drag out counts as moved by hand.
+- **(new)** Only a group that Layby recorded making is its Dormant group. A grey group of yours with that name keeps its name, gets no tabs and loses none. When you've dragged tabs into Layby's group and the last one it put there leaves, the group is yours.
 - They still close on the "Any other tab" limit.
 - Both times are set on the "Any other tab" line of the Rules page. Either can be "never", and closing always comes later than dormant.
 - **(new)** Each window has its own Dormant group.

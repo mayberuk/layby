@@ -116,3 +116,30 @@ test("a tab the person put in the group stays there when they go to it", async (
   await goTo(panel, "Acme");
   await expect.poll(() => bar(panel)).toEqual(["Acme", "Dormant 1: Birch"]);
 });
+
+test("the person's own group of that name is told from Layby's, also after a restart", async ({
+  installed,
+}) => {
+  const before = await installed.panel();
+  await before.evaluate(async (url) => {
+    const tab = await chrome.tabs.create({ url, active: false });
+    const groupId = await chrome.tabs.group({ tabIds: tab.id! });
+    await chrome.tabGroups.update(groupId, { title: "Dormant", color: "grey" });
+  }, page("Elm"));
+  await openUnused(before, ["Acme", "Birch"]);
+  await expect
+    .poll(() => bar(before))
+    .toEqual(["Dormant: Elm", "Dormant 2: Acme", "Dormant 2: Birch"]);
+
+  await installed.quit("normal");
+  await installed.start({ restore: true });
+  const after = await installed.panel();
+  await loaded(after);
+  await look(after);
+  await goTo(after, "Acme");
+  const woken = new Set(["Acme", "Dormant 1: Birch", "Dormant: Elm"]);
+  await expect.poll(async () => new Set(await bar(after))).toEqual(woken);
+  await goTo(after, "Elm");
+  await look(after);
+  expect(new Set(await bar(after))).toEqual(woken);
+});

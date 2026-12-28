@@ -590,6 +590,16 @@ test("what Layby knows about an open tab survives a change in Chrome", () => {
 const TREES = { id: 8, title: "Trees", color: "blue", collapsed: false };
 const DORMANT = { id: 9, title: "Dormant 2", color: "grey", collapsed: true };
 
+/** A tab that Layby put in its own group, which is what makes it that. */
+const parked = openTab("parked", 98, {
+  url: "https://parked.example/",
+  index: 8,
+  group: DORMANT,
+  dormant: true,
+  parkedIn: DORMANT.id,
+});
+const parkedLive = liveTab(98, { url: parked.url, index: 8, group: DORMANT });
+
 /** The marks each record ends up with, whether or not it had to be saved. */
 function marksAfter(seen: Partial<Seen> & { saved: OpenTab[] }) {
   const { put } = compareAll(seen);
@@ -726,9 +736,14 @@ describe("a tab seen for the first time", () => {
     ["isn't marked beside its opener", { group: ORDERS, opener: 1 }, { movedByHand: false }],
     ["is marked away from its opener", { group: TREES, opener: 1 }, { movedByHand: true }],
     ["is dormant in Layby's group", { group: DORMANT }, { movedByHand: false, dormant: true }],
+    [
+      "is marked in one that looks like it",
+      { group: { ...DORMANT, id: 10 } },
+      { movedByHand: true },
+    ],
   ])("%s", (_, tab, marks) => {
-    const live = [opener, liveTab(5, { url: BIRCH, index: 1, ...tab })];
-    expect(compare({ saved: [from], live }).put).toMatchObject([
+    const live = [opener, liveTab(5, { url: BIRCH, index: 1, ...tab }), parkedLive];
+    expect(compare({ saved: [from, parked], live }).put).toMatchObject([
       { key: "new-1", dormant: false, ...marks },
     ]);
   });
@@ -835,18 +850,60 @@ describe("Layby's Dormant group", () => {
     [
       "dragged into the person's own group of that name",
       {},
-      { group: { ...DORMANT, color: "blue" } },
+      { group: { ...DORMANT, id: 11, color: "blue" } },
+      { dormant: false, movedByHand: true },
+    ],
+    [
+      "dragged into the person's own group that looks the same",
+      {},
+      { group: { ...DORMANT, id: 10 } },
       { dormant: false, movedByHand: true },
     ],
   ])("a tab %s", (_, before, after, marks) => {
-    const seen = { saved: [openTab("a", 1, before)], live: [liveTab(1, after)] };
-    expect(compare({ ...seen, moved: new Set([1]) }).put).toMatchObject([marks]);
+    const saved = [openTab("a", 1, before), parked];
+    const live = [liveTab(1, after), parkedLive];
+    expect(compare({ saved, live, moved: new Set([1]) }).put).toMatchObject([marks]);
   });
 
   test("a tab dragged further along inside it isn't marked", () => {
-    const inside = { group: DORMANT, dormant: true };
+    const inside = { group: DORMANT, dormant: true, parkedIn: DORMANT.id };
     const saved = [openTab("a", 1, inside), openTab("b", 2, { ...inside, index: 1 })];
     const live = [liveTab(2, { group: DORMANT }), liveTab(1, { group: DORMANT, index: 1 })];
     expect(marksAfter({ saved, live, moved: new Set([1]) })).toEqual({ a: false, b: false });
+  });
+
+  const isIn = { group: DORMANT, dormant: true, parkedIn: DORMANT.id };
+  const like = (id: number, title = DORMANT.title) => ({ group: { ...DORMANT, id, title } });
+  const unnamed = { group: { id: 60, title: "", color: "blue", collapsed: false } };
+
+  test.each<[string, Partial<OpenTab>, Partial<LiveTab>, number | "new" | undefined]>([
+    ["stays parked as the count changes", isIn, like(9, "Dormant 1"), 9],
+    ["isn't parked once the person moves it to one like it", isIn, like(10), undefined],
+    ["isn't parked once the group has another name", isIn, like(9, "Later"), undefined],
+    ["isn't parked once it's out", isIn, {}, undefined],
+    ["is parked in the new group", { parkedIn: "new", moving: true }, like(60), 60],
+    ["is parked in it before it has a name", { parkedIn: "new", moving: true }, unnamed, 60],
+    [
+      "isn't parked in one of the person's that it was dragged into on the way",
+      { parkedIn: "new", moving: true },
+      like(10),
+      undefined,
+    ],
+  ])("a tab %s", (_, before, after, parkedIn) => {
+    const theirs = openTab("theirs", 97, { url: BIRCH, index: 7, movedByHand: true, ...like(10) });
+    const theirsLive = liveTab(97, { url: BIRCH, index: 7, ...like(10) });
+    const saved = [openTab("a", 1, before), theirs];
+    const { put } = compare({ saved, live: [liveTab(1, after), theirsLive] });
+    expect(put).toMatchObject([{ key: "a" }]);
+    expect(put[0]?.parkedIn).toBe(parkedIn);
+  });
+
+  test.each([
+    ["the group of that name", "Dormant 2", 60],
+    ["no group of another name", "Dormant", undefined],
+  ])("after a restart, a parked tab is still in %s", (_, title, parkedIn) => {
+    const live = [liveTab(50, like(60, title))];
+    const { put } = compare({ saved: [openTab("a", 1, isIn)], live, newSession: true });
+    expect(put.map((tab) => tab.parkedIn)).toEqual([parkedIn]);
   });
 });

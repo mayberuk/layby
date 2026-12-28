@@ -9,7 +9,7 @@ import {
   setPinned,
 } from "../chrome/tabs";
 import type { Keeper } from "./keeper";
-import type { Group } from "./saved-tab";
+import type { Group, OpenTab } from "./saved-tab";
 
 export type Step =
   | { do: "pin"; tabId: number; pinned: boolean }
@@ -22,9 +22,17 @@ export type Step =
   | { do: "move-group"; groupId: number; index: number }
   | { do: "set-group"; groupId: number; title?: string; collapsed?: boolean };
 
-/** Whether this is Layby's own group for dormant tabs, with or without its count. */
-export function isDormantGroup(group: Group): boolean {
+/** Whether a group looks like Layby's own for dormant tabs. The person can have one like it. */
+export function looksDormant(group: Group): boolean {
   return group.color === "grey" && /^Dormant( \d+)?$/.test(group.title);
+}
+
+/** Chrome's ids of the groups Layby made for dormant tabs. */
+export function dormantGroups(tabs: OpenTab[]): Set<number> {
+  const recorded = tabs.flatMap(({ group, parkedIn }) =>
+    group && group.id === parkedIn && looksDormant(group) ? [group.id] : [],
+  );
+  return new Set(recorded);
 }
 
 const idsOf = (tabs: LiveTab[]) => tabs.map((tab) => tab.tabId);

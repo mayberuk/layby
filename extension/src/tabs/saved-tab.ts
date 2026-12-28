@@ -46,6 +46,11 @@ const common = {
   putIn: v.optional(v.string()),
   /** The id of the rules' group it joined through a link. */
   joined: v.optional(v.nullable(v.string()), null),
+  /**
+   * The id of the Dormant group Layby put it in, or "new" until Chrome has made that group. No
+   * other group is Layby's, whatever its name. Dropped when the person moves the tab.
+   */
+  parkedIn: v.optional(v.union([v.number(), v.literal("new")])),
   /** When it came back from a snooze, until the person looks at it. */
   backAt: v.optional(v.nullable(v.number()), null),
 };

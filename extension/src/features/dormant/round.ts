@@ -1,19 +1,25 @@
 import { liveTabs, placeTab, refusal } from "../../chrome/tabs";
-import { arrange } from "../../tabs/arrange";
+import { arrange, type Step } from "../../tabs/arrange";
 import type { Feature, Round } from "../../tabs/feature";
 import type { Keeper } from "../../tabs/keeper";
 import type { OpenTab, SavedTab } from "../../tabs/saved-tab";
-import { asParked, park } from "./park";
+import { park } from "./park";
 
 /**
  * Saves that Layby put a tab in the group together with the mark that it's moving. Saved later, a
  * stop in between would leave the tab looking like one the person put there.
  */
-function notingParked(keeper: Keeper, joining: number[]): Keeper {
+function notingParked(keeper: Keeper, steps: Step[]): Keeper {
   const { store } = keeper;
+  const parkedIn = new Map<number, number | "new">();
+  for (const step of steps) {
+    if (step.do !== "group") continue;
+    const into = typeof step.into === "number" ? step.into : "new";
+    for (const tabId of step.tabIds) parkedIn.set(tabId, into);
+  }
   const withMark = (tab: SavedTab): SavedTab => {
-    if (tab.state !== "open" || !joining.includes(tab.tabId)) return tab;
-    return tab.movedByHand || tab.pinned ? tab : asParked(tab);
+    if (tab.state !== "open" || !parkedIn.has(tab.tabId)) return tab;
+    return tab.movedByHand || tab.pinned ? tab : { ...tab, parkedIn: parkedIn.get(tab.tabId) };
   };
   return {
     ...keeper,
@@ -50,10 +56,10 @@ async function takeOut(keeper: Keeper, tabs: OpenTab[]): Promise<void> {
 }
 
 async function round({ keeper, saved, settings, rules, now }: Round): Promise<boolean> {
-  const { waking, put, joining, steps } = park(saved, settings.shared, rules, now);
+  const { waking, put, steps } = park(saved, settings.shared, rules, now);
   if (put.length > 0) await keeper.store.write({ put });
   if (waking.length > 0) await takeOut(keeper, waking);
-  const isArranged = await arrange(notingParked(keeper, joining), steps);
+  const isArranged = await arrange(notingParked(keeper, steps), steps);
   return put.length > 0 || waking.length > 0 || isArranged;
 }
 

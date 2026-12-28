@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import type { LiveTab } from "../chrome/tabs";
-import { isDormantGroup } from "./arrange";
+import { dormantGroups, looksDormant } from "./arrange";
 import {
   type ClosedTab,
   ClosedTabSchema,
@@ -69,7 +69,7 @@ const isReopening = (record: SavedTab) => record.state !== "open" && record.reop
 /** A group is only Layby's while it has the name Layby gave it, so one the person renames is theirs. */
 function putInOf(record: SavedTab, { group }: LiveTab, newSession: boolean): string | undefined {
   const { putIn } = record;
-  if (!putIn || !group || isDormantGroup(group)) return undefined;
+  if (!putIn || !group || looksDormant(group)) return undefined;
   const { group: before, moving } = record.state === "open" ? record : { group, moving: false };
   if (before?.id !== group.id && !moving && !newSession) return undefined;
   // Chrome makes a group before it's given a name, and a stop or a drag can come between the two.
@@ -77,6 +77,27 @@ function putInOf(record: SavedTab, { group }: LiveTab, newSession: boolean): str
   // It has its old name when the change that `putIn` was saved for didn't happen.
   const isUnchanged = record.state === "open" && group.title === before?.title;
   return isUnchanged || group.title === putIn ? group.title : undefined;
+}
+
+/** The Dormant group a tab is still in since Layby put it there. */
+function parkedInOf(record: SavedTab, { group }: LiveTab, seen: Seen): number | undefined {
+  const { parkedIn } = record;
+  if (parkedIn === undefined || !group) return undefined;
+  // Chrome makes a group before it's given a name, and a stop can come between the two.
+  const isUnnamed = group.title === "" && !record.dormant;
+  if (!looksDormant(group) && !isUnnamed) return undefined;
+  const isMoving = record.state === "open" && record.moving;
+  const isLike = isMoving || group.title === record.group?.title;
+  let isSame = group.id === parkedIn;
+  // Chrome gives the groups it restores other ids, so their names have to do.
+  if (seen.newSession) isSame = isLike;
+  else if (record.state !== "open") isSame ||= isLike;
+  else if (parkedIn === "new") {
+    // One that was there before is the person's, unless the tab never left it.
+    const isKnown = seen.saved.some((tab) => tab.group?.id === group.id);
+    isSame = isMoving && (!isKnown || group.id === record.group?.id);
+  }
+  return isSame ? group.id : undefined;
 }
 
 /** Chrome offers to restore pages just after it starts, and a restart isn't use. */
@@ -128,13 +149,18 @@ function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): Op
   };
   const putIn = putInOf(record, tab, newSession);
   if (latest.putIn !== putIn) latest.putIn = putIn;
+  const parkedIn = parkedInOf(record, tab, seen);
+  if (latest.parkedIn !== parkedIn) latest.parkedIn = parkedIn;
   // Parsing drops the fields of the state it was in.
   return record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
 }
 
-const isDormant = (group: Group | null) => group !== null && isDormantGroup(group);
-
-function asNew(tab: LiveTab, opener: OpenTab | undefined, { now, newKey }: Seen): OpenTab {
+function asNew(
+  tab: LiveTab,
+  opener: OpenTab | undefined,
+  isDormant: boolean,
+  { now, newKey }: Seen,
+): OpenTab {
   const { group } = tab;
   // Chrome puts a link in the group of the tab it was opened from.
   const isLink = opener !== undefined && opener.group?.id === group?.id;
@@ -146,8 +172,8 @@ function asNew(tab: LiveTab, opener: OpenTab | undefined, { now, newKey }: Seen)
     state: "open",
     openedAt: now,
     lastUsed: tab.lastAccessed,
-    dormant: isPutThere && isDormant(group),
-    movedByHand: isPutThere && !isDormant(group),
+    dormant: isPutThere && isDormant,
+    movedByHand: isPutThere && !isDormant,
     ...(isLink && opener.putIn ? { putIn: opener.putIn, linked: true } : {}),
   });
 }
@@ -155,7 +181,11 @@ function asNew(tab: LiveTab, opener: OpenTab | undefined, { now, newKey }: Seen)
 type Marks = Pick<OpenTab, "movedByHand" | "dormant">;
 
 /** Tells the person's moves from Layby's own, for tabs known since before they moved. */
-function readMoves(pairs: Map<LiveTab, OpenTab>, moved: ReadonlySet<number>) {
+function readMoves(
+  pairs: Map<LiveTab, OpenTab>,
+  moved: ReadonlySet<number>,
+  isDormant: (group: Group | null) => boolean,
+) {
   const stayed = Map.groupBy(
     [...pairs].filter(([tab, record]) => tab.group && tab.group.id === record.group?.id),
     ([tab]) => tab.group?.id,
@@ -179,7 +209,8 @@ function readMoves(pairs: Map<LiveTab, OpenTab>, moved: ReadonlySet<number>) {
     const { group } = tab;
     const isGroupChanged = group?.id !== record.group?.id;
     const isIn = isDormant(group);
-    const dormant = isGroupChanged && (isIn || isDormant(record.group)) ? isIn : record.dormant;
+    const wasIn = record.group !== null && looksDormant(record.group);
+    const dormant = isGroupChanged && (isIn || wasIn) ? isIn : record.dormant;
     const isPinned = tab.pinned && !record.pinned;
     const isUnpinned = !tab.pinned && record.pinned;
     // A tab still in its group changed window with all of it.
@@ -238,8 +269,12 @@ export function follow(seen: Seen): {
   if (live.length === 0) return { put, remove, draggedGroups: [] };
 
   const pairs = pairUp(seen);
+  const latestById = new Map<number, OpenTab>();
+  for (const [tab, record] of pairs) latestById.set(tab.tabId, asOpen(record, tab, false, seen));
+  const dormant = dormantGroups([...latestById.values()]);
+  const isDormant = (group: Group | null) => group !== null && dormant.has(group.id);
   // Chrome's ids mean nothing across a restart, and it puts tabs back by itself.
-  const moves = newSession ? null : readMoves(pairs, moved);
+  const moves = newSession ? null : readMoves(pairs, moved, isDormant);
   const paired = new Set(pairs.values());
   const missing = new Set(saved.filter((record) => !paired.has(record)));
   // A tab can go and come back before Layby looks, so its record may still say it's open.
@@ -254,9 +289,8 @@ export function follow(seen: Seen): {
     }
   }
 
-  const latestById = new Map<number, OpenTab>();
   for (const [tab, record] of pairs) {
-    const latest = { ...asOpen(record, tab, false, seen), ...moves?.marksFor(tab, record) };
+    const latest = { ...latestById.get(tab.tabId)!, ...moves?.marksFor(tab, record) };
     latestById.set(tab.tabId, latest);
     if (!isSame(record, latest)) put.push(latest);
   }
@@ -265,7 +299,9 @@ export function follow(seen: Seen): {
     if (pairs.has(tab)) continue;
     const back = takeBack(tab);
     const opener = latestById.get(tab.opener ?? -1);
-    const latest = back ? asOpen(back, tab, true, seen) : asNew(tab, opener, seen);
+    const latest = back
+      ? asOpen(back, tab, true, seen)
+      : asNew(tab, opener, isDormant(tab.group), seen);
     latestById.set(tab.tabId, latest);
     added.push(latest);
   }

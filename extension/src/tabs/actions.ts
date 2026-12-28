@@ -38,7 +38,10 @@ async function pin(keeper: Keeper, key: string, pinned: boolean): Promise<Answer
   } catch (error) {
     if (isChanged) {
       // Marked as Layby's own move, or the next comparison would take it for the person's.
-      await store.write({ put: [{ ...before, moving: true }] }).catch(() => {});
+      const moving = { ...before, moving: true };
+      // Chrome dropped the group if this was its only tab, and then makes another.
+      if (moving.parkedIn !== undefined) moving.parkedIn = "new";
+      await store.write({ put: [moving] }).catch(() => {});
       await placeTab(before.tabId, before).catch(() => {});
     }
     await dropUndo(keeper);

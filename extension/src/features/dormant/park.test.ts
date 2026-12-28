@@ -1,7 +1,7 @@
 import { newShared, readRules, type Rule, type Shared } from "@layby/shared";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
 import type { Group, OpenTab } from "../../tabs/saved-tab";
-import { asParked, park } from "./park";
+import { park } from "./park";
 
 const OWN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 
@@ -60,7 +60,7 @@ function tab(name: string, more: Partial<OpenTab> = {}): OpenTab {
   };
 }
 const parked = (name: string, group: Group, more: Partial<OpenTab> = {}) =>
-  asParked(tab(name, { group, dormant: true, ...more }));
+  tab(name, { group, parkedIn: group.id, dormant: true, ...more });
 
 const covering = (name: string, then: Rule["then"] = { close: 24 * HOUR }): Shared => ({
   ...shared,
@@ -77,18 +77,17 @@ const covering = (name: string, then: Rule["then"] = { close: 24 * HOUR }): Shar
 
 /** What has to happen, with tabs by name. */
 function plan(tabs: OpenTab[], given: Shared = shared) {
-  const { waking, put, joining, steps } = park(tabs, given, readRules(given), NOW);
+  const { waking, put, steps } = park(tabs, given, readRules(given), NOW);
   const nameOf = (id: number) => tabs.find(({ tabId }) => tabId === id)?.key;
   return {
     waking: waking.map(({ key }) => key),
-    joining: joining.map(nameOf),
     put,
     steps: steps.map((step) =>
       step.do === "group" ? { ...step, tabIds: step.tabIds.map(nameOf) } : step,
     ),
   };
 }
-const nothing = { waking: [], joining: [], put: [], steps: [] };
+const nothing = { waking: [], put: [], steps: [] };
 const newGroup = (count: number, windowId = 1) => ({
   title: `Dormant ${count}`,
   color: "grey",
@@ -100,7 +99,6 @@ describe("a tab goes dormant", () => {
   test("12 hours after its last use, in a new closed grey group with a count", () => {
     expect(plan([tab("acme"), tab("birch", { active: true }), tab("cedar")])).toEqual({
       ...nothing,
-      joining: ["acme", "cedar"],
       steps: [{ do: "group", tabIds: ["acme", "cedar"], into: newGroup(2) }],
     });
   });
@@ -130,7 +128,6 @@ describe("a tab goes dormant", () => {
     ];
     expect(plan(tabs)).toEqual({
       ...nothing,
-      joining: ["birch", "cedar"],
       steps: [
         { do: "group", tabIds: ["birch"], into: 70 },
         { do: "set-group", groupId: 70, title: "Dormant 2" },
@@ -183,7 +180,6 @@ describe("a tab Layby put in the group", () => {
     expect(plan(tabs)).toEqual({
       ...nothing,
       waking: ["acme"],
-      joining: ["birch"],
       steps: [{ do: "group", tabIds: ["birch"], into: newGroup(1) }],
     });
   });
@@ -196,18 +192,20 @@ describe("a tab Layby didn't put in the group stays, and is counted", () => {
     ["when a rule matches it", {}, covering("acme")],
     ["when tabs no longer go dormant", {}, { ...shared, dormantAfter: null }],
   ])("%s", (_, more, given) => {
-    const group = dormantGroup(1);
-    expect(plan([tab("acme", { group, dormant: true, ...more })], given)).toEqual(nothing);
+    const group = dormantGroup(2);
+    const tabs = [tab("acme", { group, dormant: true, ...more }), parked("birch", group)];
+    expect(plan(tabs, given).waking).not.toContain("acme");
   });
 
   test("when Layby did once, and the person moved it out and in again", () => {
-    const again = parked("acme", dormantGroup(1), { active: true, movedByHand: true });
-    expect(plan([again]).waking).toEqual([]);
+    const group = dormantGroup(2);
+    const again = parked("acme", group, { active: true, movedByHand: true });
+    expect(plan([again, parked("birch", group)])).toEqual(nothing);
   });
 
   test("and the group's name says how many it holds", () => {
     const group = dormantGroup(5, { title: "Dormant" });
-    const tabs = [tab("acme", { group, dormant: true }), tab("birch", { group })];
+    const tabs = [tab("acme", { group, dormant: true }), parked("birch", group)];
     expect(plan(tabs).steps).toEqual([{ do: "set-group", groupId: 70, title: "Dormant 2" }]);
   });
 });
@@ -216,33 +214,45 @@ describe("a move that was cut short", () => {
   const unnamed = dormantGroup(0, { title: "", color: "blue", collapsed: false });
 
   test("before Chrome named the group is done again", () => {
-    expect(plan([asParked(tab("acme", { group: unnamed }))])).toEqual({
+    expect(plan([tab("acme", { group: unnamed, parkedIn: unnamed.id })])).toEqual({
       ...nothing,
-      joining: ["acme"],
       steps: [{ do: "group", tabIds: ["acme"], into: newGroup(1) }],
     });
   });
 
   test("is taken back when the person has gone to the tab since", () => {
-    const acme = asParked(tab("acme", { group: unnamed, active: true }));
+    const acme = tab("acme", { group: unnamed, parkedIn: unnamed.id, active: true });
     expect(plan([acme])).toEqual({ ...nothing, waking: ["acme"] });
   });
 
   test("isn't mistaken for a group whose name the person took away", () => {
-    const { waking, joining, steps } = plan([parked("acme", unnamed)]);
-    expect({ waking, joining, steps }).toEqual({ waking: [], joining: [], steps: [] });
+    const { waking, steps } = plan([parked("acme", unnamed)]);
+    expect({ waking, steps }).toEqual({ waking: [], steps: [] });
   });
 });
 
-test("a tab outside the group loses what is left of the marks", () => {
-  const recent = { lastUsed: NOW };
-  const loose = asParked(tab("acme", { ...recent, dormant: true }));
+describe("a group that only looks like Layby's", () => {
+  test("isn't renamed, and no tab goes into it", () => {
+    const theirs = dormantGroup(5, { id: 90, title: "Dormant" });
+    const tabs = [tab("acme", { group: theirs }), tab("birch", { group: theirs }), tab("cedar")];
+    expect(plan(tabs).steps).toEqual([{ do: "group", tabIds: ["cedar"], into: newGroup(1) }]);
+  });
+
+  test("keeps a tab that Layby once put in another", () => {
+    const theirs = dormantGroup(1, { id: 90 });
+    expect(plan([parked("acme", theirs, { parkedIn: 70, active: true })]).waking).toEqual([]);
+  });
+});
+
+test("a tab outside the group isn't dormant any more", () => {
+  const recent = { lastUsed: NOW, dormant: true };
+  const loose = tab("acme", recent);
   const renamed = parked("birch", dormantGroup(1, { title: "Later" }), recent);
   expect(plan([loose, renamed])).toEqual({
     ...nothing,
     put: [
-      { ...loose, dormant: false, joined: null },
-      { ...renamed, dormant: false, joined: null },
+      { ...loose, dormant: false },
+      { ...renamed, dormant: false },
     ],
   });
 });

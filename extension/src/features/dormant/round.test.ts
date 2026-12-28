@@ -324,6 +324,61 @@ describe("the person's own moves", () => {
   });
 });
 
+describe("the person's own grey group with the same name", () => {
+  const own = (title: string) => ({ url: ELM, group: { title, color: "grey" } });
+
+  test.each(["Dormant", "Dormant 1"])(
+    "called %s keeps its name and gets no tabs",
+    async (title) => {
+      await begin([ACME, own(title), BIRCH]);
+      const [before] = await dormantGroups();
+      const id = (await recordOf(ELM)).group?.id;
+      await pretend.tick(12 * HOUR);
+      expect(bars()).toEqual([[ACME, `${title}: ${ELM}`, `Dormant 1: ${BIRCH}`]]);
+      expect((await recordOf(ELM)).group?.id).toBe(id);
+      expect((await recordOf(BIRCH)).group?.id).not.toBe(id);
+      expect((await dormantGroups())[0]).toEqual(before);
+      expect(await marksOf(ELM)).toEqual({ dormant: false, movedByHand: true });
+    },
+  );
+
+  test("keeps a dormant tab they drag into it when they go to that tab", async () => {
+    await begin([ACME, own("Dormant"), BIRCH, CEDAR]);
+    await pretend.tick(12 * HOUR);
+    await pretend.person.group([idOf(BIRCH)], "Dormant");
+    expect(await marksOf(BIRCH)).toEqual({ dormant: false, movedByHand: true });
+    await pretend.person.go(idOf(BIRCH));
+    await pretend.tick(HOUR);
+    const groupOf = (url: string) => pretend.tabs().find((tab) => tab.url === url)?.group;
+    expect([BIRCH, ELM, CEDAR].map(groupOf)).toEqual(["Dormant", "Dormant", "Dormant 1"]);
+  });
+
+  test("is still told from Layby's after Chrome restarts", async () => {
+    await begin([ACME, own("Dormant"), BIRCH, CEDAR]);
+    await pretend.tick(12 * HOUR);
+    pretend.quit();
+    await pretend.restart({ restore: true });
+    await start();
+    await pretend.person.go(idOf(BIRCH));
+    await pretend.person.go(idOf(ELM));
+    expect(bars()).toEqual([[ACME, `Dormant: ${ELM}`, BIRCH, `Dormant 1: ${CEDAR}`]]);
+  });
+
+  test("is what Layby's becomes when only a tab they dragged in is left", async () => {
+    await beginDormant(BIRCH);
+    await pretend.person.open(CEDAR, { active: false });
+    await pretend.person.group([idOf(CEDAR)], "Dormant 1");
+    await pretend.person.go(idOf(BIRCH));
+    const id = (await recordOf(CEDAR)).group?.id;
+    await pretend.person.open(DELL, { active: false });
+    await pretend.tick(12 * HOUR);
+    expect((await recordOf(CEDAR)).group?.id).toBe(id);
+    const dell = (await recordOf(DELL)).group;
+    expect(dell).toMatchObject({ title: "Dormant 2" });
+    expect(dell?.id).not.toBe(id);
+  });
+});
+
 describe("when something goes wrong", () => {
   test.each([
     ["save", "after"],

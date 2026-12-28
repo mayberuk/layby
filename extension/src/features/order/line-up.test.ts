@@ -25,6 +25,8 @@ const SITES: Record<string, string> = { "<": "start", ">": "end" };
 
 function tab(text: string, index: number, group: string | null, windowId: number): OpenTab {
   const site = SITES[/[<>]/.exec(text)?.[0] ?? ""] ?? "acme";
+  const groupId = group === null ? 0 : windowId * 1000 + group.charCodeAt(0) * 10 + group.length;
+  const isParked = group?.startsWith("Dormant") && !text.endsWith("!");
   return {
     key: text,
     version: 1,
@@ -37,7 +39,7 @@ function tab(text: string, index: number, group: string | null, windowId: number
       group === null
         ? null
         : {
-            id: windowId * 1000 + group.charCodeAt(0) * 10 + group.length,
+            id: groupId,
             title: group.replace("_", " "),
             color: group.startsWith("Dormant") ? "grey" : "blue",
             collapsed: false,
@@ -49,6 +51,7 @@ function tab(text: string, index: number, group: string | null, windowId: number
     pinnedBy: null,
     movedByHand: text.endsWith("!"),
     dormant: false,
+    ...(isParked && { parkedIn: groupId }),
     fromApp: false,
     askedForCopy: false,
     audible: false,
@@ -63,8 +66,7 @@ function tab(text: string, index: number, group: string | null, windowId: number
 }
 
 /**
- * The tabs of a window. `Work(a b)` is a group with two tabs. `^a` is pinned, `a!` was moved by
- * hand, and a rule places `a<` at the start and `a>` at the end.
+ * The tabs of a window, where `Work(a b)` is a group with two tabs. `^a` is pinned, `a!` was moved by hand, and a rule places `a<` at the start and `a>` at the end.
  */
 function bar(text: string, windowId = 1): OpenTab[] {
   const wanted = text.split(/ (?![^(]*\))/).flatMap((block) => {
@@ -139,6 +141,12 @@ const cases: Case[] = [
     before: "Work(w) Mail(m n)",
     after: "Mail(m n) Work(w)",
     moves: ["Work to 2"],
+  },
+  {
+    name: "a group of the person's called Dormant follows whatever is on its left",
+    before: "Work(w) Dormant(d!) a",
+    after: "Work(w) Dormant(d!) a",
+    moves: [],
   },
   {
     name: "a new tab at the far right goes before Dormant, also when it shows a count",
