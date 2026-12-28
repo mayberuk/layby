@@ -1,3 +1,4 @@
+import { arrivingFeature } from "../profiles/receive";
 import type { Feature } from "../tabs/feature";
 import { closingFeature } from "./closing/round";
 import { dormantFeature } from "./dormant/round";
@@ -8,6 +9,7 @@ import { snoozeFeature } from "./snooze/feature";
 
 /** In the order they run after each comparison. */
 export const features: Feature[] = [
+  arrivingFeature,
   linksFeature,
   rulesFeature,
   dormantFeature,

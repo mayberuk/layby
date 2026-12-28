@@ -1,6 +1,6 @@
 # Handoff
 
-The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs and snooze are built, and the helper shares rules between profiles. Move and links are next. The owner approved building all of version 1 on 27 December 2026.
+The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs and snooze are built, and the helper shares rules between profiles and opens links from other apps in the profile a rule names. Move and "Wrong profile?" are next. The owner approved building all of version 1 on 27 December 2026.
 
 ## Read in this order
 
@@ -20,7 +20,8 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 - Unused tabs go dormant and then close. Closing an overdue page doesn't ask first, so **text typed in it is lost**. [Automatic closing](docs/SPEC.md#2-automatic-closing)
 - Snooze takes typed times or the week grid, and Alt+S opens it. [Snooze](docs/SPEC.md#4-snooze)
 - Rules are shared between profiles once the helper is installed, and one line on the Rules page says whether they are. [Sharing](docs/SPEC.md#sharing-between-profiles) and [how to set it up](README.md#share-rules-between-profiles)
-- **Not built:** Move, link rules, "Wrong profile?", duplicates, first run, suggestions and snoozing until a pipeline finishes.
+- A link from another app opens in the profile its rule names, once links are turned on in the Links section of the Rules page. [Links](docs/SPEC.md#8-links-from-other-apps) and [how to set it up](README.md#open-links-in-the-right-profile)
+- **Not built:** Move, "Wrong profile?" and everything else that needs access to web pages, a choice for any other link, duplicates, first run, suggestions and snoozing until a pipeline finishes.
 - GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
 
 ### What wasn't done
@@ -31,6 +32,8 @@ Left for after version 1:
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 
+- A page typed in the same tab within a moment of a link landing there can be taken for the link, and sent. Layby has to be comparing its tabs at the instant the new page starts.
+
 ### Review the screens
 
 Run `vp run screens` to see each scene in light and dark. Open one on its own, such as `/tabs`, `/snooze`, `/back`, `/first-week`, `/search`, `/closed`, `/rules`, `/rules-shared`, `/rules-alone`, `/rules-not-answering`, `/rule-editor`, `/rule-new`, `/rule-pin`, `/rules-empty` or `/rules-long`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
@@ -39,13 +42,14 @@ Run `vp run screens` to see each scene in light and dark. Open one on its own, s
 
 Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, and closing a page with typed text without a question. [Browser tests](extension/e2e)
 
-One [two-profile test](extension/e2e/profiles.spec.ts) runs the real helper: two profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. It runs in Chromium on Linux. GitHub's Mac job tests the helper, not the extension.
+Two sets of tests run two profiles with the real helper, in Chromium on Linux. In [one](extension/e2e/profiles.spec.ts), the profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. In [the other](extension/e2e/links-profiles.spec.ts), a link with a rule opens once in the other profile, also when that one has no window, and stays when links are off. GitHub's Mac job tests the helper, not the extension.
 
 ### What wasn't tested
 
 - A real sleep and wake. A person has to: set "Any other tab" to close after 20 minutes, leave two tabs, sleep the computer for half an hour, and check neither closes in the first few minutes after waking. Use a copy whose install date is set back, or the first week hides it.
 - macOS and Windows.
-- Sharing in Google's own Chrome, or in the extension on macOS. Before relying on it, install the helper, change a rule in one of your profiles and check another.
+- A real click in a chat or mail app. The tests start Chromium again with the address, which is what those apps do.
+- Sharing and links in Google's own Chrome, or in the extension on macOS. Before relying on it, install the helper, change a rule in one of your profiles and check another, then click a link that has a rule.
 - Pressing Alt+S. Tests can't press a browser shortcut.
 - Pressing a tab in an open Dormant group with a real pointer. Chrome should refuse changes while the button is down, and the tab should leave about a second later.
 - A real tab drag against the built extension. The [throwaway experiment](docs/DECISIONS.md#what-the-closing-and-moving-experiment-showed) used a real pointer, and the flow tests simulate the refusal.
@@ -55,13 +59,15 @@ One [two-profile test](extension/e2e/profiles.spec.ts) runs the real helper: two
 
 ### 1. Can Layby tell that a link came from another app?
 
-**Yes on Linux.** Chrome labels those page loads `start_page`, and the lookalikes get other labels. [The results](docs/DECISIONS.md#what-the-link-experiment-showed) list every case tried, and [the spec](docs/SPEC.md#8-links-from-other-apps) covers the exceptions.
+**Yes on Linux, and on a Mac in the cases tried.** Chrome labels those page loads `start_page`, and the lookalikes get other labels. [The results](docs/DECISIONS.md#what-the-link-experiment-showed) list every case tried, and [the spec](docs/SPEC.md#8-links-from-other-apps) covers the exceptions.
 
-**Still to do: check on a Mac.** Chrome's source code uses the same path there, but nobody has run it. Try a GitHub Mac runner first, because they're free for public repos. Log `transitionType` from `webNavigation.onCommitted`, then open links from another app with Chrome in front, behind, minimised and closed. Compare them with a bookmark and a typed address.
+GitHub's Mac job opens a link from another app with the browser open and closed, and [both get that label](helper/README.md#what-was-tried-and-what-wasnt). A click in a page doesn't.
+
+**Still to add for a Mac:** the browser behind or minimised, a bookmark and a typed address.
 
 **It passes** if links from other apps can be told apart every time. Missing one is better than asking about a tab someone opened themselves.
 
-**If it fails on a Mac,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question.
+**If one of those fails on a Mac,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question.
 
 ### 2. Should an overdue tab close without asking?
 
@@ -81,7 +87,13 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 
 ## Building the rest
 
-Next are Move, link rules, "Wrong profile?" and already-open links. [Build order](docs/SPEC.md#build-order). The helper already takes `open`, `expect` and `rename` [messages](shared/src/protocol/messages.ts), which the extension doesn't send or act on yet.
+Next are Move, "Wrong profile?" and already-open links. [Build order](docs/SPEC.md#build-order). The helper also takes a `rename` [message](shared/src/protocol/messages.ts), which the extension doesn't send yet.
+
+**Links:**
+
+- [arrivals.ts](extension/src/tabs/arrivals.ts) saves an `arrival` on a tab whose page came from another app. The [links round](extension/src/features/links/feature.ts) takes it away and sets `fromApp` in one save, and sends the tab if [`decide`](extension/src/features/links/decide.ts) names a profile.
+- [`sendTab`](extension/src/profiles/send-tab.ts) asks the other profile and closes the tab once it answers `done`. Move can use it too. Call it outside `keeper.inTurn`, because an answer can take a minute.
+- [receive.ts](extension/src/profiles/receive.ts) opens pages sent here. Its round runs before the links round, so a page this profile was started with isn't sent on.
 
 **Sharing rules** ([settings](shared/src/settings.ts)):
 
@@ -97,7 +109,7 @@ Next are Move, link rules, "Wrong profile?" and already-open links. [Build order
 
 **Features:** a [`Feature`](extension/src/tabs/feature.ts) can listen, run a round and answer messages. Add it to [features/index.ts](extension/src/features/index.ts). Move, group and pin tabs only through `arrange`, and close them through `closeTabs` inside `keeper.inTurn`. Only automatic closing passes `"quietly"`.
 
-**Rules page:** its sections are Tabs and Tab order, and "Links from other apps" goes in front as one more `Section`. A link rule is one more action (`profile`) and one more "I open" choice. Start in [words.ts](extension/src/features/rules/words.ts) and the editor, where "I open a tab" is plain text. `rules.html#rule=<id>` opens only tab rules so far, and `#tab=<key>` starts a rule from a tab.
+**Rules page:** its sections are Links from other apps, Tabs and Tab order. Both rule lists are one [`RuleList`](extension/src/features/rules/RuleList.tsx), told which kind to show. `rules.html#rule=<id>` opens only tab rules so far, and `#tab=<key>` starts a rule from a tab.
 
 Also:
 

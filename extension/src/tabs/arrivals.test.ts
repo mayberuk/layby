@@ -40,7 +40,9 @@ afterEach(() => {
   expect(unexpected).toEqual([]);
 });
 
-const start = () => pretend.start(() => startBackground([linksFeature]));
+/** Without its round, which would decide about each arrival at once. */
+const linksSwitch = { ...linksFeature, round: undefined };
+const start = () => pretend.start(() => startBackground([linksSwitch]));
 
 async function begin({ linksOn = true, url = ACME } = {}): Promise<void> {
   pretend = pretendChrome({ now: NOON, windows: [[{ url }]] });
