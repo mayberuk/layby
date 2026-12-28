@@ -97,6 +97,14 @@ export function RulesPage() {
     profileId === undefined
       ? undefined
       : [{ id: profileId, name: "This profile" }, ...known.others];
+  // Only a connected helper lists the other profiles, so without it a missing one isn't gone.
+  if (named && known.helper !== "here") {
+    for (const { then } of shared?.rules ?? []) {
+      const id = then.profile;
+      if (id !== undefined && !named.some((one) => one.id === id))
+        named.push({ id, name: "another profile" });
+    }
+  }
 
   const find = (selector: string) => page.current?.querySelector<HTMLElement>(selector);
   // By its place, the first button under the editor, because a group or address part can be
