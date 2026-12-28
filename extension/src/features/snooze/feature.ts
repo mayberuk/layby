@@ -1,7 +1,13 @@
 import { nextCheck } from "@layby/shared";
 import { now } from "../../chrome/clock";
 import { onTimer, setTimer, soon } from "../../chrome/timers";
-import { markToolbar, onSnoozeKey, openPopup } from "../../chrome/toolbar";
+import {
+  comingBack,
+  markToolbar,
+  onSnoozeKey,
+  openPopup,
+  rememberComingBack,
+} from "../../chrome/toolbar";
 import type { Feature, Round } from "../../tabs/feature";
 import type { Keeper } from "../../tabs/keeper";
 import type { Answer, Problem } from "../../tabs/messages";
@@ -27,10 +33,29 @@ async function setNextTimer({ store }: Keeper, at: number): Promise<void> {
   timerAt = next;
 }
 
-/** Only logs a failure, because the tab matters more than its mark. */
-async function markBack(): Promise<void> {
+/**
+ * Marks the icon once a tab on its way back is open. Also takes `key`, in case noting it failed.
+ * Only logs a failure, because the tab matters more than its mark.
+ */
+async function markReturned({ store }: Keeper, key?: string): Promise<void> {
   try {
-    await markToolbar(true);
+    const noted = await comingBack();
+    const keys = [...new Set(key === undefined ? noted : [...noted, key])];
+    if (keys.length === 0) return;
+    const tabs = await store.get(keys);
+    if (tabs.some(({ state }) => state === "open")) await markToolbar(true);
+    // One still reopening has a tab that the next comparison finds.
+    const waiting = tabs.filter((tab) => tab.state !== "open" && tab.reopening !== undefined);
+    await rememberComingBack(waiting.map((tab) => tab.key));
+  } catch (error) {
+    console.error("Layby couldn't mark its icon.", error);
+  }
+}
+
+/** Noted before the tab opens, so that a stop can't lose the mark it's owed. */
+async function noteComingBack(key: string): Promise<void> {
+  try {
+    await rememberComingBack([...new Set([...(await comingBack()), key])]);
   } catch (error) {
     console.error("Layby couldn't mark its icon.", error);
   }
@@ -55,27 +80,27 @@ async function seen(): Promise<Answer> {
   return { ok: true, undo: null };
 }
 
-/** Does what a stop kept from tabs that Chrome had already opened. True when there were any. */
+/** Pins the tabs that a stop kept from being pinned again. True when there were any. */
 async function finishCutShort(keeper: Keeper): Promise<boolean> {
   const tabs = await cutShort;
-  cutShort = Promise.resolve([]);
-  if (tabs.length === 0) return false;
-  const records = await keeper.store.get(tabs.map(({ key }) => key));
-  const open = new Set(records.filter(({ state }) => state === "open").map(({ key }) => key));
-  // One opened before its time was opened by the person, who needs no mark.
-  const isDue = ({ until, backAt }: SnoozedTab) => backAt !== null && until <= backAt;
-  if (tabs.some((tab) => open.has(tab.key) && isDue(tab))) await markBack();
-  for (const tab of tabs) await pinAgain(keeper, tab);
-  return true;
+  const count = tabs.length;
+  for (const tab of [...tabs]) {
+    await pinAgain(keeper, tab);
+    tabs.shift();
+  }
+  return count > 0;
 }
 
 async function round({ keeper, now: at }: Round): Promise<boolean> {
   const isFinished = await finishCutShort(keeper);
+  await markReturned(keeper);
   const snoozed = await keeper.store.snoozed();
   const due = snoozed.filter(({ until }) => until <= at).map(({ key }) => key);
   const problems = new Set<Problem>();
   for (const key of due) {
-    const answer = await bringBack(keeper, [key], markBack);
+    await noteComingBack(key);
+    const answer = await bringBack(keeper, [key]);
+    await markReturned(keeper, key);
     if (!answer.ok) problems.add(answer.problem);
   }
   await setNextTimer(keeper, at);

@@ -521,6 +521,25 @@ describe("when a snooze ends", () => {
     expect(bars()).toEqual([[ACME, BIRCH]]);
   });
 
+  test("the icon isn't marked for a tab that couldn't be saved and was closed again", async () => {
+    await begin([ACME, BIRCH]);
+    await snoozed(BIRCH);
+    await pretend.tick(HOUR - 1);
+    // The first save says it's reopening.
+    pretend.fail("save", undefined, 1);
+    // Closing it starts another try at once, which Chrome refuses.
+    pretend.fail("tabs.create", "Something else went wrong.", 1);
+    await pretend.tick(1);
+    expect(logged).toHaveBeenCalled();
+    logged.mockClear();
+    expect(bars()).toEqual([[ACME]]);
+    expect(marks).not.toHaveBeenCalled();
+
+    await pretend.tick(MINUTE);
+    expect(bars()).toEqual([[ACME, BIRCH]]);
+    expect(marks.mock.calls).toEqual([[true]]);
+  });
+
   test("the tab is shown once when it opened, but couldn't be saved or closed again", async () => {
     await begin([ACME, BIRCH]);
     await snoozed(BIRCH);
@@ -605,20 +624,32 @@ describe("a return cut short when the code stops", () => {
     expect(marks.mock.calls).toEqual([[true]]);
   });
 
-  test("leaves no unmarked tab when it stops while saving that the tab is open", async () => {
+  test("marks the icon at the next start when the code stops just before marking it", async () => {
     await begin([ACME, BIRCH]);
     await snoozed(BIRCH);
-    const { key } = await recordOf(BIRCH);
-    const store = await openStore();
-    let isOpenWhenMarked: boolean | null = null;
-    marks.mockImplementation(async () => {
-      const [tab] = await store.get([key]);
-      isOpenWhenMarked = tab?.state === "open";
-    });
+    pretend.stopAt("action.setBadgeBackgroundColor", "before");
     await pretend.tick(HOUR);
-    // Once it's saved as open, a start can't tell that the icon was never marked.
-    expect(isOpenWhenMarked).toBe(false);
     expect(await recordOf(BIRCH)).toMatchObject({ state: "open" });
+
+    marks.mockClear();
+    await start();
+    expect(marks.mock.calls).toEqual([[true]]);
+  });
+
+  test("a pin refused during a drag is made once the drag ends", async () => {
+    await begin([ACME, { url: BIRCH, pinned: true }]);
+    await change(BIRCH, { pinnedBy: "person" });
+    await snoozed(BIRCH);
+    pretend.stopAt("tabs.update", "before");
+    await pretend.tick(HOUR);
+    pretend.drag(true);
+    await start();
+    expect(live(BIRCH).pinned).toBe(false);
+
+    pretend.drag(false);
+    await pretend.tick(SECOND);
+    expect(live(BIRCH).pinned).toBe(true);
+    expect(await recordOf(BIRCH)).toMatchObject({ pinned: true, pinnedBy: "person" });
   });
 
   test("doesn't mark the icon for one the person opened now", async () => {

@@ -1,4 +1,18 @@
+import * as v from "valibot";
+
 const WISH = "popupView";
+const COMING = "comingBack";
+
+/** Keys of tabs on their way back, which the icon hasn't been marked for. */
+export async function comingBack(): Promise<string[]> {
+  const { [COMING]: kept } = await chrome.storage.local.get(COMING);
+  const read = v.safeParse(v.array(v.string()), kept);
+  return read.success ? read.output : [];
+}
+
+export async function rememberComingBack(keys: string[]): Promise<void> {
+  await chrome.storage.local.set({ [COMING]: keys });
+}
 
 export async function markToolbar(on: boolean): Promise<void> {
   if (on) {
