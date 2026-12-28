@@ -635,7 +635,11 @@ test("with links on and no helper, the page says so and keeps the link rules", a
   context,
   origin,
 }) => {
-  const rule = { ...siteRule("keebs", "keebshop.example"), when: "link", then: { profile: "home" } };
+  const rule = {
+    ...siteRule("keebs", "keebshop.example"),
+    when: "link",
+    then: { profile: "home" },
+  };
   const page = await openRules(context, origin, { rules: [rule] });
   await page.evaluate(async () => {
     const { settings } = await chrome.storage.local.get<{ settings: object }>("settings");
