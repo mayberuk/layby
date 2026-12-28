@@ -107,13 +107,13 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
   await expect(page.getByText("Links from other apps")).toHaveCount(0);
 });
 
-const COMMAND = "vp install && vp run helper:install";
+const SETUP = "In the Layby folder./layby-helper install";
 
 for (const [scene, line] of [
-  ["rules", `Rules not shared${COMMAND}Try again`],
+  ["rules", `Rules not shared${SETUP}Try again`],
   ["rules-shared", "Shared with Acme and Home"],
   ["rules-alone", "No other profile has Layby yet"],
-  ["rules-not-answering", `Helper not answering${COMMAND}Try again`],
+  ["rules-not-answering", `Helper not answering${SETUP}Try again`],
 ] as const) {
   test(`the ${scene} scene says where sharing stands`, async ({ page }) => {
     await open(page, scene);
@@ -121,6 +121,29 @@ for (const [scene, line] of [
     await expect(page.locator("[data-sharing]")).toHaveText(line);
   });
 }
+
+test("each Try again with no helper shows that it looked again", async ({ page }) => {
+  await open(page, "rules");
+  const line = page.locator("[data-sharing]");
+  const status = line.getByRole("status");
+  // A word can come and go between two looks at the page, so each one is recorded.
+  await status.evaluate((element) => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver(() => said.push(element.textContent)).observe(element, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+  const once = ["Looking for the helper…", "Looked again, still no helper"];
+
+  await line.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(said).toEqual(once);
+  await line.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(said).toEqual([...once, ...once]);
+});
 
 test("the editor scene has the mock's two conditions and their matches", async ({ page }) => {
   await open(page, "rule-editor");

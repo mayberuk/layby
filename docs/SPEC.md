@@ -252,8 +252,11 @@ Rules, groups, tab order, time limits and the links checkbox are the same in eve
 | --- | --- |
 | Other profiles have Layby, open or not | "Shared with Acme and Home" |
 | This is the only one | "No other profile has Layby yet" |
-| The helper isn't installed, or doesn't allow this copy of Layby | "Rules not shared", with the command and **Try again** |
-| The helper has stopped, says nothing for 5 seconds, or is a different version from Layby | "Helper not answering", with the command and **Try again** |
+| The helper isn't installed, or doesn't allow this copy of Layby | "Rules not shared", with "In the Layby folder", `./layby-helper install` and **Try again** |
+| The helper has stopped, says nothing for 5 seconds, or is a different version from Layby | "Helper not answering", with the same command and **Try again** |
+| **Try again** was pressed | "Looking for the helper…", for at least half a second |
+| It looked again and found no helper | "Looked again, still no helper" |
+| It looked again and the helper still didn't answer | "Looked again, still not answering" |
 
 A connection that worked and then dropped is also tried again after a minute.
 
