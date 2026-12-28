@@ -34,6 +34,7 @@ Remove it:
 - Both act on every Chrome, Chrome Beta and Chromium folder they find. Add `--browser-folder <folder>` to act on one browser data folder only, including one that isn't in the list below.
 - Chrome runs the program from where you installed it. If you move or delete the checkout, install again.
 - Installing again replaces the start script and the allowed extension, and keeps the saved profiles and rules.
+- Restart the browser after reinstalling, or profiles that were open while you removed the helper stay hidden from the others.
 - Removing also deletes the saved profiles and the helper's copy of the rules.
 
 ## How the helpers find each other
