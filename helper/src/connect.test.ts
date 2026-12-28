@@ -54,9 +54,10 @@ let programs: ReturnType<typeof buildPrograms>;
 let folder: string;
 let clients: ReturnType<typeof start>[];
 
+// Compiles two programs, which took 11 s on a slow Mac.
 beforeAll(() => {
   programs = buildPrograms();
-});
+}, 60_000);
 afterAll(() => {
   if (programs) rmSync(programs.folder, { recursive: true });
 });
