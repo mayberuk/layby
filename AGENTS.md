@@ -15,7 +15,7 @@ A Chrome extension that finds and reopens tabs. Read [HANDOFF.md](HANDOFF.md) fi
 | `vp run e2e:smoke` | The same, with only the quickest test for each feature |
 | `vp run helper` | Compiles the helper into `helper/dist` |
 | `vp run mocks` | Runs the prototype's checks, then redraws `docs/mocks` |
-| `vp run screens` | Serves the popup review screens with made-up tabs |
+| `vp run screens` | Serves the popup and Rules page review screens with made-up tabs |
 
 Use `vp run dev` and `vp run build`, not `vp dev` and `vp build`. The extension framework, [WXT](https://wxt.dev), has its own build commands, and only the `run` versions call them.
 
@@ -27,16 +27,17 @@ Vite+ docs for the installed version are in `node_modules/vite-plus/docs`. Impor
 extension/
   src/
     entrypoints/            thin entry files for the background, popup/ and rules/
-    features/               closed-tabs/, open-tabs/ and search/
-    tabs/                   saved tab records, comparison with Chrome, actions and undo
+    features/               closed-tabs/, closing/, dormant/, first-week/, open-tabs/,
+                            order/, rules/, search/ and snooze/
+    tabs/                   saved tab records, comparison with Chrome, moving, closing and undo
     ui/                     shared controls and the colours in tokens.css
     chrome/                 calls to Chrome
     testing/                the pretend Chrome and checks run against both browsers
   e2e/                      browser tests and fixtures
   public/icon/              bundled toolbar icons
-  screens/                  popup review screens
+  screens/                  popup and Rules page review screens
 helper/src/                 the program that connects Chrome profiles
-shared/src/                 settings and other code shared with the helper
+shared/src/                 code shared with the helper: settings.ts, rules/, closing/ and snooze/
 docs/                       spec, decisions and design
   prototype/                source of the clickable prototype
   mocks/                    generated prototype pages and images
@@ -44,6 +45,8 @@ docs/                       spec, decisions and design
 .claude/docs/               testing guide
 .github/workflows/          checks run by GitHub
 ```
+
+To add a feature with background code, make a folder in `features/` and add its `Feature` to `features/index.ts`, which lists them in the order they run.
 
 `vp check` enforces these. The owner's earlier extensions became hard to follow, and this is what prevents it.
 

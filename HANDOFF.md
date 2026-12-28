@@ -1,6 +1,6 @@
 # Handoff
 
-The popup, closed tabs and search are built. Rules, groups and tab order are next. The owner approved building all of version 1 on 27 December 2026.
+The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs and snooze are built. The helper and links are next. The owner approved building all of version 1 on 27 December 2026.
 
 ## Read in this order
 
@@ -14,19 +14,39 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 
 ## What works now
 
-- The popup shows open tabs across the profile's normal windows and lets you pin or unpin the current tab.
-- Layby records closed tabs and picks up missed changes when Chrome starts again. Search finds open and closed tabs. You can reopen, remove or clear closed entries and undo those actions. [Popup and closed tabs spec](docs/SPEC.md#1-the-popup)
-- The Rules page and the helper are still stubs. GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
+- The popup lists open tabs by when they'll close, with Snooze, Keep and Pin for the current tab, snoozed tabs, and the first week's list. [Popup spec](docs/SPEC.md#1-the-popup)
+- Closed and snoozed tabs can be searched and reopened, with Undo. [Finding tabs](docs/SPEC.md#3-finding-closed-tabs)
+- The Rules page writes rules that group, pin, place and time tabs, and sets the tab order. [Rules](docs/SPEC.md#5-rules)
+- Unused tabs go dormant and then close. Closing an overdue page doesn't ask first, so **text typed in it is lost**. [Automatic closing](docs/SPEC.md#2-automatic-closing)
+- Snooze takes typed times or the week grid, and Alt+S opens it. [Snooze](docs/SPEC.md#4-snooze)
+- **Not built:** Move, link rules, "Wrong profile?", duplicates, first run, suggestions and snoozing until a pipeline finishes. Rules aren't shared between profiles yet, and the helper is a stub.
+- GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
 
-### Review the popup
+### What wasn't done
 
-Run `vp run screens` to see each scene in light and dark. Open a scene on its own at `/tabs`, `/search`, `/closed`, `/closed-cleared`, `/long` or `/empty`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
+Left for after version 1:
+
+- Undoing a pin after you have since put that tab in your own group.
+- A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
+- Grouping a tab while Layby is moving it.
+- A hand rename of a group, lost when a save fails and Chrome stops the code.
+
+### Review the screens
+
+Run `vp run screens` to see each scene in light and dark. Open one on its own, such as `/tabs`, `/snooze`, `/back`, `/first-week`, `/search`, `/closed`, `/rules`, `/rule-editor`, `/rule-new`, `/rule-pin`, `/rules-empty` or `/rules-long`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
 
 ### What's covered
 
-The Chromium tests use throwaway profiles and open the popup in a browser tab. They cover recording across restarts, switching to a tab in another window, finding a tab and using the popup actions and Undo. [Browser tests](extension/e2e)
+Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, and closing a page with typed text without a question. [Browser tests](extension/e2e)
 
-A real tab drag and macOS haven't been tried. The flow tests simulate Chrome refusing changes during a drag. [Restart experiment](docs/DECISIONS.md#what-the-restart-experiment-showed)
+### What wasn't tested
+
+- A real sleep and wake. A person has to: set "Any other tab" to close after 20 minutes, leave two tabs, sleep the computer for half an hour, and check neither closes in the first few minutes after waking. Use a copy whose install date is set back, or the first week hides it.
+- macOS and Windows.
+- Pressing Alt+S. Tests can't press a browser shortcut.
+- Pressing a tab in an open Dormant group with a real pointer. Chrome should refuse changes while the button is down, and the tab should leave about a second later.
+- A real tab drag against the built extension. The [throwaway experiment](docs/DECISIONS.md#what-the-closing-and-moving-experiment-showed) used a real pointer, and the flow tests simulate the refusal.
+- Which kinds of page Chrome refuses to unload.
 
 ## Still open
 
@@ -40,27 +60,43 @@ A real tab drag and macOS haven't been tried. The flow tests simulate Chrome ref
 
 **If it fails on a Mac,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question.
 
-### 2. Draw two more screens
+### 2. Should an overdue tab close without asking?
 
-The owner has confirmed the main suggested answers and approved the screens drawn so far. Two are missing, and neither holds up the first build step:
+It does now, and loses any text typed in it. The owner hasn't confirmed this. The other choices are to let Chrome ask, or to leave such tabs open. The `"quietly"` argument in [the closing round](extension/src/features/closing/round.ts) is what makes it quiet.
 
-- The first week's list of tabs Layby would have closed. It's needed before automatic closing is built.
-- Renaming a profile after the first run.
+### 3. Draw one more screen
+
+Renaming a profile after the first run isn't drawn. The first week's list was built without a mock, so the owner hasn't seen it.
 
 To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its state to the list in [docs/prototype/build.ts](docs/prototype/build.ts), and run `vp run mocks`. Then link it from the spec. Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
 
-### 3. Smaller open questions
+### 4. Smaller open questions
 
 - **How does Layby know a pipeline has finished?** See [open question 2](docs/SPEC.md#open-questions). It's built last, so it can wait.
 - **How does it recognise a "You need access" page?** See open question 3. Try titles and addresses first.
 - **Does asking for page access while running feel all right?** This hasn't been tried.
 
-## Building it
+## Building the rest
 
-Start with rules, groups and tab order. Automatic closing and snooze follow. The helper can be built alongside them. [Build order](docs/SPEC.md#build-order)
+Next are the helper, then Move, link rules, "Wrong profile?" and already-open links. [Build order](docs/SPEC.md#build-order)
 
-- Use `closeTabs` inside `keeper.inTurn` for every feature that closes a tab. It saves the reason first and checks again before asking Chrome to close. [Closing code](extension/src/tabs/close.ts)
-- Chrome switches to pages with unsaved text and asks "Leave site?" when they are closed. Automatic closing has to account for the interruption. [What Chrome allows](docs/SPEC.md#what-chrome-allows)
+**Sharing rules** ([settings](shared/src/settings.ts)):
+
+- The whole value with the later `changedAt` wins. Send `{ changedAt, value }` through the helper, or nothing while `changedAt` is 0.
+- On arrival, check `value` with `SharedSchema` and ignore one that can't be read.
+- The install date, a profile's name, tabs, when the computer woke and whether link handling is on stay in their profile.
+- Add a field with `v.optional(schema, default)`.
+- Pages change settings with an `Edit` through [`applyEdit`](shared/src/rules/edit.ts). Everything is saved through [`saveShared`](extension/src/tabs/shared.ts), inside `keeper.inTurn`. For another profile's value, pass `null` for undo, then run the rounds. It counts as an edit, so nothing closes for 15 minutes.
+- `settle(page, ["link", "tab"])` checks link rules first.
+
+**Snooze:** `until` is always a time. [`bringBack`](extension/src/features/snooze/bring-back.ts) is the one way a snoozed tab returns. To end a snooze some other way, add an optional `waitsFor` to `SnoozedTabSchema` and to the snoozed half of `LeavingSchema`. `until` is then the latest time it comes back.
+
+**Features:** a [`Feature`](extension/src/tabs/feature.ts) can listen, run a round and answer messages. Add it to [features/index.ts](extension/src/features/index.ts). Move, group and pin tabs only through `arrange`, and close them through `closeTabs` inside `keeper.inTurn`. Only automatic closing passes `"quietly"`.
+
+**Rules page:** its sections are Tabs and Tab order, and "Links from other apps" goes in front as one more `Section`. A link rule is one more action (`profile`) and one more "I open" choice. Start in [words.ts](extension/src/features/rules/words.ts) and the editor, where "I open a tab" is plain text. `rules.html#rule=<id>` opens only tab rules so far, and `#tab=<key>` starts a rule from a tab.
+
+Also:
+
 - Save state as you go and set timers again on startup. Chrome can stop the background code when it's idle. [Chrome rules](.claude/rules/chrome-api.md)
 - The prototype keeps everything in memory and uses a pretend clock. Use its behaviour and wording as a guide.
 - Plan a helper test with more than one real profile. The trial used one. [Trial results](docs/DECISIONS.md#what-the-trial-builds-showed)

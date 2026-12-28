@@ -32,6 +32,8 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Layby explains Chrome's warning before Chrome shows it, and link handling works without the card | The warning mentions every website, which sounds far worse than what Layby does | | Owner |
 | First run is one page, with suggested rules already ticked | It's short, and nothing changes until the button is pressed | | Owner |
 | Clearing closed tabs can be undone, and doesn't ask first | It matches the rest of Layby | "Are you sure?" | Owner |
+| Layby never takes a tab out of your group | What people arrange by hand has to stay | Cleaning up left-over groups | Suggested |
+| Overdue pages are unloaded and then closed, though text typed in them is lost | Chrome can't say which pages hold text, Layby must never interrupt, and version 1 doesn't save half-typed text | Letting Chrome ask, going back to the earlier tab once it asks, or first moving the tab to a small window of its own | Suggested |
 
 **Known risk, accepted by the owner:** a browser managed by a company may block the helper. Everything except links and moving between profiles works without it.
 
@@ -71,6 +73,17 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Use Chrome's own icon store | The popup gets an icon locally, including a default for unknown pages | Load each site's icon over the network | Suggested |
 | Our own search, snooze parsing and dragging | Small, and already working in the prototype | dnd-kit for dragging, which was tried | Suggested |
 | **Playwright** with Chromium | It can load an extension | | Suggested |
+
+## How it works
+
+| Decision | Why | Turned down | By |
+| --- | --- | --- | --- |
+| Each feature is one round that runs after the comparison and changes only what differs. They're listed in `features/index.ts` | A stopped background, a missed event or a refused drag is put right by the next run | Reacting to each event with its own code, which needs more code to repair half-done work | Suggested |
+| Pages send edits as small instructions, not whole settings | The popup and the Rules page can both be open, and neither may overwrite the other | Sending a full copy of the settings | Suggested |
+| Layby saves that it's about to move a tab, then moves it | Chrome sends the same events for Layby's moves and the person's | Comparing places instead of listening | Suggested |
+| Layby records which group it put a tab in | A group's name alone can't say who put the tab there | Guessing from the group | Suggested |
+| Our own matcher for regular expressions | A bad pattern can take the built-in one seconds. Ours grows only with the length of the text | The built-in engine, or refusing nested repeats. V8's safe engine isn't available | Suggested |
+| Sleep is noticed by a check that runs late | Sleep, a closed Chrome and a stall all get the same 2 hours | A regular wake-up | Suggested |
 
 ### What the trial builds showed
 
@@ -119,3 +132,34 @@ Throwaway code, run on Linux in Chromium 161. It logged `transitionType` from Ch
 - **`openerTabId` doesn't help.** Chrome sets it on links from other apps too, pointing at the tab that was in front.
 - **History doesn't help.** It records the first visit from another app as `typed`.
 - **Tests must install the extension properly.** Loaded with `--load-extension`, it started too late to see the link that opened Chrome. Installed with "Load unpacked", it saw all five.
+
+### What the closing and moving experiment showed
+
+Throwaway extensions ran in throwaway profiles in Chromium 161.0.8219.4 on Linux on 28 December 2026. The drag and "Leave site?" trials used a real window on a virtual screen with a real pointer and keyboard. The "Leave site?" trials had no debugging connection.
+
+| Tried | What Chrome did |
+| --- | --- |
+| Look for a sign of typed text in `chrome.tabs` | There was none in any field |
+| `tabs.discard` on a page with typed text, with or without its own "Leave site?" guard | Unloaded it at once, with no question. The text was gone. The tab got a new id in one setup and kept it in another |
+| `tabs.discard` without an id, with only one tab marked `autoDiscardable` | Ignored the mark, and unloaded pages with typed text too |
+| `tabs.remove` on a guarded page | Switched to it within 10 ms. "Leave site?" covered the window, with **Leave** selected |
+| The same, then going straight back to the earlier tab | The tab came back within 5 ms, but the question stayed |
+| A second `tabs.remove` while the question showed | Closed the tab without an answer |
+| Sending the guarded page to another address | Switched to it and asked |
+| Moving it to a small window of its own first | The new window took the focus, and asked |
+| `tabs.discard`, then `tabs.remove` | Closed in 3 ms. No switch, no question |
+| Layby's own move, group, ungroup, pin, unpin and group move | Every event arrived before the call finished |
+| Move a tab after stopping the background code | The event started it again, with empty memory |
+| Drag one tab with the pointer | `tabs.onMoved` during the drag. Leaving a group also gave `onUpdated` with `groupId: -1` |
+| Drag a group by its name | The group closed during the drag and opened after it. Each step sent `tabs.onMoved`, then `tabGroups.onMoved` |
+| Move, pin, group or open a tab during a drag | All refused |
+| Put a tab in a closed group | The group stayed closed |
+| Open a group to look, then close it | Only `tabGroups.onUpdated`. No tab became active |
+| Go to a tab inside a closed group | The group opened, then `onActivated` |
+| Close a group that holds the active tab | It closed, and the tab stayed active |
+| Ctrl-click a link in a grouped tab | The new tab had `openerTabId` and was already in the group |
+| The new-tab button | Had `openerTabId`, but no group |
+| `^(a+)+$` on 28 letters with the built-in engine, in Node 22 | 5.6 seconds |
+| A trial of our own matcher | The same pattern on 5,000 letters took 4 ms. It agreed with the built-in engine in all 1,527 comparisons, apart from look-ahead and `\1`, which it refuses. 10,000 addresses took 120 to 180 ms |
+
+**Not tried:** a real sleep and wake, macOS, Windows, which pages refuse to be unloaded, and pressing a tab in an open Dormant group with the pointer. There was no window manager, so what happens to window focus wasn't settled.

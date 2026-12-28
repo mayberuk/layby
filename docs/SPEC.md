@@ -51,38 +51,29 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 
 [Open this mock](mocks/index.html) · [Dark mode](mocks/dark.html) · [Move to another profile](mocks/move.html)
 
-Clicking the toolbar icon opens the popup.
-
-**Before automatic closing ships**
-
-- The popup shows search, the current tab with a button to pin or unpin it, and **Closed tabs** with a count.
-- **(new)** Other open tabs from normal windows in this profile appear under **Recently used**, newest first. Each row shows how long ago the tab was used, or **Pinned**. Clicking a row switches to that tab.
-- Pinning and unpinning show a short message with **Undo**. If Layby can't read the tabs, the popup offers **Try again**. [Finding closed tabs and Undo](#3-finding-closed-tabs)
-
-**With automatic closing and the other version 1 features**
-
-From top to bottom, the popup shows the following.
+Clicking the toolbar icon opens the popup. From top to bottom, it shows the following.
 
 1. **Search**, for any tab, open or closed.
-2. **The current tab**, its group, when it closes, and a link to **Edit rule** or **Make a rule**.
-3. **Four buttons:**
+2. **The current tab**, its group, how long it can stay unused, and a link to **Edit rule** or **Make a rule**.
+3. **Buttons:**
    - **Snooze** sends it away until later.
-   - **Keep** never closes it, and leaves it where it is.
+   - **Keep** never closes it or makes it dormant. **(new)** Rules can still group or pin it. A pinned tab doesn't need Keep, so the button is off.
    - **Pin** pins it to the start of the tab bar.
-   - **Move** closes it here and opens it in another profile.
+   - **Move** closes it here and opens it in another profile. It arrives with the helper.
 4. **Your other tabs**, soonest to close first, under these headings. Empty ones are hidden.
-   - **Just back:** snoozed tabs that have returned.
-   - **Coming back:** tabs that are still snoozed.
+   - **Just back:** snoozed tabs that have returned. **(new)** A tab stays here until you open it or close it.
+   - **Coming back:** tabs that are still snoozed. **(new)** Clicking one opens it now.
    - **Closes today**, **Closes tomorrow** and **Later**.
-5. **Closed tabs**, with a count.
+5. **(new)** **Would have closed**, with a count, in the [first week](#2-automatic-closing) only.
+6. **Closed tabs**, with a count.
 
-Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. Clicking a row goes to that tab.
+Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. **(new)** Just back rows say "Snoozed until now", Coming back rows give the time, such as "Fri 2 pm", and a dormant tab says "Dormant" under its title. Clicking a row goes to that tab.
 
-Snoozing and moving also show a short message with **Undo**.
+Pinning, unpinning and snoozing show a short message with **Undo**, and so will moving. If Layby can't read the tabs, the popup offers **Try again**. [Finding closed tabs and Undo](#3-finding-closed-tabs)
 
 Move needs the helper. Without it, Move says so and links to the Links section of the Rules page.
 
-In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back. Once Snooze ships, Alt+S will open it.
+In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back. Alt+S opens the popup on the snooze view.
 
 **Done when**
 - Opening the popup shows every open tab in this profile once, in the right section.
@@ -95,22 +86,27 @@ In the popup, the arrow keys move through the list, Enter opens the first search
 
 [Open this mock](mocks/back.html)
 
-A tab closes when it hasn't been used for its time limit. "Used" means you were looking at it.
+A tab closes when it hasn't been used for its time limit. "Used" means you were looking at it, or **(new)** it was playing sound.
 
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
-- Pinned and kept tabs never close. Neither does the tab you're on, or your last open tab.
-- If a rule change makes a tab overdue, it still gets 15 minutes.
+  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment.
+- Pinned and kept tabs never close.
+- **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
+- **(new)** A tab playing sound stays, and its time starts when the sound stops.
+- **(new)** After any change to rules, limits or group order, nothing closes for **15 minutes**.
 - Time counts by the clock, including nights and weekends. After Chrome starts or the computer wakes, overdue tabs get **2 hours**, so you never return to tabs vanishing at once.
-- Tabs playing sound are left alone.
+- **(new)** Layby saves when its next check is due. A check more than 2 minutes late means the computer slept, Chrome was closed or something stalled, and each gets the 2 hours. An update of Layby counts as a restart.
+- **(new)** An overdue page is unloaded and then closed. Chrome gives no sign that a page holds unsaved text, so **text typed in it is lost**, and Chrome doesn't ask "Leave site?". A page Chrome won't unload stays open, and Layby tries again an hour later.
+- **(new)** Automatic closing shows no message. The tabs are in Closed tabs with their reasons.
 
 **Done when**
 - A tab past its limit closes within a minute and appears in Closed tabs with the reason.
 - Restarting Chrome doesn't reset how long a tab has been unused.
 - No tab closes in the first seven days.
 - No tab closes in the first 2 hours after Chrome starts or the computer wakes, unless it became overdue during that time.
-- No pinned, kept, current or playing tab is ever closed.
+- No pinned, kept, front or playing tab is ever closed.
 
 ## 3. Finding closed tabs
 
@@ -118,14 +114,14 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 
 [Open search](mocks/search.html) · [Open the closed tabs list](mocks/closed.html) · [After clearing it](mocks/closed-cleared.html)
 
-Closing is only safe if finding is easy, so this ships before automatic closing does.
+Closing is only safe if finding is easy.
 
-- Search covers the title, address and group name of open and closed tabs. Open results come first. Each result says whether it is open or closed, and matches in the title and address are highlighted. Dormant and snoozed tabs join search when those features ship.
+- Search covers the title, address and group name of open, snoozed and closed tabs, in that order. Each result says Open, Dormant, Snoozed or Closed, and matches in the title and address are highlighted. **(new)** Clicking a snoozed result opens it now.
 - **(new)** When you type several words, all must match. They can appear in any order and in different fields.
-- The Closed tabs list shows the newest first. Tabs you close yourself say "Closed by you". When automatic closing ships, the list will also show reasons such as "Unused for 3 days" or "Same address as another tab".
+- The Closed tabs list shows the newest first. Each row says why it closed, such as "Closed by you" or "Unused for 3 days". [Duplicates](#9-no-duplicates) will add "Same address as another tab".
 - **(new)** Tabs that were open when Chrome quit and didn't come back say "Open when Chrome quit".
 - **(new)** Blank pages, new-tab pages and Layby's own pages stay out of the closed list.
-- Clicking a closed tab opens it again. Once rules ship, they apply to the reopened tab.
+- Clicking a closed tab opens it again, and rules apply to it.
 - **(new)** The reopened page loads behind the current tab, at the end of the current window. It loads the address afresh, without restoring scroll position or back history.
 - Layby keeps the latest 10,000 closed tabs, which keeps search quick.
 - The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first.
@@ -154,7 +150,11 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 
 - The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am.
 - A time that can't be read does nothing and shows examples.
-- When the time comes, the tab opens **in the background**. The toolbar icon is marked, and the tab is listed under "Just back". You stay on the tab you're using.
+- When the time comes, the tab opens **in the background**, **(new)** at the end of its old window. The toolbar icon gets a small dot, which goes when you open the popup, and the tab is listed under "Just back". You stay on the tab you're using.
+- **(new)** A tab you had pinned or kept comes back that way. It doesn't rejoin a group you made, and rules group it as they would a new tab.
+- **(new)** If Chrome won't open the address, the tab stays snoozed and Layby tries again an hour later.
+- **(new)** Snoozing asks the page to close, so a page with unsaved text shows "Leave site?". If you choose Stay, the tab stays open, and snoozing it again fails until you leave that tab.
+- **(new)** Your last open tab isn't snoozed. The popup says why.
 - **(new)** If Chrome was closed at that time, the tab comes back the next time it starts.
 - **When its pipeline finishes** appears only on merge request pages. See [open question 2](#open-questions).
 
@@ -207,22 +207,26 @@ Capital letters never matter. For "address is like", the address is shown in par
 
 ### How rules behave
 
+- **(new)** What you type or choose in the editor takes effect when you press **Done**. Enter, Escape and opening another rule do the same. Matches still update as you type. Closing the page before then drops the edit.
 - **The higher rule wins, one action at a time.** If one rule sets the group and a lower one sets the time limit, a tab matching both gets both. Link rules are checked before tab rules.
 - **Rules apply** when a tab opens, when its address or title changes, and when you edit a rule.
-- **Your own moves win.** If you move a tab by hand, rules leave it there until it closes.
+- **Your own moves win.** If you move a tab by hand, rules leave it there until it closes. **(new)** That covers moving it in the tab bar, into or out of a group, or to another window, and unpinning it.
 - **Matches appear as you type**, including closed tabs. If a higher rule already groups one, it says so.
 - **An unfinished regular expression** matches nothing, and the editor says why.
+- **(new)** Look-ahead, look-behind, `\1` and other references back, `\p{…}`, and very long or very large patterns don't work either. Layby runs patterns on its own matcher, because a bad one can stall the built-in one for seconds. It reads the first 5,000 characters of a title or address.
 - **New rules** can start from an open tab. Layby suggests a pattern in which address parts containing numbers become "anything". New rules go to the top.
 - **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved.
 
 ### Groups
 
-- **(new)** Tabs in a group you made stay there, even when a rule matches them. Layby only moves or pins a grouped tab if it put the tab in that group, or a link opened the tab there from one it had. A group you rename in the tab bar becomes yours.
-- **(new)** Rules never take a tab out of a group. When you delete or undo a rule, or a tab's address stops matching, the tab stays in its group. It leaves only when a rule pins it or gives it another group.
-- Renaming a group updates every rule that uses it. **(new)** If the group in the tab bar holds a tab the new name isn't for, that tab keeps the old group, and the others move to a new one.
-- Giving a group a name that's already taken merges the two.
-- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and it stays there. With the box on, Layby also remembers the group, so the tab follows a rename and returns to it when reopened.
-- **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical.
+- **(new)** **Layby never takes tabs out of your groups.** It never ungroups. When you delete or undo a rule, or a tab's address stops matching, the tab stays grouped. A few [known gaps](../HANDOFF.md#what-wasnt-done) remain.
+- **(new)** Layby moves a tab from one group to another, or pins a grouped tab, only if it recorded that it put the tab there. A link opened from one of Layby's groups counts.
+- **(new)** A tab that's already in a group when Layby first sees it is yours, unless a link opened it there. A link opened from your own group stays where Chrome puts it.
+- **(new)** If you rename or ungroup one of Layby's groups in the tab bar, its tabs become yours and are left alone until they close. The rule makes its group again for new tabs. Chrome sends a rename letter by letter, so copying it into the rules could merge groups halfway through a word.
+- Renaming a group on the Rules page updates every rule that uses it. **(new)** If the group in the tab bar holds a tab the new name isn't for, that tab keeps the old group, and the others move to a new one.
+- Giving a group a name that's already taken merges the two. **(new)** A group can't be called "Dormant", with or without a number.
+- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and Layby leaves it there. With the box on, a link from one of Layby's groups also follows a rename, and returns to the group when reopened.
+- **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical. A new group takes the first colour not in use.
 
 ### Suggestions
 
@@ -244,12 +248,14 @@ When a rule's tabs keep closing and you never go back to them, a line appears un
 
 **Pinning**
 - Pin a tab from the popup, or with a rule such as "Site is **calendar.google.com** → pinned".
-- After you pin one by hand, Layby offers **Always pin this site**, which writes the rule.
-- Pinned tabs come first, sit outside groups and never close. You can unpin a tab by hand even if a rule pinned it.
+- After you pin one in the popup, Layby offers **Always pin this site**, which writes the rule.
+- Pinned tabs come first, sit outside groups and never close. You can unpin a tab by hand even if a rule pinned it. **(new)** Rules then leave its place alone, and its time limit still applies.
+- **(new)** Deleting a rule that pins unpins the tabs it pinned. Tabs you pinned stay pinned.
 
 **Order**
 - Drag groups in the tab bar, or drag their chips on the Rules page. The arrow keys work there too. Both places always agree.
 - The order also includes "Other tabs" (tabs with no group) and "Dormant". New groups go just before "Other tabs".
+- **(new)** A group you made, and a tab you moved by hand, follow whatever is on their left.
 - Rules never move a tab between windows. **(new)** Each window is ordered on its own.
 
 **Done when**
@@ -262,17 +268,18 @@ When a rule's tabs keep closing and you never go back to them, a line appears un
 
 [Open this mock](mocks/dormant.html)
 
-A tab becomes dormant when you haven't used it for **12 hours** and nothing else decides what happens to it. That means no tab rule matches it, and it isn't pinned, kept or in a group.
+A tab becomes dormant when you haven't used it for **12 hours** and nothing else decides what happens to it. That means no tab rule matches it, and it isn't pinned, kept or in a group. **(new)** Nor is it in front of its window, playing sound, or moved by hand.
 
 - Dormant tabs sit in one collapsed grey group called "Dormant 2", where the number is a count.
-- Clicking one wakes it. It returns to its usual place, and its 12 hours start again.
+- Clicking one wakes it. It returns to its usual place, and its 12 hours start again. **(new)** A rule that starts matching it, or setting the dormant time to "never", wakes it too.
+- **(new)** Layby takes a tab out of the group only if it recorded that it put it there. A tab you drag in stays, even when you click it, keep it or a rule matches it, until you drag it out. A tab you drag out counts as moved by hand.
 - They still close on the "Any other tab" limit.
 - Both times are set on the "Any other tab" line of the Rules page. Either can be "never", and closing always comes later than dormant.
 - **(new)** Each window has its own Dormant group.
 
 **Done when**
 - A tab that any tab rule matches never becomes dormant.
-- Opening the group to look inside doesn't wake anything. Only clicking a tab does.
+- Opening the group to look inside doesn't wake anything. Clicking a tab that Layby put there does.
 
 ## 8. Links from other apps
 
@@ -402,7 +409,8 @@ An open-source extension, [Tabstack](https://github.com/Ruyven/tabstack), descri
 | Data | Where |
 | --- | --- |
 | Open, snoozed and closed tabs | In IndexedDB through `idb`, in that profile only |
-| Rules, groups, order and time limits | Shared by all profiles through the helper. Each keeps its own copy, so it works without the helper |
+| Rules, groups, order and time limits | In Chrome's extension storage in each profile. The helper will share them between profiles, and each will keep its own copy |
+| When Layby was installed, and when the computer last woke | In extension storage, in that profile only |
 
 macOS and Linux come first.
 
@@ -418,7 +426,7 @@ macOS and Linux come first.
 | Icons and font | `lucide-react` and Hanken Grotesk, bundled in |
 | Live tab data | A small store on React's `useSyncExternalStore`, refreshed when saved records change |
 | Rules and settings | Chrome's extension storage, checked with Valibot |
-| Search, snooze times and dragging | Our own code, starting from the prototype |
+| Search, snooze times, dragging and pattern matching | Our own code |
 | Tests in a real browser | Playwright with Chromium |
 | Helper | Runs on Bun, compiled to a single file and installed with Homebrew |
 
@@ -437,12 +445,12 @@ layby/
   extension/
     src/
       entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
-      features/      open tabs, closed tabs and search
+      features/      one folder per feature
       tabs/          saved tab records, comparison with Chrome, actions and undo
       ui/            shared buttons, dropdowns and colours
       chrome/        the only code that calls Chrome
   helper/            the program that connects profiles
-  shared/            rule matching, snooze times, message types. No Chrome, no React
+  shared/            settings, rules, closing times, snooze times. No Chrome, no React
 ```
 
 Three rules keep it tidy, and `vp check` enforces them:
@@ -454,14 +462,17 @@ Three rules keep it tidy, and `vp check` enforces them:
 
 | Fact | What it means for Layby |
 | --- | --- |
-| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Layby needs Chrome 127, the first that lets the shortcut open the popup. Layby uses Chrome's time for new records and saves its own last-used time from then on |
+| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Layby uses Chrome's time for new records and saves its own last-used time from then on |
+| Chrome 127 is the first that lets an ordinary extension open its popup (`action.openPopup`) | Layby needs Chrome 127, for Alt+S |
 | An extension's background code stops after about 30 seconds idle | Everything must be saved straight away, never held in memory |
 | Timers can be lost when Chrome restarts | Layby sets them again on every start |
 | Timers can run every 30 seconds at most | Closing and snoozing are accurate to about a minute |
-| Changes to tabs fail while you're dragging one | The popup says to try again once the drag ends |
+| Changes to tabs, and opening one, fail while you're dragging a tab | Layby tries again after you let go, and the popup says to try again |
+| Chrome says nothing about unsaved text in a page | Automatic closing unloads first, which loses the text |
 | Closing a page with unsaved text can make Chrome switch to it and ask "Leave site?" | The close stays pending until you answer |
+| A second request to close a page that's still asking closes it without an answer | Layby never asks twice |
 
-See [what the restart experiment showed](DECISIONS.md#what-the-restart-experiment-showed).
+See [what the restart experiment showed](DECISIONS.md#what-the-restart-experiment-showed) and [what the closing and moving experiment showed](DECISIONS.md#what-the-closing-and-moving-experiment-showed).
 
 **Why the card is inside the page:** both ways were tested in Chromium 161 on Linux. When an extension opens its own toolbar popup, the popup takes the keyboard, and it closes as soon as you click the page. A card inside the page did neither.
 
@@ -481,7 +492,7 @@ When the helper and link handling ship, the following will apply.
 
 ## Differences from the mocks
 
-- The [popup before automatic closing](#1-the-popup) shows what you used recently. The mock shows when tabs will close.
+- **No "1 back, 3 closed. Undo" message.** It belongs to the demo clock. Closed tabs says why each one closed, and Undo stays with your own last action.
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The name typed on the first-run page** isn't used in the rest of the prototype.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
@@ -495,7 +506,7 @@ When the helper and link handling ship, the following will apply.
 ### Not drawn yet
 
 - Renaming a profile after the first run.
-- The first week's list of tabs Layby would have closed. It's needed before build step 4.
+- **(new)** The first week's list of tabs Layby would have closed. It's built like the closed list, without a mock.
 
 ## Open questions
 
@@ -513,7 +524,7 @@ When the helper and link handling ship, the following will apply.
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 5 are useful without the helper.
+Steps 2 to 5 are built, and are useful without the helper.
 
 ## Later, maybe, and no
 
