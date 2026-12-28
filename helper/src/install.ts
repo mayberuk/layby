@@ -95,12 +95,16 @@ export function installIn(browserFolder: string, extensionId: string, program: s
 }
 
 export function uninstallFrom(browserFolder: string): boolean {
+  // --browser-folder can name any folder, so one that is merely called Layby must stay.
+  const ours =
+    existsSync(installFile(browserFolder)) || existsSync(join(laybyFolder(browserFolder), "start"));
+  if (!ours) return false;
   // lstat, so a Layby link that leads nowhere still counts and is removed.
   const found = [installFile(browserFolder), laybyFolder(browserFolder)].filter((path) =>
     lstatSync(path, { throwIfNoEntry: false }),
   );
   for (const path of found) rmSync(path, { recursive: true, force: true });
-  return found.length > 0;
+  return true;
 }
 
 export function allowedExtension(browserFolder: string): string | null {

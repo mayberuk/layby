@@ -210,11 +210,24 @@ test.each([
   const target = join(temporary(), "kept");
   if (exists) put(join(target, "file"), "kept");
   symlinkSync(target, join(folder, "Layby"));
+  put(installFile(folder), "left over");
 
   expect(uninstallFrom(folder)).toBe(true);
 
   expect(lstatSync(join(folder, "Layby"), { throwIfNoEntry: false })).toBeUndefined();
   if (exists) expect(read(join(target, "file"))).toBe("kept");
+});
+
+test.each([
+  ["a folder", "Layby/invoice.txt"],
+  ["a file", "Layby"],
+])("removing leaves %s called Layby that the helper didn't make", (_, path) => {
+  const folder = temporary();
+  put(join(folder, path), "kept");
+
+  expect(uninstallFrom(folder)).toBe(false);
+
+  expect(read(join(folder, path))).toBe("kept");
 });
 
 test("the allowed extension is read back from the install file", () => {
