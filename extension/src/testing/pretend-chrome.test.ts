@@ -81,6 +81,33 @@ describe("the clock", () => {
     expect(fired).toEqual(["due"]);
   });
 
+  test("two timers due at the same instant both fire, once each", async () => {
+    const fired: unknown[] = [];
+    chrome.alarms.onAlarm.addListener((alarm) => fired.push([alarm.name, Date.now() - NOON]));
+    await chrome.alarms.create("one", { when: NOON + 1000 });
+    await chrome.alarms.create("two", { when: NOON + 1000 });
+    await pretend.tick(1000);
+    await pretend.tick(1000);
+    expect(fired).toHaveLength(2);
+    expect(fired).toEqual(
+      expect.arrayContaining([
+        ["one", 1000],
+        ["two", 1000],
+      ]),
+    );
+    expect(await chrome.alarms.getAll()).toEqual([]);
+  });
+
+  test("a timer due now fires without moving the clock", async () => {
+    const fired: string[] = [];
+    chrome.alarms.onAlarm.addListener((alarm) => fired.push(alarm.name));
+    await chrome.alarms.create("now", { when: NOON });
+    await chrome.alarms.create("next", { when: NOON + 1 });
+    await pretend.tick(0);
+    expect(fired).toEqual(["now"]);
+    expect(Date.now()).toBe(NOON);
+  });
+
   test("a timer set by another timer fires in the same move of the clock", async () => {
     const fired: unknown[] = [];
     chrome.alarms.onAlarm.addListener((alarm) => {
@@ -291,6 +318,37 @@ describe("stopping and starting the background code", () => {
     await pretend.person.open("https://new.example/");
     expect(reached).toEqual([]);
     expect(addresses()).toEqual(["https://acme.example/", "https://new.example/"]);
+  });
+
+  test("a listener from before a save that stopped the code hears nothing later", async () => {
+    const heard: string[] = [];
+    pretend.stopAt("save", "after");
+    await pretend.start(() => {
+      chrome.tabs.onCreated.addListener(() => heard.push("old"));
+      void saveNote("kept");
+    });
+    await pretend.person.open("https://one.example/");
+    expect(heard).toEqual([]);
+
+    await pretend.start(() => chrome.tabs.onCreated.addListener(() => heard.push("new")));
+    await pretend.person.open("https://two.example/");
+    expect(heard).toEqual(["new"]);
+    expect(await readNote()).toBe("kept");
+  });
+
+  test("a call from before the stop isn't answered when its result comes after a new start", async () => {
+    const id = await pretend.person.open("https://form.example/");
+    pretend.asksBeforeLeaving(id);
+    const answered: string[] = [];
+    const remove = (from: string) => void chrome.tabs.remove(id).finally(() => answered.push(from));
+    await pretend.start(() => remove("old"));
+    pretend.stop();
+    await pretend.start(() => remove("new"));
+    expect(answered).toEqual([]);
+
+    await pretend.answerLeaving(id, true);
+    expect(addresses()).toEqual(["https://acme.example/"]);
+    expect(answered).toEqual(["new"]);
   });
 
   test("starting again keeps what was saved and none of the memory", async () => {
@@ -854,6 +912,39 @@ describe("what a person does", () => {
       "Tab operation is invalid as the specified input would disrupt group continuity in the tab strip.",
     );
     expect(pretend.tabs()).toEqual(before);
+  });
+
+  test("tabs are found by not being in front, and by being in another window", async () => {
+    setUp([
+      [{ url: "https://a.example/", active: true }, { url: "https://b.example/" }],
+      [{ url: "https://c.example/" }, { url: "https://d.example/", active: true }],
+    ]);
+    await pretend.person.go(idOf("https://a.example/"));
+    const found = async (wanted: chrome.tabs.QueryInfo) =>
+      (await chrome.tabs.query(wanted)).map((tab) => tab.url);
+    expect(await found({ active: false })).toEqual(["https://b.example/", "https://c.example/"]);
+    expect(await found({ currentWindow: false })).toEqual([
+      "https://c.example/",
+      "https://d.example/",
+    ]);
+    expect(await found({ active: false, currentWindow: false })).toEqual(["https://c.example/"]);
+  });
+
+  test("bringing another window to the front reports it, once", async () => {
+    setUp([[{ url: "https://a.example/" }], [{ url: "https://b.example/" }]]);
+    await pretend.person.go(idOf("https://a.example/"));
+    const other = pretend.tabs().find((tab) => tab.url === "https://b.example/")!.windowId;
+    const focused: number[] = [];
+    chrome.windows.onFocusChanged.addListener((id) => focused.push(id));
+
+    expect(await chrome.windows.update(other, { focused: true })).toMatchObject({
+      id: other,
+      focused: true,
+    });
+    await chrome.windows.update(other, { focused: true });
+    await pretend.settle();
+    expect(focused).toEqual([other]);
+    expect((await chrome.windows.getCurrent()).id).toBe(other);
   });
 
   test("tabs are found by the kind of address", async () => {
