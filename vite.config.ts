@@ -4,14 +4,18 @@ const generated = ["**/.wxt/**", "**/.output/**", "**/dist/**", "docs/mocks/**"]
 const prototype = ["docs/prototype/*.{js,css,html}"];
 
 const chromeImports = {
-  group: ["wxt/browser", "@wxt-dev/browser"],
+  regex: "^(wxt|@wxt-dev)/|^#imports",
   message: "Only src/chrome/ calls Chrome.",
 };
 
-const network = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"].map((name) => ({
-  name,
-  message: "Layby makes no network requests.",
-}));
+const network = [
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "WebTransport",
+  "RTCPeerConnection",
+].map((name) => ({ name, message: "Layby makes no network requests." }));
 
 const networkImports = {
   regex: "^(node:)?(https?|http2|tls|dgram)$|^(undici|ws|axios)$",
@@ -23,6 +27,23 @@ const banned = (...globals: string[]) => ({
   globals: [...globals, ...network],
   checkGlobalObject: true,
 });
+
+type Pattern = { regex: string; message: string };
+const refuse = (...patterns: Pattern[]): ["error", { patterns: Pattern[] }] => [
+  "error",
+  { patterns },
+];
+
+// How far "../" reaches out of a feature depends on how deep the importing file is.
+const featureImports = [1, 2, 3].map((depth) => ({
+  files: [`extension/src/features/${"*/".repeat(depth)}*.{ts,tsx}`],
+  rules: {
+    "no-restricted-imports": refuse(chromeImports, networkImports, {
+      regex: `^(\\./)?(\\.\\./){${depth}}[^.]|(^|/)features/`,
+      message: "A feature never imports another feature. Use ui/ or @layby/shared.",
+    }),
+  },
+}));
 
 export default defineConfig({
   test: {
@@ -40,54 +61,33 @@ export default defineConfig({
         "error",
         { property: "sendBeacon", message: "Layby makes no network requests." },
       ],
-      "no-restricted-imports": ["error", { patterns: [chromeImports, networkImports] }],
+      "no-restricted-imports": refuse(chromeImports, networkImports),
     },
     overrides: [
       {
         files: ["extension/src/chrome/**", "extension/src/entrypoints/background.ts"],
         rules: {
           "no-restricted-globals": ["error", banned()],
-          "no-restricted-imports": ["error", { patterns: [networkImports] }],
+          "no-restricted-imports": refuse(networkImports),
         },
       },
+      ...featureImports,
       {
-        files: ["extension/src/features/**"],
-        rules: {
-          "no-restricted-imports": [
-            "error",
-            {
-              patterns: [
-                chromeImports,
-                networkImports,
-                {
-                  regex: "^\\.\\./[^.]|(^|/)features/",
-                  message: "A feature never imports another feature. Use ui/ or @layby/shared.",
-                },
-              ],
-            },
-          ],
-        },
+        files: ["extension/src/testing/**"],
+        rules: { "no-restricted-globals": ["error", banned()] },
       },
       {
         // Playwright reads a fixture's dependencies from this pattern, so `{}` is required.
         files: ["extension/e2e/**"],
-        rules: { "no-empty-pattern": "off" },
+        rules: { "no-empty-pattern": "off", "no-restricted-globals": ["error", banned()] },
       },
       {
         files: ["shared/**"],
         rules: {
-          "no-restricted-imports": [
-            "error",
-            {
-              patterns: [
-                networkImports,
-                {
-                  regex: "^(react|react-dom|wxt|@wxt-dev|bun|node:)",
-                  message: "shared/ is plain TypeScript, so it runs anywhere.",
-                },
-              ],
-            },
-          ],
+          "no-restricted-imports": refuse(networkImports, {
+            regex: "^(react|react-dom|wxt|@wxt-dev|bun|node:)",
+            message: "shared/ is plain TypeScript, so it runs anywhere.",
+          }),
         },
       },
     ],

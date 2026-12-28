@@ -58,6 +58,8 @@ What was chosen, why, and what was turned down. All of it dates from 27 December
 | **Bun** for packages and the helper | Fast, and the helper can share the extension's rule code | Go for the helper, which is still the fallback | Owner |
 | **WXT** as the extension framework | Every part has a set place, and it writes the manifest. The owner's earlier extensions had become a mess | Extension.js, which worked but leaves the layout to you | Suggested |
 | Folder rules checked by the linter | Structure lasts only if something enforces it | | Suggested |
+| Most tests run against a small pretend Chrome, and the same checks run against the real one | Timers, drags and a stopped background are slow to cause for real. The shared checks catch the pretend one drifting | Testing everything in a real browser, or mocking Chrome separately in each test | Suggested |
+| Version 1 lands in three stages, with the helper built beside the second | Each stage is useful alone, and finding tabs arrives before closing them | One landing at the end | Suggested |
 | The linter refuses network calls such as `fetch` | Layby promises that nothing leaves the computer | | Suggested |
 | **React** with React Compiler | It removes most hand-written performance code. It built and ran in the trial | | Owner |
 | **Base UI** with CSS Modules | It handles the hard parts of dropdowns and focus, and has no look of its own to fight | Writing every control ourselves | Suggested |

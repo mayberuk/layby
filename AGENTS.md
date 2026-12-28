@@ -1,6 +1,6 @@
 # Layby
 
-A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md](HANDOFF.md) first. No features are built yet, and building starts only when the owner says so.
+A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md](HANDOFF.md) first. The owner approved building version 1 on 27 December 2026.
 
 ## Commands
 
@@ -12,6 +12,7 @@ A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md]
 | `vp run dev` | Builds the extension for development and reloads it as you edit |
 | `vp run build` | Builds the extension into `extension/.output/chrome-mv3` |
 | `vp run e2e` | Builds, then tests the extension in Chromium. First time: `vp -C extension exec playwright install chromium` |
+| `vp run e2e:smoke` | The same, with only the quickest test for each feature |
 | `vp run helper` | Compiles the helper into `helper/dist` |
 | `vp run mocks` | Runs the prototype's checks, then redraws `docs/mocks` |
 
@@ -47,7 +48,7 @@ Read the one that covers what you're changing. Claude Code loads them by itself.
 | `extension/src/chrome/`, the background file or the manifest | [chrome-api.md](.claude/rules/chrome-api.md) |
 | `extension/src/features/` or `shared/` | [logic.md](.claude/rules/logic.md) |
 | A screen, style or label | [interface.md](.claude/rules/interface.md) |
-| Any test | [testing.md](.claude/rules/testing.md) |
+| Any test | [testing.md](.claude/rules/testing.md), and [TESTING.md](.claude/docs/TESTING.md) for which kind and when |
 | `helper/` | [helper.md](.claude/rules/helper.md) |
 | `docs/`, the README, or the handoff | [docs.md](.claude/rules/docs.md) |
 

@@ -7,7 +7,8 @@
     "prepare": "wxt prepare",
     "dev": "wxt",
     "build": "wxt build",
-    "e2e": "wxt build && playwright test -c e2e"
+    "e2e": "wxt build && playwright test -c e2e",
+    "e2e:smoke": "wxt build && playwright test -c e2e --grep @smoke"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
