@@ -1,0 +1,3 @@
+#!/bin/sh
+# So the command on the Rules page works from a clone too, once the helper is built.
+exec "$(dirname "$0")/helper/dist/layby-helper" "$@"
