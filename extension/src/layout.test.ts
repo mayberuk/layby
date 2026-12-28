@@ -140,11 +140,7 @@ test.each([
     'import("@/features/beta");',
     "@/features/beta",
   ],
-  [
-    "extension/src/features/alpha/main.ts",
-    'import "@/features/alphabet";',
-    "@/features/alphabet",
-  ],
+  ["extension/src/features/alpha/main.ts", 'import "@/features/alphabet";', "@/features/alphabet"],
   ["shared/src/main.ts", 'import "@/chrome/item";', "@/chrome/item"],
 ])(
   "refuses a WXT alias that crosses a folder boundary in %s through %s",

@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { find, marks, wordsIn } from "./search";
+import { marks } from "../../ui/Marked";
+import { find, wordsIn } from "./search";
 
 const retry = {
   title: "Retry backoff",
@@ -17,6 +18,9 @@ test.each([
   ["each word in a different place", "reviews 471 retry", [retry]],
   ["one word missing", "retry keyboard", []],
   ["a word running from the title into the address", "backoffgitlab", []],
+  ["a word running from the address into the group", "471reviews", []],
+  ["two tabs that qualify, one with no group", "example", [retry, sale]],
+  ["a word typed twice that a tab has once", "backoff backoff", [retry]],
   ["the hidden start of an address", "https", []],
   ["an opening bracket", "(on", [sale]],
   ["a star", "50*", [sale]],
@@ -25,6 +29,12 @@ test.each([
   ["only spaces", "   ", []],
 ])("searching with %s", (_, query, found) => {
   expect(find(tabs, query)).toEqual(found);
+});
+
+test("a plus sign is ordinary text", () => {
+  const sum = { title: "Why a+b", url: "https://docs.acme.example/sum", group: null };
+  const decoy = { title: "aaab", url: "https://docs.acme.example/decoy", group: null };
+  expect(find([decoy, sum], "a+b")).toEqual([sum]);
 });
 
 test("found tabs keep the order they were given in", () => {
@@ -55,6 +65,12 @@ test.each([
     "f(x) * 2",
     ["(x)", "*"],
     [plain("f"), hit("(x)"), plain(" "), hit("*"), plain(" 2")],
+  ],
+  [
+    "a capital dotted I, which lowercases to two characters",
+    "İstanbul guide",
+    wordsIn("İstanbul"),
+    [hit("İstanbul"), plain(" guide")],
   ],
   ["no match", "Retry", ["zzz"], [plain("Retry")]],
   ["no words", "Retry", [], [plain("Retry")]],
