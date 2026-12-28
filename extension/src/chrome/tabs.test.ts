@@ -154,7 +154,8 @@ describe("why Chrome refused", () => {
     ["Cannot navigate to a devtools:// page without debugger permission.", "cannot-open"],
     ["I'm afraid I can't do that.", "cannot-open"],
     ["Not allowed to load local resource: file:///notes.txt", "cannot-open"],
-    ["No group with id: 7.", "failed"],
+    ["No group with id: 7.", "gone"],
+    ["The browser is shutting down.", "failed"],
   ])("Chrome's words '%s' mean %s", (message, expected) => {
     expect(refusal(new Error(message))).toBe(expected);
     expect(refusal(message)).toBe(expected);

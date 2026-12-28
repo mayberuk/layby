@@ -51,8 +51,12 @@ function reader({ look, value }: Condition): (page: Page) => boolean {
   if (look === "site") return (page) => hostName(page.url) === wanted;
   if (look === "title") return (page) => page.title.toLowerCase().includes(wanted);
   if (look === "address") {
-    const pieces = (wanted.startsWith("https://") ? shownAddress(wanted) : wanted).split("*");
-    return (page) => isLike(shownAddress(page.url).toLowerCase(), pieces);
+    const pieces = (/^https?:\/\//.test(wanted) ? shownAddress(wanted) : wanted).split("*");
+    return (page) => {
+      const address = shownAddress(page.url).toLowerCase();
+      // A site's home page is shown without its slash, but "site/*" still means it.
+      return isLike(address, pieces) || (!address.includes("/") && isLike(`${address}/`, pieces));
+    };
   }
   // Not lower-cased, because \D and \d mean different things.
   const pattern = readPattern(value.trim());

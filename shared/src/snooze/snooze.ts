@@ -36,7 +36,7 @@ function after(count: number, unit: keyof typeof MINUTES_IN, now: Date): Date | 
   return later;
 }
 
-function readClock(text: string): [hour: number, minute: number] | null {
+function readClock(text: string, evening: boolean): [hour: number, minute: number] | null {
   const [, hours, minutes = "0", half] = CLOCK.exec(text) ?? [];
   const hour = Number(hours);
   const minute = Number(minutes);
@@ -46,7 +46,8 @@ function readClock(text: string): [hour: number, minute: number] | null {
     return [(hour % 12) + (half === "pm" ? 12 : 0), minute];
   }
   if (hour > 23) return null;
-  return [hour < 7 ? hour + 12 : hour, minute];
+  const afternoon = hour < 7 || (evening && hour < 12);
+  return [afternoon ? hour + 12 : hour, minute];
 }
 
 function daysAhead(word: string, now: Date): number | null {
@@ -64,7 +65,7 @@ export function parseSnooze(text: string, now: Date): Date | null {
   if (unit) return after(Number(count), unit[0] as keyof typeof MINUTES_IN, now);
 
   const [, word = "", time = ""] = /^([a-z]*) *(.*)$/.exec(typed) ?? [];
-  const clock = time ? readClock(time) : null;
+  const clock = time ? readClock(time, word === "tonight") : null;
   if (time && !clock) return null;
   if (!word) {
     if (!clock) return null;

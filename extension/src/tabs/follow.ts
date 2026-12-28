@@ -84,7 +84,8 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     title: tab.loaded && tab.title ? tab.title : record.title,
     // Not Chrome's lastAccessed, which a restart resets.
     // Across a restart Chrome chooses the front tab, so nobody arrived at it or left it.
-    lastUsed: newSession || !isUsed ? record.lastUsed : now,
+    // Sound that was playing when Chrome quit stopped then, which counts as use.
+    lastUsed: (newSession ? wasAudible : isUsed) ? now : record.lastUsed,
     backAt: !newSession && active && !wasActive ? null : record.backAt,
     pinnedBy: pinned ? record.pinnedBy : null,
     moving: record.state === "open" && record.moving,

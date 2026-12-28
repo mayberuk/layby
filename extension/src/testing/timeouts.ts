@@ -4,7 +4,11 @@ type Timeout = { at: number; run: () => void };
 const LONG = 1000;
 
 export function createTimeouts(now: () => number) {
-  const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  // Bound, because a browser refuses these called on any other object.
+  const real = {
+    set: globalThis.setTimeout.bind(globalThis),
+    clear: globalThis.clearTimeout.bind(globalThis),
+  };
   const waiting = new Map<number, Timeout>();
   // Below zero, so an id is never mistaken for one of the real ones.
   let lastId = 0;

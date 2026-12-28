@@ -503,6 +503,12 @@ describe("a tab playing sound", () => {
     });
   });
 
+  test("counts as used at a restart if it was playing when Chrome quit", () => {
+    const saved = [openTab("a", 1, { audible: true })];
+    const { put } = compare({ saved, live: [liveTab(1)], newSession: true });
+    expect(put).toMatchObject([{ audible: false, lastUsed: NOW }]);
+  });
+
   test("isn't used again while the sound goes on", () => {
     const saved = [openTab("a", 1, { audible: true })];
     expect(compare({ saved, live: [liveTab(1, { audible: true })] })).toStrictEqual(nothing);

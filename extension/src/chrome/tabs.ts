@@ -175,7 +175,7 @@ const REFUSED_ADDRESS =
 
 export function refusal(error: unknown): Refusal {
   const message = error instanceof Error ? error.message : String(error);
-  if (/No (tab|window) with id/i.test(message)) return "gone";
+  if (/No (tab|window|group) with id/i.test(message)) return "gone";
   if (message.includes("may be dragging")) return "dragging";
   return REFUSED_ADDRESS.test(message) ? "cannot-open" : "failed";
 }
