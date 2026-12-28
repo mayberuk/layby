@@ -1,3 +1,6 @@
+import type { Outcome } from "../rules/match";
+import type { Shared } from "../settings";
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -11,6 +14,20 @@ export const LATE = 2 * 60_000;
 export type Watch = { awakeSince: number; editedAt: number; dueAt: number | null };
 /** `inUse` means in front in its window, or playing. */
 export type Timed = { lastUsed: number; pinned: boolean; kept: boolean; inUse: boolean };
+/** `group` is whether it's in a group. */
+export type DormantTab = Timed & { outcome: Outcome; group: boolean; movedByHand: boolean };
+
+/** Null when it never closes. */
+export function limitFor({ outcome }: { outcome: Outcome }, shared: Shared): number | null {
+  return outcome.close === undefined ? shared.closeAfter : outcome.close;
+}
+
+/** Null while something else decides what happens to the tab, or when none go dormant. */
+export function dormantAt(tab: DormantTab, { dormantAfter }: Shared): number | null {
+  const isPlaced = tab.pinned || tab.kept || tab.group || tab.movedByHand;
+  if (isPlaced || tab.inUse || tab.outcome.matched.length > 0) return null;
+  return dormantAfter === null ? null : tab.lastUsed + dormantAfter;
+}
 
 export function overdueAt(tab: Timed, limit: number | null): number | null {
   if (tab.pinned || tab.kept || limit === null) return null;

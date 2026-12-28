@@ -1,10 +1,15 @@
 import { expect, test } from "vite-plus/test";
+import { readRules } from "../rules/match";
+import { newShared, type Rule, type Shared } from "../settings";
 import {
   AFTER_AN_EDIT,
   AFTER_WAKING,
   closesAt,
+  dormantAt,
+  type DormantTab,
   FIRST_WEEK,
   LATE,
+  limitFor,
   nextCheck,
   overdueAt,
   wokeLate,
@@ -128,4 +133,60 @@ test.each<[string, (number | null)[]]>([
   ["only times that have come", [NOW - 1, NOW, null]],
 ])("there is no next check with %s", (_, times) => {
   expect(nextCheck(times, NOW)).toBeNull();
+});
+
+const rule = (id: string, title: string, then: Rule["then"], when: Rule["when"] = "tab"): Rule => ({
+  id,
+  when,
+  any: false,
+  conditions: [{ look: "title", value: title }],
+  then,
+});
+const sharing = (...rules: Rule[]): Shared => ({ ...newShared(), rules });
+const outcomeOf = (title: string, shared: Shared) =>
+  readRules(shared).settle({ url: "https://acme.example/", title });
+
+test.each<[string, Shared, number | null]>([
+  ["no rule: the 3 days of any other tab", sharing(), 3 * DAY],
+  ["a rule without a limit: still 3 days", sharing(rule("a", "acme", { place: "end" })), 3 * DAY],
+  ["a rule with a limit: that limit", sharing(rule("a", "acme", { close: 2 * HOUR })), 2 * HOUR],
+  ["a rule that says never: never", sharing(rule("a", "acme", { close: null })), null],
+  [
+    "two rules: the limit of the highest that sets one",
+    sharing(
+      rule("a", "acme", { place: "end" }),
+      rule("b", "acme", { close: 12 * HOUR }),
+      rule("c", "acme", { close: null }),
+    ),
+    12 * HOUR,
+  ],
+  ["any other tab never closes: never", { ...sharing(), closeAfter: null }, null],
+  [
+    "a rule's limit counts when any other tab never closes",
+    { ...sharing(rule("a", "acme", { close: DAY })), closeAfter: null },
+    DAY,
+  ],
+])("the limit with %s", (_, shared, expected) => {
+  expect(limitFor({ outcome: outcomeOf("Acme", shared) }, shared)).toBe(expected);
+});
+
+test.each<[string, Partial<DormantTab>, Shared, number | null]>([
+  ["nothing decides about: 12 hours after its last use", {}, sharing(), NOW + 7 * HOUR],
+  ["the wait was changed for: that wait", {}, { ...sharing(), dormantAfter: DAY }, NOW + 19 * HOUR],
+  [
+    "only a link rule matches: 12 hours",
+    {},
+    sharing(rule("a", "acme", {}, "link")),
+    NOW + 7 * HOUR,
+  ],
+  ["a tab rule matches: never", {}, sharing(rule("a", "acme", { close: DAY })), null],
+  ["is pinned: never", { pinned: true }, sharing(), null],
+  ["is kept: never", { kept: true }, sharing(), null],
+  ["is in a group: never", { group: true }, sharing(), null],
+  ["is in use: never", { inUse: true }, sharing(), null],
+  ["was moved by hand: never", { movedByHand: true }, sharing(), null],
+  ["dormant is off for: never", {}, { ...sharing(), dormantAfter: null }, null],
+])("a tab that %s goes dormant", (_, more, shared, expected) => {
+  const tab = { ...used(5 * HOUR), outcome: outcomeOf("Acme", shared), group: false };
+  expect(dormantAt({ ...tab, movedByHand: false, ...more }, shared)).toBe(expected);
 });
