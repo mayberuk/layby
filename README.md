@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. Link handling and moving tabs between profiles are planned for version 1.
+Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. Each Chrome profile keeps its own rules. Sharing them between profiles is planned for a later version.
 
 Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. A tab it closes for being unused loses any text typed in it.
 
