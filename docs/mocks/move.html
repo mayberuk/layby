@@ -282,7 +282,7 @@ const noCard=()=>S.card?'':'<p class="m">Questions about links show as a mark on
 const picked=()=>S.offer.filter((r,i)=>S['pick'+i]);
 
 const P={
-welcome(){const n=picked().length;return `<div class="strip">${one('set','Welcome to '+NAME)}</div><div class="sheet"><h2>Welcome to ${NAME}</h2><p class="m">Tabs you stop using close by themselves, and you can find them again.</p>
+welcome(){const n=picked().length;return `<div class="strip">${one('set','Welcome to '+NAME)}</div><div class="sheet"><h2>Welcome to ${NAME}</h2><p class="m">Tabs you stop using close by themselves, and you can find them again. For the first week, Layby only shows what it would have closed.</p>
  <div class="top2"><h3>Name this profile</h3></div><p class="m">Layby can’t see what Chrome calls it. You’ll see this name in link rules, such as “opens in Acme”.</p><p class="fld"><input data-in="me" value="${esc(S.me)}" placeholder="Work" aria-label="Profile name" spellcheck="false"></p>
  <div class="top2"><h3>Pick a few rules to start with</h3></div><p class="m">These come from the tabs you have open. You can change them at any time.</p>
  <ul class="rl">${S.offer.map((r,i)=>`<li><label class="rr offer"><span class="if chk"><input type="checkbox" data-re data-in="pick${i}" ${S['pick'+i]?'checked':''}><span>${ifText(r)}</span></span>${ico('arrow-right')}<span class="do">${doText(r)}</span><small>${seen(r).length} open</small></label></li>`).join('')}</ul>

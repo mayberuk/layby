@@ -80,7 +80,10 @@ Dropdowns in the mocks are the browser's own. In the product they're Base UI, st
 
 ## Accessibility
 
+The standard is WCAG 2.2 AA.
+
 - Everything works from the keyboard, with a visible outline. Dragging also works with the arrow keys.
+- Focus is never hidden behind something else, and anything you can press is at least 24 by 24px.
 - Nothing is shown by colour alone. A group always has its name.
 - Movement stops for people who ask their system for less of it. The card's countdown still has to work.
 

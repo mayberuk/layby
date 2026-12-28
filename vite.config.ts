@@ -8,6 +8,11 @@ const chromeImports = {
   message: "Only src/chrome/ calls Chrome.",
 };
 
+const network = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"].map((name) => ({
+  name,
+  message: "Layby makes no network requests.",
+}));
+
 export default defineConfig({
   test: {
     include: ["{extension,helper,shared}/src/**/*.test.{ts,tsx}"],
@@ -19,13 +24,13 @@ export default defineConfig({
     plugins: ["typescript", "react", "import"],
     options: { typeAware: true, typeCheck: true, denyWarnings: true },
     rules: {
-      "no-restricted-globals": ["error", "chrome", "browser"],
+      "no-restricted-globals": ["error", "chrome", "browser", ...network],
       "no-restricted-imports": ["error", { patterns: [chromeImports] }],
     },
     overrides: [
       {
         files: ["extension/src/chrome/**", "extension/src/entrypoints/background.ts"],
-        rules: { "no-restricted-globals": "off", "no-restricted-imports": "off" },
+        rules: { "no-restricted-globals": ["error", ...network], "no-restricted-imports": "off" },
       },
       {
         files: ["extension/src/features/**"],

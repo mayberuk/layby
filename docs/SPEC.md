@@ -70,7 +70,7 @@ Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 
 
 Pinning, snoozing, moving and reopening each show a short message with **Undo**.
 
-Move needs the helper. Without it, Move says so and links to the Links section of the Rules page. **(new)**
+Move needs the helper. Without it, Move says so and links to the Links section of the Rules page.
 
 **Keyboard:** Alt+S opens Snooze. In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back.
 
@@ -89,6 +89,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
+- **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
 - Pinned and kept tabs never close. Neither does the tab you're on, or your last open tab.
 - If a rule change makes a tab overdue, it still gets 15 minutes.
 - Time counts by the clock, including nights and weekends. After Chrome starts or the computer wakes, overdue tabs get **2 hours**, so you never return to tabs vanishing at once.
@@ -97,6 +98,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 **Done when**
 - A tab past its limit closes within a minute and appears in Closed tabs with the reason.
 - Restarting Chrome doesn't reset how long a tab has been unused.
+- No tab closes in the first seven days.
 - No tab closes in the first 2 hours after Chrome starts or the computer wakes, unless it became overdue during that time.
 - No pinned, kept, current or playing tab is ever closed.
 
@@ -113,7 +115,7 @@ Closing is only safe if finding is easy, so this ships before automatic closing 
 - Clicking a closed tab opens it again, and rules then apply as usual.
 - Tabs you close yourself are listed too.
 - Layby keeps the latest 10,000 closed tabs, which keeps search quick.
-- **(new)** The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first, and both can be undone.
+- The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first, and both can be undone.
 - **(new)** Reopening loads the address again. It doesn't restore scroll position or back history.
 
 **Done when**
@@ -288,7 +290,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 
 This feature needs a small helper app on the computer, because Chrome keeps profiles apart. See [How it's built](#how-its-built).
 
-**Turning it on (new)**
+**Turning it on**
 
 ![Layby explaining Chrome's warning before it appears](mocks/links-access.png)
 
@@ -334,7 +336,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 [Open this mock](mocks/first-run.html)
 
-One page opens after installing, in each profile. **(new)**
+One page opens after installing, in each profile.
 
 - **Name this profile.** An extension can't see the name Chrome uses, so the person types one.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start".
@@ -465,6 +467,7 @@ These come from Chrome's documentation, apart from the consequences on the right
 ### Not drawn yet
 
 - Renaming a profile after the first run.
+- The first week's list of tabs Layby would have closed. It's needed before build step 4.
 
 ## Open questions
 
@@ -477,7 +480,7 @@ These come from Chrome's documentation, apart from the consequences on the right
 1. **A quick experiment** for open question 1, with throwaway code. Done on Linux, and still to check on macOS.
 2. **Popup, closed tabs and search.** Layby records what you close, but closes nothing itself.
 3. **Rules, groups, pinning and order.**
-4. **Automatic closing and dormant tabs.** For the first week it only lists what it *would* have closed, so you can fix your rules before anything goes.
+4. **Automatic closing and dormant tabs.** The first week, when nothing closes, comes with it.
 5. **Snooze by time.**
 6. **The helper**, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.

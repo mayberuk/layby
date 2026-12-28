@@ -32,7 +32,7 @@ shared/          rule matching, snooze times, message types
 docs/prototype/  source of the mocks. Not product code
 ```
 
-`vp check` enforces these three. The owner's earlier extensions became hard to follow, and this is what prevents it.
+`vp check` enforces these. The owner's earlier extensions became hard to follow, and this is what prevents it.
 
 - Only `extension/src/chrome/` and `entrypoints/background.ts` call Chrome, so features can be tested without a browser.
 - A feature never imports from another feature, so each can be changed or removed alone. Shared code goes in `ui/` or `shared/`.
@@ -40,10 +40,23 @@ docs/prototype/  source of the mocks. Not product code
 
 ## Rules
 
+Read the one that covers what you're changing. Claude Code loads them by itself.
+
+| Changing | Read |
+| --- | --- |
+| `extension/src/chrome/`, the background file or the manifest | [chrome-api.md](.claude/rules/chrome-api.md) |
+| `extension/src/features/` or `shared/` | [logic.md](.claude/rules/logic.md) |
+| A screen, style or label | [interface.md](.claude/rules/interface.md) |
+| Any test | [testing.md](.claude/rules/testing.md) |
+| `helper/` | [helper.md](.claude/rules/helper.md) |
+| `docs/`, the README, or the handoff | [docs.md](.claude/rules/docs.md) |
+
+These apply everywhere:
+
+- **Check choices against [PRODUCT.md](PRODUCT.md).** It says who Layby is for and what must stay true.
 - **Follow [docs/SPEC.md](docs/SPEC.md) and the mocks.** If behaviour has to change, update the spec in the same commit, so it stays true.
-- **Match [docs/DESIGN.md](docs/DESIGN.md).** Take colours from `ui/tokens.css`, never a literal value, or dark mode breaks.
 - **Save state straight away.** Chrome stops the background code after about 30 seconds idle, and anything held in memory is lost.
 - **Add a permission only with the feature that uses it.** People see each one when they install, and stores question unused ones.
-- **Make no network requests and add no tracking.** The spec promises that nothing leaves the computer.
+- **Make no network requests and add no tracking.** The spec promises that nothing leaves the computer. `vp check` refuses `fetch` and the like.
 - **Use made-up names in mocks, tests and docs**, such as `acme.example`. This repo is public.
 - **Comment only what the code can't say**, such as a Chrome quirk or why the obvious way is wrong.

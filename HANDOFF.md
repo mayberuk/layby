@@ -4,17 +4,18 @@
 
 ## Read in this order
 
-1. [docs/SPEC.md](docs/SPEC.md): what Layby does. Open [docs/mocks/index.html](docs/mocks/index.html) in a browser beside it.
-2. [docs/DECISIONS.md](docs/DECISIONS.md): what's settled, what was only suggested, and why.
-3. [docs/DESIGN.md](docs/DESIGN.md): how it should look and read.
-4. [AGENTS.md](AGENTS.md): commands and code rules.
+1. [PRODUCT.md](PRODUCT.md): who it's for and what must stay true.
+2. [docs/SPEC.md](docs/SPEC.md): what Layby does. Open [docs/mocks/index.html](docs/mocks/index.html) in a browser beside it.
+3. [docs/DECISIONS.md](docs/DECISIONS.md): what's settled, what was only suggested, and why.
+4. [docs/DESIGN.md](docs/DESIGN.md): how it should look and read.
+5. [AGENTS.md](AGENTS.md): commands and code rules. The detail for each folder is in [.claude/rules](.claude/rules).
 
 If they disagree, the spec wins over the mocks, and [its list of differences](docs/SPEC.md#differences-from-the-mocks) says where.
 
 ## What works now
 
 - The extension builds, loads in Chromium, and shows the logo and name on the popup and Rules pages.
-- `vp check` enforces the three folder rules. Each was tested with a deliberate mistake.
+- `vp check` enforces the three folder rules and refuses network calls. Each was tested with a deliberate mistake.
 - The helper compiles, prints that it isn't built, and stops.
 - GitHub runs the checks, builds and browser tests on every push to `main` and every pull request.
 - `vp run mocks` redraws all 24 mocks from the prototype, after its 142 checks pass.
@@ -33,17 +34,14 @@ There are no unit tests yet, because there's no behaviour to test. Base UI, Luci
 
 **If it fails on a Mac,** the choice is the owner's: make the helper the default browser so it sees every link, or leave out the "Wrong profile?" question.
 
-### 2. Look over the new screens
+### 2. Draw two more screens
 
-The owner has confirmed the main suggested answers, and [DECISIONS.md](docs/DECISIONS.md) records them. The missing screens are now drawn, but the owner hasn't approved them:
+The owner has confirmed the main suggested answers and approved the screens drawn so far. Two are missing, and neither holds up the first build step:
 
-- [First run](docs/mocks/first-run.html)
-- Links: [off](docs/mocks/links-off.html), [installing the helper](docs/mocks/links-helper.html), [before Chrome's warning](docs/mocks/links-access.html) and [helper not answering](docs/mocks/links-helper-lost.html)
-- [Removing or clearing closed tabs](docs/mocks/closed.html)
+- The first week's list of tabs Layby would have closed. It's needed before automatic closing is built.
+- Renaming a profile after the first run.
 
-Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
-
-To change a screen, edit [docs/prototype/app.js](docs/prototype/app.js) and run `vp run mocks`. To add one, also list its state in [docs/prototype/build.ts](docs/prototype/build.ts) and link it from the spec.
+To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its state to the list in [docs/prototype/build.ts](docs/prototype/build.ts), and run `vp run mocks`. Then link it from the spec. Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
 
 ### 3. Smaller open questions
 
