@@ -363,3 +363,36 @@ test("a path entry that can't be looked into is passed over", () => {
     join(root, "later", "layby-helper"),
   );
 });
+
+test("removing takes only what the helper writes, even from a Layby folder it installed into", () => {
+  const folder = temporary();
+  put(join(folder, "Layby", "docs", "invoice.txt"), "mine");
+  installIn(folder, acme, program);
+  put(join(folder, "Layby", "v1", "shared.json"), "{}");
+
+  expect(uninstallFrom(folder)).toBe(true);
+
+  expect(readdirSync(join(folder, "Layby"))).toEqual(["docs"]);
+  expect(read(join(folder, "Layby", "docs", "invoice.txt"))).toBe("mine");
+});
+
+test("a Layby folder with its own folder called start is left alone", () => {
+  const folder = temporary();
+  put(join(folder, "Layby", "start", "notes.txt"), "mine");
+
+  expect(uninstallFrom(folder)).toBe(false);
+
+  expect(read(join(folder, "Layby", "start", "notes.txt"))).toBe("mine");
+});
+
+test.each([
+  ["the start script", "Layby/start.new"],
+  ["the install file", "NativeMessagingHosts/layby.helper.json.new"],
+])("removing clears away a half-written copy of %s", (_, path) => {
+  const folder = temporary();
+  put(join(folder, path), "half");
+
+  expect(uninstallFrom(folder)).toBe(true);
+
+  expect(existsSync(join(folder, path))).toBe(false);
+});

@@ -5,12 +5,13 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { HELPER_NAME } from "@layby/shared/protocol";
+import { HELPER_NAME, PROTOCOL } from "@layby/shared/protocol";
 import * as v from "valibot";
 
 const EXTENSION_ID = "[a-p]{32}";
@@ -94,16 +95,35 @@ export function installIn(browserFolder: string, extensionId: string, program: s
   replace(installFile(folder), `${JSON.stringify(contents, null, 2)}\n`, 0o600);
 }
 
+// lstat, so a link counts even when it leads nowhere, and is never followed.
+const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+function removeIfEmpty(folder: string) {
+  try {
+    rmdirSync(folder);
+  } catch {
+    // Something the helper didn't write is in it.
+  }
+}
+
+// --browser-folder can name any folder, so only what the helper writes is removed, never a whole
+// Layby folder.
 export function uninstallFrom(browserFolder: string): boolean {
-  // --browser-folder can name any folder, so one that is merely called Layby must stay.
-  const ours =
-    existsSync(installFile(browserFolder)) || existsSync(join(laybyFolder(browserFolder), "start"));
-  if (!ours) return false;
-  // lstat, so a Layby link that leads nowhere still counts and is removed.
-  const found = [installFile(browserFolder), laybyFolder(browserFolder)].filter((path) =>
-    lstatSync(path, { throwIfNoEntry: false }),
-  );
-  for (const path of found) rmSync(path, { recursive: true, force: true });
+  const layby = laybyFolder(browserFolder);
+  const isFolder = entry(layby)?.isDirectory() ?? false;
+  const scripts = isFolder
+    ? ["start", "start.new"]
+        .map((name) => join(layby, name))
+        .filter((path) => entry(path) && !entry(path)!.isDirectory())
+    : [];
+  const installs = [installFile(browserFolder), `${installFile(browserFolder)}.new`].filter(entry);
+  if (scripts.length === 0 && installs.length === 0) return false;
+
+  if (entry(layby)?.isSymbolicLink()) rmSync(layby);
+  // The scripts go last, so a removal that stops halfway can be run again.
+  if (isFolder) rmSync(join(layby, `v${PROTOCOL}`), { recursive: true, force: true });
+  for (const path of [...scripts, ...installs]) rmSync(path, { force: true });
+  if (isFolder) removeIfEmpty(layby);
   return true;
 }
 
