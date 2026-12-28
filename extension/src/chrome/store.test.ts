@@ -335,6 +335,8 @@ test("removing an absent key announces nothing", async () => {
 test("a write posts its announcement after the transaction completes", async () => {
   const store = await openStore();
   const events: unknown[] = [];
+  // Called below with the database as `this`.
+  // oxlint-disable-next-line typescript/unbound-method
   const startTransaction = IDBDatabase.prototype.transaction;
 
   const start = vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(function (
