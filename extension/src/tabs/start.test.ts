@@ -8,6 +8,7 @@ import {
   test,
   vi,
 } from "vite-plus/test";
+import * as links from "../chrome/links";
 import { ask } from "../chrome/messages";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
@@ -624,7 +625,7 @@ test("a tab pinned after Chrome has answered a comparison isn't marked as moved"
 describe("a page that starts", () => {
   test("is listened for before the background code first waits", async () => {
     pretend = pretendChrome();
-    const added = vi.spyOn(chrome.webNavigation.onCommitted, "addListener");
+    const added = vi.spyOn(links, "onPageStart");
     await pretend.start(() => {
       startBackground();
       expect(added).toHaveBeenCalledOnce();
@@ -636,21 +637,14 @@ describe("a page that starts", () => {
     const { feature, rounds } = watcher();
     pretend = pretendChrome({ now: NOON, windows: [[{ url: ACME }]] });
     await saveSettings({ version: 1, installedAt: NOON, shared: newShared(), linksOn: true });
-    const added = vi.spyOn(chrome.webNavigation.onCommitted, "addListener");
+    const added = vi.spyOn(links, "onPageStart");
     await start(feature);
     const [hear] = added.mock.calls[0]!;
     added.mockRestore();
     const before = rounds.length;
 
     // By hand, so that no tab changes and nothing else asks for a round.
-    hear({
-      tabId: idOf(ACME),
-      url: ACME,
-      frameId: 0,
-      documentLifecycle: "active",
-      transitionType: "start_page",
-      transitionQualifiers: [],
-    } as never);
+    hear({ tabId: idOf(ACME), asked: null, url: ACME, by: "app" });
     await pretend.settle();
 
     expect(rounds).toHaveLength(before + 1);

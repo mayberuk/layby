@@ -204,7 +204,7 @@ const sharing = (profiles: ProfilesView, shows: string): Scene => ({
 });
 
 const otherProfile = (name: string, here: boolean) => ({ id: name, name, here });
-const others = [otherProfile("Acme", true), otherProfile("Home", false)];
+const otherProfiles = [otherProfile("Acme", true), otherProfile("Home", false)];
 
 /** What the popup's scenes show, as the prototype has it. */
 const usual = { windows: everyday, shared: everydayRules, marks: asleep };
@@ -333,7 +333,7 @@ export const scenes: Record<string, Scene> = {
     at: "rule=calendar",
     shows: "Pinned tabs come first",
   },
-  "rules-shared": sharing({ helper: "here", others }, "Shared with Acme and Home"),
+  "rules-shared": sharing({ helper: "here", others: otherProfiles }, "Shared with Acme and Home"),
   "rules-alone": sharing({ helper: "here", others: [] }, "No other profile has Layby yet"),
   "rules-not-answering": sharing({ helper: "stopped", others: [] }, "Helper not answering"),
   "links-helper": {
@@ -344,7 +344,7 @@ export const scenes: Record<string, Scene> = {
     shows: "First, install the helper",
   },
   "links-on": {
-    ...sharing({ helper: "here", others }, "New link rule"),
+    ...sharing({ helper: "here", others: otherProfiles }, "New link rule"),
     rules: withLinkRules,
     linksOn: true,
   },

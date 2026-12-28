@@ -8,6 +8,7 @@ import {
   test,
   vi,
 } from "vite-plus/test";
+import * as links from "../chrome/links";
 import { ask } from "../chrome/messages";
 import { saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
@@ -26,7 +27,7 @@ type Commit = { tabId: number; url: string; type?: string; qualifiers?: string[]
 
 let pretend: PretendChrome;
 let logged: MockInstance<typeof console.error>;
-/** The background code's listener for committed pages, for what the pretend Chrome can't do. */
+/** The background code's listener for pages that start, for what the pretend Chrome can't do. */
 let hear: (commit: Commit) => Promise<void>;
 
 beforeEach(() => {
@@ -44,19 +45,12 @@ const start = () => pretend.start(() => startBackground([linksFeature]));
 async function begin({ linksOn = true, url = ACME } = {}): Promise<void> {
   pretend = pretendChrome({ now: NOON, windows: [[{ url }]] });
   await saveSettings({ version: 1, installedAt: NOON, shared: newShared(), linksOn });
-  const added = vi.spyOn(chrome.webNavigation.onCommitted, "addListener");
+  const added = vi.spyOn(links, "onPageStart");
   await start();
   const [listener] = added.mock.calls[0]!;
   added.mockRestore();
   hear = async ({ tabId, url: address, type = "start_page", qualifiers = [] }) => {
-    listener({
-      tabId,
-      url: address,
-      frameId: 0,
-      documentLifecycle: "active",
-      transitionType: type,
-      transitionQualifiers: qualifiers,
-    } as never);
+    listener({ tabId, asked: null, url: address, by: links.startedBy(type, qualifiers) });
     await pretend.settle();
   };
 }
