@@ -31,9 +31,10 @@ Left for after version 1:
 - After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
-- When a link redirects and only the clicked address matched its rule, that rule's group, pin and time limit aren't applied in the other profile.
-- A link to a page that redirects itself, by script or meta refresh, is decided on the first page.
-- In a packed install, Chrome may stretch a link's 10-second wait for a title to 30 seconds. "Load unpacked" isn't affected.
+- Link rules can't look at the page's title yet.
+- A page that redirects itself, by script or meta refresh, is decided on the first page and can end up open in both profiles.
+- A link that works only once may fail in the other profile, because this one loaded it first.
+- Rarely, when Layby is busy, a page opened in the same tab just after a link can be judged in the link's place.
 
 ### Review the screens
 

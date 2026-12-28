@@ -33,6 +33,7 @@ const LOOKS = Object.entries(CONDITION_WORDS).map(([value, { words }]) => ({
   value: value as Condition["look"],
   text: words,
 }));
+const LINK_LOOKS = LOOKS.filter(({ value }) => value !== "title" && value !== "title-regex");
 
 const NEW_GROUP = "+";
 
@@ -395,7 +396,7 @@ export function RuleEditor(props: {
                 <Select
                   label="What to look at"
                   value={condition.look}
-                  options={LOOKS}
+                  options={rule.when === "link" ? LINK_LOOKS : LOOKS}
                   onChange={(look) => update(changeCondition(draft, i, { look }))}
                 />
               </span>

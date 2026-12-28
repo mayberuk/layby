@@ -1,5 +1,6 @@
 import type { Result } from "@layby/shared/protocol";
 import { now } from "../chrome/clock";
+import type { LiveTab } from "../chrome/tabs";
 import { closeTabs } from "../tabs/close";
 import type { Keeper } from "../tabs/keeper";
 import { UNNAMED } from "./profiles";
@@ -7,15 +8,21 @@ import { isWebAddress } from "./receive";
 
 export type Sent = "moved" | "changed" | "gone" | "no-helper" | Exclude<Result, "done">;
 
+/** `decided` is the address the decision was about, and `asked` the one that was clicked. */
+export type DecidedLink = { decided: string; asked: string };
+
+// Chrome keeps the old address until the new page starts.
+const isLeaving = ({ url, pendingUrl }: LiveTab) => (pendingUrl ?? url) !== url;
+
 /**
  * Call outside inTurn. The helper can take a minute to start the other profile.
- * Pass `decided`, the address the decision was about, when the person could have left it since.
+ * With a `link`, the tab is sent only while it's still at the address that was decided about.
  */
 export async function sendTab(
   keeper: Keeper,
   key: string,
   to: string,
-  decided?: string,
+  link?: DecidedLink,
 ): Promise<Sent> {
   const { store, profiles, sending } = keeper;
   const start = await keeper.inTurn(async () => {
@@ -24,7 +31,7 @@ export async function sendTab(
     const shown = live.find((each) => each.tabId === tab?.tabId);
     if (!tab || !shown) return "gone";
     if (sending.has(key) || tab.url !== shown.url || !isWebAddress(tab.url)) return "changed";
-    if (decided !== undefined && tab.url !== decided) return "changed";
+    if (isLeaving(shown) || (link && tab.url !== link.decided)) return "changed";
 
     const at = now();
     await store.write({ put: [{ ...tab, sending: { to, at } }] });
@@ -35,7 +42,9 @@ export async function sendTab(
 
   const { url, tabId, at } = start;
   const name = profiles?.view().others.find((other) => other.id === to)?.name ?? UNNAMED;
-  const result = (await profiles?.open(to, url)) ?? "no-helper";
+  // Not the page it led to, which may be this profile's sign-in page.
+  const address = link && isWebAddress(link.asked) ? link.asked : url;
+  const result = (await profiles?.open(to, address)) ?? "no-helper";
   return keeper.inTurn(async () => {
     try {
       if (result !== "done") return result;
@@ -49,7 +58,7 @@ export async function sendTab(
       const { closing } = await closeTabs(
         keeper,
         [{ key, leaving: { to: "closed", why, closedAt: now() } }],
-        (_, shown) => shown.tabId === tabId && shown.url === url,
+        (_, shown) => shown.tabId === tabId && shown.url === url && !isLeaving(shown),
       );
       return closing.includes(key) ? "moved" : "changed";
     } finally {

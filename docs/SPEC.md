@@ -195,9 +195,9 @@ The editor completes one sentence: **When I open** [a tab / a link from another 
 | --- | --- |
 | site is | That exact site, on any port. `example.com` doesn't include `docs.example.com` |
 | address is like | The whole address, where `*` means anything |
-| title contains | Any part of the title |
+| title contains | Any part of the title. Tab rules only |
 | address matches regex | A regular expression, anywhere in the address |
-| title matches regex | A regular expression, anywhere in the title |
+| title matches regex | A regular expression, anywhere in the title. Tab rules only |
 
 Capital letters never matter. For "address is like", the address is shown in parts, and pressing a part switches it to "anything". You can also type the pattern.
 
@@ -336,11 +336,12 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 
 **How a link is sent (new)**
 - Rules are tried on the page the link led to, and then on the address that was clicked.
+- A link rule can't look at the page's title.
+- The other profile opens the address that was clicked.
 - The tab here closes only once the other profile says the page is open there. Closed tabs then says "Moved to" and that profile's name.
 - The other profile goes to a tab it already has at that exact address, or opens a new one. Its window comes to the front. A profile with no window is started.
 - The link stays where it landed if the helper is missing or stops, the other profile refuses or can't start, or its answer takes too long: 10 seconds from an open profile, 60 from a closed one. It also stays if its rule names this profile, or one that's gone.
 - While Layby is still connecting to the helper, a link waits up to 5 seconds. Without an answer by then, it stays.
-- If any link rule that names a profile looks at the title, the link waits for the page's title. After 10 seconds without one, Layby decides with an empty title.
 - Each link is decided about once. A rule made later doesn't move it.
 - If Chrome stops Layby halfway, the link is never lost or sent twice. It can stay open here as well as in the other profile.
 - In the profile where it ends up, a link rule's other actions apply too, such as its group.

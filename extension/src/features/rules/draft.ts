@@ -34,9 +34,8 @@ export function isUntouched(draft: Draft, opened: Draft, groups: RuleGroup[]): b
 }
 
 export function addCondition(draft: Draft): Draft {
-  return withRule(draft, {
-    conditions: [...draft.rule.conditions, { look: "title", value: "" }],
-  });
+  const look = draft.rule.when === "link" ? "site" : "title";
+  return withRule(draft, { conditions: [...draft.rule.conditions, { look, value: "" }] });
 }
 
 export function changeCondition(draft: Draft, index: number, change: Partial<Condition>): Draft {
@@ -51,11 +50,23 @@ export function removeCondition(draft: Draft, index: number): Draft {
   return withRule(draft, { conditions: draft.rule.conditions.filter((_, i) => i !== index) });
 }
 
+/** A link rule can't look at the title. */
+function withoutTitle(condition: Condition): Condition {
+  if (condition.look === "title") return { ...condition, look: "address" };
+  if (condition.look === "title-regex") return { ...condition, look: "address-regex" };
+  return condition;
+}
+
 export function changeKind(draft: Draft, when: Rule["when"], firstProfile?: string): Draft {
   if (draft.rule.when === when) return draft;
   if (when === "tab") return withRule(removeAction(draft, "profile"), { when });
   if (firstProfile === undefined) return draft;
-  return withRule(draft, { when, then: { ...draft.rule.then, profile: firstProfile } });
+  const { conditions, then } = draft.rule;
+  return withRule(draft, {
+    when,
+    conditions: conditions.map(withoutTitle),
+    then: { ...then, profile: firstProfile },
+  });
 }
 
 export function addAction(draft: Draft, action: Action, firstProfile?: string): Draft {
