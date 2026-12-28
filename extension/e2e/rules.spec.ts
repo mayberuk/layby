@@ -287,8 +287,8 @@ installed("a rule pins open and new tabs, and unpins them once it's deleted", as
 const FIR = "https://fir.example/";
 
 for (const [name, on, place] of [
-  ["stays in the group with the checkbox off", false, "Work, purple"],
-  ["stays in the group with the checkbox on", true, "Work, purple"],
+  ["keeps the old group when it's renamed, with the checkbox off", false, "Work, purple"],
+  ["follows a rename of its group, with the checkbox on", true, "Office, purple"],
 ] as const) {
   installed(`a link's tab ${name}`, async ({ panel, context }) => {
     // Answered here, so that nothing is asked of the network.
@@ -312,6 +312,10 @@ for (const [name, on, place] of [
     // Sorted after the link's tab, so by then that one is where it stays.
     await openPage(panel, CEDAR);
     await goesTo(panel, CEDAR, "Later, pink");
+    expect(await placeOf(panel, FIR)).toBe("Work, purple");
+
+    await edit(panel, { type: "rename-group", id: work.id, name: "Office" });
+    await goesTo(panel, opener.url(), "Office, purple");
     expect(await placeOf(panel, FIR)).toBe(place);
   });
 }
