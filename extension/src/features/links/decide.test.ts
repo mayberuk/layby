@@ -1,7 +1,7 @@
 import { newShared, readRules, type Rule } from "@layby/shared";
 import { describe, expect, test } from "vite-plus/test";
 import type { HelperState } from "../../chrome/session";
-import { decide, waitsForTitle } from "./decide";
+import { decide } from "./decide";
 
 const HOME = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
 const FREELANCE = "b1a62452-89df-4450-843c-4e4f82a57864";
@@ -18,6 +18,10 @@ const rule = (site: string, then: Rule["then"], when: Rule["when"] = "link"): Ru
   any: false,
   conditions: [{ look: "site", value: site }],
   then,
+});
+const titled = (look: "title" | "title-regex", value: string): Rule => ({
+  ...rule("", { profile: HOME }),
+  conditions: [{ look, value }],
 });
 const link = {
   url: "https://birch.example/signed-in",
@@ -67,6 +71,13 @@ describe("a link from another app", () => {
       [rule("birch.example", { profile: HOME }, "tab")],
       null,
     ],
+    ["stays when only a rule for its title matches", [titled("title", "birch")], null],
+    ["stays when only a regex for its title matches", [titled("title-regex", "^Birch$")], null],
+    [
+      "goes where a lower rule says when the higher one looks at the title",
+      [titled("title", "birch"), rule("birch.example", { profile: FREELANCE })],
+      FREELANCE,
+    ],
   ])("%s", (_, rules, to) => {
     expect(decided(rules)).toBe(to);
   });
@@ -80,51 +91,5 @@ describe("a link from another app", () => {
     "old-layby",
   ])("stays while the helper is %s", (helper) => {
     expect(decided([rule("birch.example", { profile: HOME })], helper)).toBeNull();
-  });
-});
-
-describe("a link whose rule looks at the title", () => {
-  const titleRule = (then: Rule["then"], when: Rule["when"] = "link"): Rule => ({
-    ...rule("", then, when),
-    conditions: [{ look: "title", value: "quarterly" }],
-  });
-  const waits = (url: string, title: string, rules = [titleRule({ profile: HOME })]) =>
-    waitsForTitle({ url, title, asked: url }, rules);
-
-  test.each([
-    ["https://acme.example/report", "", true],
-    ["https://acme.example/report", "acme.example/report", true],
-    ["https://acme.example/", "acme.example", true],
-    ["https://acme.example/my%20report", "acme.example/my report", true],
-    ["https://acme.example/100%", "acme.example/100%", true],
-    ["https://acme.example/report", "Invoices", false],
-    ["https://acme.example/report", "acme.example", false],
-  ])("at %s with the title %j waits: %s", (url, title, expected) => {
-    expect(waits(url, title)).toBe(expected);
-  });
-
-  test.each<[string, Rule[]]>([
-    ["names no profile", [titleRule({ pin: true })]],
-    ["is a tab rule", [titleRule({ profile: HOME }, "tab")]],
-  ])("doesn't wait when that rule %s", (_, rules) => {
-    expect(waits("https://acme.example/report", "", rules)).toBe(false);
-  });
-
-  test.each<[string, Rule[]]>([
-    ["above", [rule("acme.example", { profile: HERE }), titleRule({ profile: HOME })]],
-    ["below", [titleRule({ profile: HOME }), rule("acme.example", { profile: HERE })]],
-  ])("waits when a rule %s it already matches", (_, rules) => {
-    expect(waits("https://acme.example/report", "", rules)).toBe(true);
-  });
-
-  test.each<[string, string | null]>([
-    ["", null],
-    ["acme.example/quarterly", null],
-    ["Invoices", null],
-    ["Quarterly report", HOME],
-  ])("at an address with its words and the title %j goes to: %s", (title, to) => {
-    const url = "https://acme.example/quarterly";
-    const rules = readRules({ ...newShared(), rules: [titleRule({ profile: HOME })] }, true);
-    expect(decide({ url, title, asked: url }, rules, { helper: "here", others })).toBe(to);
   });
 });

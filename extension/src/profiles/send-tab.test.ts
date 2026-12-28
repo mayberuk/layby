@@ -1,6 +1,7 @@
 import { newShared, readRules } from "@layby/shared";
 import type { Result } from "@layby/shared/protocol";
-import { expect, onTestFinished, test } from "vite-plus/test";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import * as chromeTabs from "../chrome/tabs";
 import { closingOf } from "../features/closing/may-close";
 import { createKeeper } from "../tabs/keeper";
 import { reopen } from "../tabs/undo";
@@ -46,6 +47,17 @@ async function begin(url = ACME, installed = true) {
     return { sent, answer };
   }
   return { pretend, keeper, tab, send, opens, urls, record, waiting, welcome };
+}
+
+/** From now on Chrome shows this tab as still at its page while it loads another. */
+function startLoading(tabId: number, pendingUrl: string): void {
+  const { liveTabs } = chromeTabs;
+  const spy = vi
+    .spyOn(chromeTabs, "liveTabs")
+    .mockImplementation(async () =>
+      (await liveTabs()).map((tab) => (tab.tabId === tabId ? { ...tab, pendingUrl } : tab)),
+    );
+  onTestFinished(() => spy.mockRestore());
 }
 
 test("a move waits for done, names the destination and can be reopened here", async () => {
@@ -194,11 +206,11 @@ test("a new background forgets the pending send and ignores a late done", async 
   expect(await keeper.store.closed()).toEqual([]);
 });
 
-test("a page opened after the decision stays here, and only the address decided about is sent", async () => {
+test("a page opened after the decision stays here, and is sent only once it's decided about", async () => {
   const { pretend, keeper, tab, opens, urls, record } = await begin();
   const next = "https://acme.example/opened-by-hand";
   await pretend.person.navigate(tab.tabId, next);
-  const sent = sendTab(keeper, tab.key, HOME, ACME);
+  const sent = sendTab(keeper, tab.key, HOME, { decided: ACME, asked: ACME });
   await pretend.settle();
   expect(opens()).toEqual([]);
   expect(await sent).toBe("changed");
@@ -206,9 +218,44 @@ test("a page opened after the decision stays here, and only the address decided 
   expect((await record())?.sending).toBeUndefined();
   expect(await keeper.store.closed()).toEqual([]);
 
-  void sendTab(keeper, tab.key, HOME, next);
+  void sendTab(keeper, tab.key, HOME, { decided: next, asked: next });
   await pretend.settle();
   expect(opens()).toMatchObject([{ to: HOME, url: next }]);
+});
+
+test("a link that led to a sign-in page is sent as the address that was clicked", async () => {
+  const signIn = "https://acme.example/sign-in";
+  const { pretend, keeper, tab, opens, urls } = await begin(signIn);
+  const sent = sendTab(keeper, tab.key, HOME, { decided: signIn, asked: ACME });
+  await pretend.settle();
+  expect(opens()).toMatchObject([{ to: HOME, url: ACME }]);
+  const { requestId } = opens()[0]!;
+  await pretend.helper.say({ type: "answer", requestId, result: "done" });
+  expect(await sent).toBe("moved");
+  expect(urls()).toEqual([BIRCH]);
+});
+
+test("a tab that is loading another page isn't sent", async () => {
+  const { pretend, keeper, tab, send, opens, urls, record } = await begin();
+  startLoading(tab.tabId, "https://acme.example/next");
+  const sent = send();
+  await pretend.settle();
+  expect(opens()).toEqual([]);
+  expect(await sent).toBe("changed");
+  expect(urls()).toEqual([BIRCH, ACME]);
+  expect(await record()).toEqual(tab);
+  expect(await keeper.store.closed()).toEqual([]);
+});
+
+test("a tab that starts loading another page before done stays open", async () => {
+  const { keeper, tab, waiting, urls, record } = await begin();
+  const { sent, answer } = await waiting();
+  startLoading(tab.tabId, "https://acme.example/next");
+  await answer("done");
+  expect(await sent).toBe("changed");
+  expect(urls()).toEqual([BIRCH, ACME]);
+  expect(await record()).toEqual(tab);
+  expect(await keeper.store.closed()).toEqual([]);
 });
 
 test("a changed fragment before done keeps the new address open", async () => {

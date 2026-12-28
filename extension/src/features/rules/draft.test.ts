@@ -46,6 +46,11 @@ test("conditions are added, changed and removed by place", () => {
   expect(removeCondition(draft({}, [site, title]), 0).rule.conditions).toEqual([title]);
 });
 
+test("a condition added to a link rule looks at the site", () => {
+  const link = changeKind(draft({}), "link", "here");
+  expect(addCondition(link).rule.conditions).toEqual([site, { look: "site", value: "" }]);
+});
+
 describe("actions", () => {
   test.each([
     ["group", { group: "" }],
@@ -155,14 +160,15 @@ describe("actions", () => {
 });
 
 describe("switching what starts a rule", () => {
-  const tab = draft({ group: "g1", place: "start", close: null }, [site, title]);
+  const address: Condition = { look: "address", value: "a.example/pay/*" };
+  const tab = draft({ group: "g1", place: "start", close: null }, [site, address]);
   const link: Draft = {
     isNew: false,
     rule: {
       id: "r1",
       when: "link",
       any: false,
-      conditions: [site, title],
+      conditions: [site, address],
       then: { group: "g1", place: "start", close: null, profile: "here" },
     },
   };
@@ -170,6 +176,17 @@ describe("switching what starts a rule", () => {
   test("a link gets the first profile and keeps the other actions and conditions", () => {
     expect(changeKind(tab, "link", "here")).toStrictEqual(link);
     expect(openActions(link.rule, true)).toStrictEqual(["pin"]);
+  });
+
+  test.each([
+    ["title", "address"],
+    ["title-regex", "address-regex"],
+  ] as const)("a link turns %s into %s and keeps the value", (look, instead) => {
+    const before = draft({}, [{ look, value: "invoice" }, site]);
+    expect(changeKind(before, "link", "here").rule.conditions).toEqual([
+      { look: instead, value: "invoice" },
+      site,
+    ]);
   });
 
   test("a tab drops only the profile action", () => {
