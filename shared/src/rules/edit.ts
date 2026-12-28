@@ -20,7 +20,9 @@ export type Edit =
   | { type: "rename-group"; id: string; name: string }
   | { type: "order"; order: string[] }
   | { type: "limits"; dormantAfter: number | null; closeAfter: number | null }
-  | { type: "links-join"; on: boolean };
+  | { type: "links-join"; on: boolean }
+  /** Several edits that are one change, so one undo puts all of them back. */
+  | { type: "batch"; edits: Edit[] };
 
 /** No condition with a value, or nothing to do. */
 export function isEmptyRule(rule: Rule): boolean {
@@ -144,6 +146,8 @@ function change(shared: Shared, edit: Edit): Shared {
       return { ...shared, dormantAfter: edit.dormantAfter, closeAfter: edit.closeAfter };
     case "links-join":
       return { ...shared, linksJoinGroup: edit.on };
+    case "batch":
+      return edit.edits.reduce(change, shared);
   }
 }
 

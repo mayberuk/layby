@@ -1,5 +1,12 @@
-import { applyEdit, isEmptyRule, readRules, type Edit, type Shared } from "@layby/shared";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  applyEdit,
+  isEmptyRule,
+  readRules,
+  type Edit,
+  type Rule,
+  type Shared,
+} from "@layby/shared";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
 import { blankDraft, draftFromTab, type Draft } from "./draft";
 import { RuleEditor } from "./RuleEditor";
@@ -16,8 +23,6 @@ const opened = (editing: Editing) => JSON.stringify(editing);
 function editsFor(draft: Draft, shared: Shared): Edit[] {
   const { rule, group } = draft;
   const stored = shared.rules.find(({ id }) => id === rule.id);
-  // A rule deleted elsewhere while it was open stays deleted.
-  if (!draft.isNew && !stored) return [];
   const existing = shared.groups.find(({ id }) => id === group?.id);
   let made = group && !existing ? group : undefined;
   const then = { ...rule.then };
@@ -86,7 +91,8 @@ export function RuleList(props: {
 
   function done(draft: Draft, from: Editing) {
     const edits = editsFor(draft, latest.current.shared);
-    for (const edit of edits) latest.current.onEdit(edit);
+    const [first, ...more] = edits;
+    if (first) latest.current.onEdit(more.length > 0 ? { type: "batch", edits } : first);
     const dropped = edits.some((edit) => edit.type === "delete-rule") || (draft.isNew && !edits[0]);
     close(from, dropped ? neighbour(draft.rule.id) : draft.rule.id);
   }
@@ -119,6 +125,15 @@ export function RuleList(props: {
   }
   const open = editing !== null && editing !== "start" && "rule" in editing ? editing.rule : null;
 
+  // The open rule as last seen, so that deleting it in another window keeps the editor.
+  const [held, setHeld] = useState<{ rule: Rule; at: number } | null>(null);
+  const at = rules.findIndex(({ id }) => id === open);
+  const found = rules[at];
+  if (found && (held?.rule !== found || held.at !== at)) setHeld({ rule: found, at });
+  if (held && held.rule.id !== open) setHeld(null);
+  const gone = !found && held?.rule.id === open ? held : null;
+  const listed = gone ? rules.toSpliced(gone.at, 0, gone.rule) : rules;
+
   return (
     <div ref={list}>
       {editing === "start" && (
@@ -132,7 +147,7 @@ export function RuleList(props: {
       )}
       <ul className={css.list}>
         {added && <li key="new">{added}</li>}
-        {rules.map((rule) => {
+        {listed.map((rule) => {
           const count = tabs.filter((tab) => read.matches(rule.id, tab)).length;
           return (
             <li key={rule.id}>

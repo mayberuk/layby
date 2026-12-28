@@ -132,7 +132,11 @@ export function chooseGroup(draft: Draft, id: string, groups: RuleGroup[]): Draf
     rule: { ...draft.rule, then: { ...draft.rule.then, group: id } },
     isNew: draft.isNew,
   };
-  if (groups.some((group) => group.id === id)) return next;
+  if (groups.some((group) => group.id === id)) {
+    // A rename waits for Done, whichever group the rule then takes.
+    const isRenaming = groups.some((group) => group.id === draft.group?.id);
+    return isRenaming ? { ...next, group: draft.group! } : next;
+  }
   const color =
     COLORS.find((color) => groups.every((group) => group.color !== color)) ??
     COLORS[groups.length % COLORS.length]!;

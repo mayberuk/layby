@@ -36,6 +36,17 @@ const changedB = rule("b", { group: "g0", place: "end" });
 
 test.each<[string, Edit, Partial<Shared>]>([
   [
+    "edits made together are one change",
+    {
+      type: "batch",
+      edits: [
+        { type: "delete-rule", id: "a" },
+        { type: "rename-group", id: "g1", name: "Later" },
+      ],
+    },
+    { rules: [link, b, c], groups: [reviews, { ...reading, name: "Later" }] },
+  ],
+  [
     "a new rule goes to the top",
     { type: "save-rule", rule: fresh },
     { rules: [fresh, a, link, b, c] },
@@ -175,6 +186,7 @@ test.each<[string, Edit]>([
   ["moving the only link rule", { type: "move-rule", id: "l", by: 1 }],
   ["moving an unknown rule", { type: "move-rule", id: "gone", by: 1 }],
   ["pinning no site", { type: "pin-site", id: "p", site: "" }],
+  ["no edits together", { type: "batch", edits: [] }],
   ["renaming to the same name", { type: "rename-group", id: "g0", name: " Reviews " }],
   ["renaming to nothing", { type: "rename-group", id: "g0", name: "  " }],
   ["renaming to Dormant", { type: "rename-group", id: "g0", name: "Dormant" }],

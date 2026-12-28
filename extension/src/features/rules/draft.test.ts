@@ -183,6 +183,16 @@ describe("groups", () => {
     expect(reading.name).toBe("Reading");
   });
 
+  test("a rename is kept when the rule then takes another group", () => {
+    const used: RuleGroup[] = [reading, { id: "g2", name: "Errands", color: "blue" }];
+    const renamed = nameGroup(renameGroup(draft({ group: "g1" }), used), "Later");
+    const later = { ...reading, name: "Later" };
+
+    const other = chooseGroup(renamed, "g2", used);
+    expect(other).toStrictEqual({ ...draft({ group: "g2" }), group: later });
+    expect(chooseGroup(other, "g1", used).group).toEqual(later);
+  });
+
   test("there is nothing to name or rename until a group is chosen", () => {
     const none = draft({ group: "" });
     expect(renameGroup(none, [reading])).toBe(none);

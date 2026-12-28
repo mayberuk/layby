@@ -105,13 +105,16 @@ export function RuleEditor(props: {
   const finished = useRef(false);
   const mounted = useRef(false);
   const unsaved = useRef<() => void>(() => {});
+  /** What to focus once the control just pressed has gone, as a selector inside the editor. */
+  const next = useRef<string | null>(null);
 
   const same = shared.rules.filter((other) => other.when === rule.when);
   const at = same.findIndex(({ id }) => id === rule.id);
+  const isGone = !draft.isNew && !shared.rules.some(({ id }) => id === rule.id);
 
-  function update(next: Draft) {
+  function update(changed: Draft) {
     finished.current = false;
-    setDraft(next);
+    setDraft(changed);
   }
 
   function done() {
@@ -145,6 +148,20 @@ export function RuleEditor(props: {
     if (naming) groupName.current?.querySelector("input")?.select();
   }, [naming]);
 
+  // Deleted in another window with nothing changed here, so there is nothing to keep open.
+  useEffect(() => {
+    if (!isGone || finished.current || draft !== initial) return;
+    finished.current = true;
+    props.onDelete();
+  });
+
+  // A control that goes away leaves focus on the page, where typing and Escape do nothing.
+  useLayoutEffect(() => {
+    if (next.current === null) return;
+    root.current?.querySelector<HTMLElement>(next.current)?.focus();
+    next.current = null;
+  });
+
   // Reordering moves the editor in the page, which drops the focus.
   useLayoutEffect(() => {
     const by = moved.current;
@@ -173,7 +190,10 @@ export function RuleEditor(props: {
     const name = pending.name.trim();
     const isNew = !shared.groups.some(({ id }) => id === pending.id);
     if (!isNew) {
-      if (!name || reserved) update(chooseGroup(draft, pending.id, shared.groups));
+      if (!name || reserved) {
+        const { group: _, ...unrenamed } = draft;
+        update(unrenamed);
+      }
       return;
     }
     const taken = shared.groups.find((group) => group.name.trim() === name);
@@ -201,13 +221,20 @@ export function RuleEditor(props: {
               onChange={(name) => update(nameGroup(draft, name))}
             />
           </span>
-          <button type="button" className={css.link} onClick={settleName}>
+          <button
+            type="button"
+            className={css.link}
+            onClick={() => {
+              next.current = "[data-group] button";
+              settleName();
+            }}
+          >
             Choose from list
           </button>
         </>
       ) : (
         <>
-          <span className={css.group}>
+          <span className={css.group} data-group>
             <Select
               label="Group"
               placeholder="Choose a group"
@@ -304,7 +331,7 @@ export function RuleEditor(props: {
           const parts = typing.includes(i) ? null : partsOf(condition);
           const { words, placeholder } = CONDITION_WORDS[condition.look];
           return (
-            <div className={css.line} key={i}>
+            <div className={css.line} key={i} data-condition={i}>
               {i === 0 ? (
                 <span className={css.word}>where</span>
               ) : (
@@ -359,7 +386,11 @@ export function RuleEditor(props: {
                   <button
                     type="button"
                     className={css.link}
-                    onClick={() => setTyping([...typing, i])}
+                    onClick={() => {
+                      // A dropdown has a hidden input of its own, ahead of the text box.
+                      next.current = `[data-condition="${i}"] input[type="text"]`;
+                      setTyping([...typing, i]);
+                    }}
                   >
                     Type it
                   </button>
@@ -386,6 +417,8 @@ export function RuleEditor(props: {
                   aria-label="Remove this condition"
                   title="Remove this condition"
                   onClick={() => {
+                    const after = Math.min(i, rule.conditions.length - 2);
+                    next.current = `[data-condition="${after}"] button`;
                     setTyping(typing.filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)));
                     update(removeCondition(draft, i));
                   }}
@@ -406,7 +439,7 @@ export function RuleEditor(props: {
 
         <div className={css.then}>
           {actions.map((action, i) => (
-            <div className={css.line} key={action}>
+            <div className={css.line} key={action} data-action={action}>
               <span className={i === 0 ? css.when : css.word}>{i === 0 ? "Then" : "and"}</span>
               <span>{ACTION_WORDS[action].choose}</span>
               {control(action)}
@@ -417,6 +450,7 @@ export function RuleEditor(props: {
                 title="Remove this action"
                 onClick={() => {
                   if (action === "group") setNaming(false);
+                  next.current = "[data-add] button";
                   update(removeAction(draft, action));
                 }}
               >
@@ -435,7 +469,7 @@ export function RuleEditor(props: {
             </div>
           ))}
           {more.length > 0 && (
-            <div className={css.line}>
+            <div className={css.line} data-add>
               <span className={css.when}>{actions.length === 0 ? "Then" : ""}</span>
               <Select
                 label="Add an action"
@@ -446,7 +480,11 @@ export function RuleEditor(props: {
                   value: action,
                   text: capitalised(ACTION_WORDS[action].choose),
                 }))}
-                onChange={(action) => update(addAction(draft, action))}
+                onChange={(action) => {
+                  // Pinning leaves nothing to add, so this dropdown goes.
+                  if (action === "pin") next.current = '[data-action="pin"] button';
+                  update(addAction(draft, action));
+                }}
               />
             </div>
           )}
