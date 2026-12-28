@@ -145,11 +145,14 @@ async function joinProfiles(
         break;
       case "open":
       case "expect": {
-        const { requestId, url } = message;
+        const { requestId } = message;
+        const url = webAddress(message.url);
+        // Dropped, not answered: this can run before `meet` resolves, when `peers` isn't set yet.
+        if (!url) break;
         askedBy.set(requestId, from);
         if (!welcomed && message.type === "expect") {
           expected.set(requestId, { requestId, from, url });
-        } else notify(message);
+        } else notify({ ...message, url });
         break;
       }
       case "answer":

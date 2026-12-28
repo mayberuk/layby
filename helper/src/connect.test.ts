@@ -344,6 +344,34 @@ describe("connected helper", () => {
     }
   });
 
+  test("an address from another helper that isn't a web page never reaches Layby", async () => {
+    const script = { type: "expect", ...expected, requestId: second, url: "javascript:alert(1)" };
+    const file = { type: "open", ...expected, requestId: second, url: "file:///etc/hosts" };
+    const before = { [home.id]: [script, file] };
+    const peer = spawn("bun", [
+      join(import.meta.dirname, "testing/peer.ts"),
+      join(folder, "Layby/v1/live"),
+      acme.id,
+      acme.name,
+      JSON.stringify(before),
+    ]);
+    const exit = once(peer, "close");
+    try {
+      const lines = createInterface({ input: peer.stdout });
+      expect(await once(lines, "line")).toEqual([JSON.stringify({ event: "met", here: [] })]);
+      const b = profile(home, "Profile 1");
+      expect(await b.next()).toEqual({ ...welcome, others: [online(acme)] });
+      const good = { type: "open", ...expected };
+      for (const message of [script, file, good]) {
+        peer.stdin.write(JSON.stringify({ sendTo: home.id, message }) + "\n");
+      }
+      expect(await b.next()).toEqual(good);
+    } finally {
+      peer.stdin.end();
+      await exit;
+    }
+  });
+
   test("an answer for a departed asker can't settle its replacement's request", async () => {
     const { a, b } = await pair();
     a.send(open);
