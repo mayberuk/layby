@@ -11,6 +11,13 @@ export type Keeper = {
   store: Store;
   /** Keys being closed by this run of the background code. */
   closing: Set<string>;
+  /** Keys whose send is waiting for another profile's answer in this run of the background code. */
+  sending: Set<string>;
+  /**
+   * Requests from other profiles that a tab was found for in this run, by the tab's id.
+   * `mayStart` while Chrome may still report the start of the page, which would save an arrival.
+   */
+  arrived: Map<number, { requestId: string; mayStart: boolean }>;
   /** Chrome's ids of groups the person dragged, until a round takes them out. */
   draggedGroups: Set<number>;
   /** Missing where nothing is shared, as in most tests. */
@@ -36,6 +43,8 @@ export async function createKeeper(
 ): Promise<Keeper> {
   const store = await openStore();
   const closing = new Set<string>();
+  const sending = new Set<string>();
+  const arrived: Keeper["arrived"] = new Map();
   const draggedGroups = new Set<number>();
   // The icon store is one of Layby's own addresses.
   const ownPages = new URL("/", faviconUrl("")).href;
@@ -55,12 +64,10 @@ export async function createKeeper(
     const live = await liveTabs();
     const movedByAnswer = new Set(moved);
     const saved = await store.open();
-    if (isFirst) {
-      // The previous connection is gone, so its answers can never arrive.
-      const interrupted = saved.filter((tab) => tab.sending);
-      for (const tab of interrupted) delete tab.sending;
-      if (interrupted.length > 0) await store.write({ put: interrupted });
-    }
+    // Left by an earlier run, whose answers can never arrive, or by a save that failed.
+    const leftover = saved.filter((tab) => tab.sending && !sending.has(tab.key));
+    for (const tab of leftover) delete tab.sending;
+    if (leftover.length > 0) await store.write({ put: leftover });
     if (live.length === 0) return { saved, live, draggedGroups: [...draggedGroups] };
 
     const savedIds = new Set(saved.map((tab) => tab.tabId));
@@ -120,5 +127,5 @@ export async function createKeeper(
     };
   }
 
-  return { store, closing, draggedGroups, inTurn, sync };
+  return { store, closing, sending, arrived, draggedGroups, inTurn, sync };
 }

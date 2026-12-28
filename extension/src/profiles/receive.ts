@@ -1,4 +1,4 @@
-import { goToTab, liveTabs, openInFront } from "../chrome/tabs";
+import { goToTab, type LiveTab, openInFront } from "../chrome/tabs";
 import type { Feature } from "../tabs/feature";
 import type { Keeper } from "../tabs/keeper";
 import type { OpenTab } from "../tabs/saved-tab";
@@ -13,46 +13,69 @@ function received({ arrival: _, ...tab }: OpenTab): OpenTab {
   return { ...tab, fromApp: true };
 }
 
+/** Two profiles can send each other the same page, and both would close it if this one counted. */
+const isGoing = (tab: OpenTab) => !!(tab.sending || tab.leaving);
+
 export async function receivePage(keeper: Keeper, url: string): Promise<"done" | "refused"> {
   if (!isWebAddress(url)) return "refused";
   try {
-    const existing = (await liveTabs()).find((tab) => tab.url === url);
+    const before = await keeper.sync();
+    const going = new Set(before.saved.filter(isGoing).map((tab) => tab.tabId));
+    const existing = before.live.find((tab) => tab.url === url && !going.has(tab.tabId));
     const tabId = existing ? existing.tabId : await openInFront(url);
     if (existing) await goToTab(tabId);
 
+    // By id alone, because the page may already have led to another address, such as a sign-in.
     const { saved } = await keeper.sync();
-    const tab = saved.find((each) => each.tabId === tabId && each.url === url);
+    const tab = saved.find((each) => each.tabId === tabId);
     if (!tab) return "refused";
     await keeper.store.write({ put: [received(tab)] });
     const { live } = await keeper.sync();
-    return live.some((each) => each.tabId === tabId && each.url === url) ? "done" : "refused";
+    return live.some((each) => each.tabId === tabId) ? "done" : "refused";
   } catch {
     return "refused";
   }
 }
 
+/** Prefers the tab the browser opened for this address to one that already had it. */
+function tabFor(url: string, saved: OpenTab[], live: Map<number, LiveTab>): OpenTab | undefined {
+  function rank(tab: OpenTab): number {
+    const shown = live.get(tab.tabId);
+    if (!shown) return 0;
+    if (tab.arrival?.asked === url) return 3;
+    if (shown.pendingUrl === url) return 2;
+    return tab.url === url || shown.url === url ? 1 : 0;
+  }
+  return saved
+    .filter((tab) => rank(tab) > 0)
+    .toSorted((a, b) => rank(b) - rank(a) || b.openedAt - a.openedAt)[0];
+}
+
 export const arrivingFeature: Feature = {
   name: "arriving",
   async round({ keeper, saved, live }) {
-    const { profiles, store } = keeper;
+    const { profiles, store, arrived } = keeper;
     if (!profiles) return false;
-    const expected = profiles.expected();
-    if (expected.length === 0) return false;
-    const byId = new Map(live.map((tab) => [tab.tabId, tab]));
     let changed = false;
-    for (const { requestId, url } of expected) {
-      const tab = saved.find((each) => {
-        const shown = byId.get(each.tabId);
-        if (!shown) return false;
-        return (
-          each.url === url ||
-          shown.url === url ||
-          shown.pendingUrl === url ||
-          each.arrival?.asked === url
-        );
+    for (const tab of saved) {
+      const earlier = arrived.get(tab.tabId);
+      if (!earlier?.mayStart || !tab.arrival) continue;
+      await store.write({ put: [received(tab)] });
+      earlier.mayStart = false;
+      changed = true;
+    }
+
+    const byId = new Map(live.map((tab) => [tab.tabId, tab]));
+    for (const { requestId, url } of profiles.expected()) {
+      // The helper repeats a request when its answer was lost, and the same tab still answers it.
+      const free = saved.filter((tab) => {
+        const earlier = arrived.get(tab.tabId);
+        return !isGoing(tab) && (!earlier || earlier.requestId === requestId);
       });
+      const tab = tabFor(url, free, byId);
       if (!tab) continue;
       await store.write({ put: [received(tab)] });
+      arrived.set(tab.tabId, { requestId, mayStart: !tab.arrival });
       profiles.answer(requestId, "done");
       changed = true;
     }

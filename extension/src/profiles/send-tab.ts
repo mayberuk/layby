@@ -9,16 +9,17 @@ export type Sent = "moved" | "changed" | "gone" | "no-helper" | Exclude<Result, 
 
 /** Call outside inTurn. The helper can take a minute to start the other profile. */
 export async function sendTab(keeper: Keeper, key: string, to: string): Promise<Sent> {
-  const { store, profiles } = keeper;
+  const { store, profiles, sending } = keeper;
   const start = await keeper.inTurn(async () => {
     const { saved, live } = await keeper.sync();
     const tab = saved.find((each) => each.key === key);
     const shown = live.find((each) => each.tabId === tab?.tabId);
     if (!tab || !shown) return "gone";
-    if (tab.sending || tab.url !== shown.url || !isWebAddress(tab.url)) return "changed";
+    if (sending.has(key) || tab.url !== shown.url || !isWebAddress(tab.url)) return "changed";
 
     const at = now();
     await store.write({ put: [{ ...tab, sending: { to, at } }] });
+    sending.add(key);
     return { url: tab.url, tabId: tab.tabId, at };
   });
   if (typeof start === "string") return start;
@@ -43,6 +44,8 @@ export async function sendTab(keeper: Keeper, key: string, to: string): Promise<
       );
       return closing.includes(key) ? "moved" : "changed";
     } finally {
+      // Before the save, so that the next comparison clears the mark if this one can't.
+      sending.delete(key);
       const [tab] = await store.get([key]);
       if (tab?.state === "open" && tab.sending?.at === at && tab.sending.to === to) {
         delete tab.sending;
