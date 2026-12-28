@@ -29,7 +29,7 @@ Start at the top, and move down only when the fault can't happen higher up. A ru
 
 ## The pretend Chrome
 
-Flow tests share one small in-memory Chrome, in `extension/src/testing`. **It's the first thing to build.** It covers only the calls `extension/src/chrome` makes, and it can do what is slow or awkward to cause for real:
+Flow tests share one small in-memory Chrome, in `extension/src/testing`. It covers only the calls `extension/src/chrome` makes, and it can do what is slow or awkward to cause for real:
 
 - move the clock, and fire the timers that fall due
 - stop the background code at a chosen point, then start it with nothing in memory
@@ -60,6 +60,8 @@ Each of these was tried in Chromium on Linux on 27 December 2026, in a throwaway
 | Stop the background code | Call `Target.closeTarget` on the service worker over the debugging connection. The next event starts it with empty memory | |
 | Connect a helper | Put its install file in `NativeMessagingHosts` inside the throwaway profile, so nothing touches the home folder | |
 
+- To check what was saved across a stop, call `stopBackground`, then read from an extension page.
+- For anything about restarting Chrome, use the `installed` fixture.
 - Put data in place through storage. Don't click through five screens to reach the sixth.
 - Share nothing between tests, so they can run side by side.
 - Tag one test per feature `@smoke`: the one that shows it works at all.
@@ -100,7 +102,10 @@ Every plan lists the "Done when" lines it covers in [the spec](../../docs/SPEC.m
 
 ## Harness Inventory
 
-- `extension/e2e/extension.ts`: starts Chromium with the built extension in its own profile, and gives the extension's address.
+- `extension/e2e/extension.ts`: starts Chromium with the built extension in its own profile, and gives the extension's address. Its `panel` fixture is an extension page, `installed` is the extension loaded unpacked, and `stopBackground` stops the background code.
+- `extension/e2e/saved.ts`: `putClosed` puts closed tabs into storage.
+- `pretendChrome` in `extension/src/testing`: the in-memory Chrome for flow tests. `chromeChecks` is the list both it and the real Chrome must pass.
+- `vp run screens`: serves the screens with made-up data, for looking at them.
 
 ## Conventions
 

@@ -13,6 +13,7 @@ A test earns its place by failing when the behaviour is wrong. Every "Done when"
 
 - Take expected values from the spec, worked out by hand. Never paste in what the code returned.
 - Name a test after the behaviour: "a pinned tab never closes".
+- For anything that happens over time, use `pretendChrome` from `extension/src/testing`.
 - Test decisions with plain data and a fixed `now`. Keep browser tests for what only Chrome can show, such as groups, focus and restarts.
 - Put overlapping rules in rule tests, because that's where mistakes hide.
 - Start browser tests from `extension/e2e/extension.ts`, and wait for something visible.

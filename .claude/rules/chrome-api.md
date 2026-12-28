@@ -13,6 +13,9 @@ Chrome stops the background code after about 30 seconds idle and starts it again
 
 - Register every listener straight away inside `main()`, before any `await`. Chrome drops an event if its listener isn't there when the code restarts.
 - Use `chrome.alarms` for anything later than now, and create the alarms again on every start. Chrome can lose them, and 30 seconds is the shortest it allows.
+- Treat `lastAccessed` as when the person switched to a tab. A restart resets it for tabs never visited since.
+- Expect `tabs.remove` to stay pending while a page asks "Leave site?".
+- Draw no conclusion from an empty or refused tab query.
 - Expect a tab or window to be gone by the time you act on it. Treat that as normal, not as an error.
 - When Chrome refuses a tab change because someone is dragging, try again after the drag. Don't drop the change.
 - To spot a link from another app, check for `transitionType` `start_page` without the `forward_back` qualifier. [The experiment](../../docs/DECISIONS.md#what-the-link-experiment-showed) shows why `openerTabId` and history don't work.
