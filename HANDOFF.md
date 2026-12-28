@@ -32,6 +32,8 @@ Left for after version 1:
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 - When a link redirects and only the clicked address matched its rule, that rule's group, pin and time limit aren't applied in the other profile.
+- A link to a page that redirects itself, by script or meta refresh, is decided on the first page.
+- In a packed install, Chrome may stretch a link's 10-second wait for a title to 30 seconds. "Load unpacked" isn't affected.
 
 ### Review the screens
 

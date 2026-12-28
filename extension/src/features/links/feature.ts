@@ -30,7 +30,7 @@ async function round(current: Round): Promise<boolean> {
     if (!arrival) continue;
     const link: Link = { ...tab, title: titles.get(tab.tabId) ?? "", asked: arrival.asked };
     const until = arrival.at + TITLE_WITHIN;
-    if (view.helper === "here" && at < until && waitsForTitle(link, rules, settings.shared.rules)) {
+    if (view.helper === "here" && at < until && waitsForTitle(link, settings.shared.rules)) {
       waits.push(until);
       continue;
     }
