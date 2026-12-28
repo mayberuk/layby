@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { chromeChecks } from "../src/testing/chrome-checks.ts";
 import { pretendChrome } from "../src/testing/pretend-chrome.ts";
-import { expect, stopBackground, test } from "./extension.ts";
+import { expect, stopBackground, test, loaded } from "./extension.ts";
 
 const expected = Object.fromEntries(chromeChecks.map((check) => [check.name, check.expected]));
 
@@ -100,6 +100,7 @@ test("an installed copy can bring back the tabs that were open", async ({ instal
   ];
   await expect.poll(() => icons(before)).toEqual(both);
 
+  await loaded(before);
   await installed.quit("normal");
   await installed.start({ restore: true });
   const after = await installed.panel();

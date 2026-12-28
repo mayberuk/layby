@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./extension.ts";
+import { expect, loaded, test } from "./extension.ts";
 
 const page = (name: string) => `data:text/html,<title>${name}</title>`;
 const [ACME, BIRCH, CEDAR, MAIL] = [page("Acme"), page("Birch"), page("Cedar"), page("Mail")];
@@ -66,8 +66,7 @@ async function openAll(panel: Page, urls: string[]): Promise<void> {
   await expect
     .poll(() => listed(panel))
     .toEqual(Object.fromEntries(urls.map((url) => [url, "open"])));
-  // A record can come before Chrome gives the tab its address.
-  await expect.poll(async () => (await strip(panel)).filter((tab) => !tab.url)).toEqual([]);
+  await loaded(panel);
 }
 
 async function closeByHand(panel: Page, url: string): Promise<void> {

@@ -108,6 +108,18 @@ export const test = base.extend<{
   },
 });
 
+/**
+ * Waits until every tab has loaded. Before that it can lack its address, and Chrome can fail to
+ * bring it back after a quit.
+ */
+export async function loaded(panel: Page): Promise<void> {
+  const loading = () =>
+    panel.evaluate(async () =>
+      (await chrome.tabs.query({})).filter((tab) => !tab.url || tab.status !== "complete"),
+    );
+  await expect.poll(loading).toEqual([]);
+}
+
 /** Stops the background code, as Chrome does when it's idle. The next event starts it again. */
 export async function stopBackground(panel: Page): Promise<void> {
   const session = await browserSession(panel.context());
