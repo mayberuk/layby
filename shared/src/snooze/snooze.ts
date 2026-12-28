@@ -46,7 +46,9 @@ function readClock(text: string, evening: boolean): [hour: number, minute: numbe
     return [(hour % 12) + (half === "pm" ? 12 : 0), minute];
   }
   if (hour > 23) return null;
-  const afternoon = hour < 7 || (evening && hour < 12);
+  // "tonight 12" is the midnight that ends today, which hour 24 rolls over to.
+  if (evening && hour === 12) return [24, minute];
+  const afternoon = hour > 0 && (hour < 7 || (evening && hour < 12));
   return [afternoon ? hour + 12 : hour, minute];
 }
 

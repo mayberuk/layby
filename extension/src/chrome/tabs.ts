@@ -137,15 +137,8 @@ async function joinGroup(tabId: number, windowId: number, group: Group): Promise
   }
   // Without a window, Chrome makes the group in the current one and moves the tab there.
   const tab = await chrome.tabs.get(tabId);
-  const groupId = await chrome.tabs.group({
-    tabIds: tabId,
-    createProperties: { windowId: tab.windowId },
-  });
-  await chrome.tabGroups.update(groupId, {
-    title: group.title,
-    color: group.color as `${chrome.tabGroups.Color}`,
-    collapsed: group.collapsed,
-  });
+  const { title, color, collapsed } = group;
+  await groupTabs([tabId], { windowId: tab.windowId, title, color, collapsed });
 }
 
 export async function placeTab(tabId: number, place: Place): Promise<void> {

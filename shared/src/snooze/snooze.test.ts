@@ -19,7 +19,6 @@ const friday = jan(1, 13);
 test.each([
   ["fri 2pm", jan(1, 14)],
   ["tomorrow", dec(30)],
-  ["tonight 8", dec(29, 20)],
   ["tonight", dec(29, 20)],
   ["in 3 hours", dec(29, 17, 10)],
   ["5:10pm", dec(29, 17, 10)],
@@ -48,6 +47,9 @@ test.each([
   ["tue", jan(5)],
   ["today 5pm", dec(29, 17)],
   ["tonight 11pm", dec(29, 23)],
+  ["tonight 8", dec(29, 20)],
+  ["tonight 12", dec(30, 0)],
+  ["0:30", dec(30, 0, 30)],
   ["tomorrow 6", dec(30, 18)],
   ["tomorrow 7", dec(30, 7)],
   ["tomorrow 12am", dec(30, 0)],
