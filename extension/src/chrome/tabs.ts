@@ -5,6 +5,7 @@ export type LiveTab = {
   windowId: number;
   index: number;
   url: string;
+  pendingUrl?: string;
   title: string;
   pinned: boolean;
   active: boolean;
@@ -40,6 +41,7 @@ export async function liveTabs(): Promise<LiveTab[]> {
           windowId: tab.windowId,
           index: tab.index,
           url: tab.url || (tab.pendingUrl ?? ""),
+          pendingUrl: tab.pendingUrl,
           title: tab.title ?? "",
           pinned: tab.pinned,
           active: tab.active,

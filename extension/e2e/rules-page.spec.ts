@@ -471,15 +471,100 @@ test("a chip moved by drag or by arrow keys is saved", async ({ context, origin 
   await expect.poll(order).toEqual(["r", "c", "other", "dormant"]);
 });
 
-test("the page has only the tab rules and their order", async ({ context, origin }) => {
+test("the page starts with links off, then the tab rules and their order", async ({
+  context,
+  origin,
+}) => {
   const page = await openRules(context, origin);
 
-  await expect(page.getByRole("heading")).toHaveText(["Rules", "Tabs", "Tab order"]);
+  await expect(page.getByRole("heading")).toHaveText([
+    "Rules",
+    "Links from other apps",
+    "Open each link in the right profile",
+    "Tabs",
+    "Tab order",
+  ]);
   await expect(page.getByText("If two rules disagree, the higher one wins.")).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("listitem")).toContainText("Any other tab");
   await expect(newRule(page)).toBeVisible();
-  await expect(page.getByText(/Links from other apps|Close these sooner|profile/)).toHaveCount(0);
+  await expect(page.getByText(/Close these sooner|Any other link/)).toHaveCount(0);
+});
+
+const linksOn = (page: Page) =>
+  page.evaluate(
+    async () =>
+      (await chrome.storage.local.get<{ settings: { linksOn?: boolean } }>("settings")).settings
+        .linksOn,
+  );
+
+test("with no helper, Turn on shows the install command and Cancel goes back", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin);
+  const links = page.locator("[data-links]");
+
+  await button(page, "Turn on").click();
+  await expect(links.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
+  await expect(links.getByText("./layby-helper install")).toBeVisible();
+  await expect(button(page, "Check now")).toBeVisible();
+  await button(page, "Cancel").click();
+
+  await expect(button(page, "Turn on")).toBeVisible();
+  expect(await linksOn(page)).toBeUndefined();
+});
+
+test("with a helper, links turn on and off, and the rules stay", async ({ context, origin }) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  // After the background code has said there's no helper, so that it can't undo what follows.
+  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
+  await page.evaluate(async () => {
+    await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
+    new BroadcastChannel("layby").postMessage("profiles");
+  });
+
+  await button(page, "Turn on").click();
+  await expect(button(page, "New link rule")).toBeVisible();
+  expect(await linksOn(page)).toBe(true);
+  await button(page, "Turn off").click();
+
+  await expect(button(page, "Turn on")).toBeVisible();
+  expect(await linksOn(page)).toBe(false);
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test("links turn on by themselves once the helper answers", async ({ context, origin }) => {
+  const page = await openRules(context, origin);
+  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
+  await button(page, "Turn on").click();
+  await expect(button(page, "Check now")).toBeVisible();
+
+  await page.evaluate(async () => {
+    await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
+    new BroadcastChannel("layby").postMessage("profiles");
+  });
+
+  await expect.poll(() => linksOn(page)).toBe(true);
+  await expect(button(page, "New link rule")).toBeVisible();
+});
+
+test("with links on and no helper, the page says so and keeps the link rules", async ({
+  context,
+  origin,
+}) => {
+  const rule = { ...siteRule("keebs", "keebshop.example"), when: "link", then: { profile: "home" } };
+  const page = await openRules(context, origin, { rules: [rule] });
+  await page.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get<{ settings: object }>("settings");
+    await chrome.storage.local.set({ settings: { ...settings, linksOn: true } });
+    new BroadcastChannel("layby").postMessage("settings");
+  });
+  const links = page.locator("[data-links]");
+
+  await expect(links.getByRole("status")).toContainText("The helper isn’t answering.");
+  await expect(links.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(links.locator("[data-rule]")).toContainText("keebshop.example");
 });
 
 test("while the rules are loading only the heading shows", async ({ context, origin }) => {

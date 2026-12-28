@@ -1,0 +1,204 @@
+import { newShared } from "@layby/shared";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  type MockInstance,
+  test,
+  vi,
+} from "vite-plus/test";
+import { ask } from "../chrome/messages";
+import { saveSettings } from "../chrome/settings";
+import { openStore } from "../chrome/store";
+import { linksFeature } from "../features/links/feature";
+import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
+import { startBackground } from "./start";
+
+const NOON = Date.UTC(2026, 11, 29, 12);
+const MINUTE = 60_000;
+const ACME = "https://acme.example/";
+const BIRCH = "https://birch.example/";
+const CEDAR = "https://cedar.example/";
+const NEW_TAB = "chrome://newtab/";
+
+type Commit = { tabId: number; url: string; type?: string; qualifiers?: string[] };
+
+let pretend: PretendChrome;
+let logged: MockInstance<typeof console.error>;
+/** The background code's listener for committed pages, for what the pretend Chrome can't do. */
+let hear: (commit: Commit) => Promise<void>;
+
+beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  pretend.remove();
+  const unexpected = logged.mock.calls;
+  logged.mockRestore();
+  expect(unexpected).toEqual([]);
+});
+
+const start = () => pretend.start(() => startBackground([linksFeature]));
+
+async function begin({ linksOn = true, url = ACME } = {}): Promise<void> {
+  pretend = pretendChrome({ now: NOON, windows: [[{ url }]] });
+  await saveSettings({ version: 1, installedAt: NOON, shared: newShared(), linksOn });
+  const added = vi.spyOn(chrome.webNavigation.onCommitted, "addListener");
+  await start();
+  const [listener] = added.mock.calls[0]!;
+  added.mockRestore();
+  hear = async ({ tabId, url: address, type = "start_page", qualifiers = [] }) => {
+    listener({
+      tabId,
+      url: address,
+      frameId: 0,
+      documentLifecycle: "active",
+      transitionType: type,
+      transitionQualifiers: qualifiers,
+    } as never);
+    await pretend.settle();
+  };
+}
+
+const records = async () => (await openStore()).open();
+const arrivals = async () => (await records()).flatMap(({ arrival }) => arrival ?? []);
+const arrivalOf = async (tabId: number) =>
+  (await records()).find((tab) => tab.tabId === tabId)?.arrival;
+const firstTab = () => pretend.tabs()[0]!.tabId;
+
+describe("a link clicked in another app", () => {
+  test("is noted on the new tab it opens", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(BIRCH);
+    expect(await arrivalOf(tabId)).toEqual({ asked: BIRCH, at: NOON });
+    expect(await arrivals()).toHaveLength(1);
+  });
+
+  test("is noted on the blank tab Chrome uses for it", async () => {
+    await begin({ url: NEW_TAB });
+    const tabId = firstTab();
+    await pretend.person.navigate(tabId, BIRCH);
+    await hear({ tabId, url: BIRCH });
+    expect(await arrivalOf(tabId)).toEqual({ asked: BIRCH, at: NOON });
+  });
+
+  test("keeps the address that was clicked when the server redirects it", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(BIRCH, { leadsTo: CEDAR });
+    expect(await arrivalOf(tabId)).toEqual({ asked: BIRCH, at: NOON });
+    expect((await records()).find((tab) => tab.tabId === tabId)?.url).toBe(CEDAR);
+  });
+
+  test("still waits when the page redirects itself", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(BIRCH);
+    await pretend.tick(MINUTE);
+    await hear({ tabId, url: CEDAR, type: "link", qualifiers: ["client_redirect"] });
+    expect(await arrivalOf(tabId)).toEqual({ asked: BIRCH, at: NOON });
+  });
+
+  test("is over once the person goes on to another page", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(BIRCH);
+    await pretend.person.navigate(tabId, CEDAR);
+    expect(await arrivalOf(tabId)).toBeUndefined();
+  });
+
+  test("isn't noted for a page that isn't on the web", async () => {
+    await begin();
+    await pretend.person.fromApp("chrome://version/");
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test("does nothing for a tab that has gone", async () => {
+    await begin();
+    const before = await records();
+    await hear({ tabId: 999, url: BIRCH });
+    expect(await records()).toEqual(before);
+  });
+
+  test("says so when it can't be saved", async () => {
+    await begin();
+    pretend.fail("save");
+    await hear({ tabId: firstTab(), url: ACME });
+    expect(logged.mock.calls.map(([text]) => text)).toEqual([
+      "Layby couldn't note a link from another app.",
+    ]);
+    logged.mockClear();
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test.each([
+    ["before", []],
+    ["after", [{ asked: ACME, at: NOON }]],
+  ] as const)("with a stop %s the save, what was saved is what stays", async (when, kept) => {
+    await begin();
+    pretend.stopAt("save", when);
+    await hear({ tabId: firstTab(), url: ACME });
+    await start();
+    expect(await arrivals()).toEqual(kept);
+  });
+});
+
+describe("no arrival is saved for", () => {
+  test.each([
+    ["a typed address", () => pretend.person.open(BIRCH)],
+    ["a link in a page", () => pretend.person.link(firstTab(), BIRCH)],
+    ["a bookmark", () => pretend.person.bookmark(firstTab(), BIRCH)],
+    ["a reload", () => hear({ tabId: firstTab(), url: ACME, type: "reload" })],
+  ])("%s", async (_, act) => {
+    await begin();
+    await act();
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test("Back to a page that came from another app", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(BIRCH);
+    await pretend.person.navigate(tabId, CEDAR);
+    await pretend.person.back(tabId);
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test("a tab that's closed and reopened", async () => {
+    await begin();
+    await pretend.person.close(await pretend.person.fromApp(BIRCH));
+    await pretend.person.reopenLast();
+    expect(pretend.tabs().map((tab) => tab.url)).toContain(BIRCH);
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test("a tab Chrome restores after quitting", async () => {
+    await begin();
+    await pretend.person.fromApp(BIRCH);
+    pretend.quit();
+    await pretend.restart({ restore: true });
+    await start();
+    expect((await records()).map((tab) => tab.url)).toContain(BIRCH);
+    expect(await arrivals()).toEqual([]);
+  });
+});
+
+describe("while link handling is off", () => {
+  test("no arrival is saved", async () => {
+    await begin({ linksOn: false });
+    const tabId = await pretend.person.fromApp(BIRCH);
+    expect((await records()).map((tab) => tab.tabId)).toContain(tabId);
+    expect(await arrivals()).toEqual([]);
+  });
+
+  test("the arrivals that were waiting are dropped, and stay dropped", async () => {
+    await begin();
+    await pretend.person.fromApp(BIRCH);
+    expect(await arrivals()).toHaveLength(1);
+
+    await ask({ do: "links", on: false });
+    await pretend.settle();
+    expect(await arrivals()).toEqual([]);
+
+    await ask({ do: "links", on: true });
+    await pretend.settle();
+    expect(await arrivals()).toEqual([]);
+  });
+});

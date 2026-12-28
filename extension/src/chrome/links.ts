@@ -7,8 +7,9 @@ export type PageStart = {
 };
 
 export function startedBy(type: string, qualifiers: string[]): PageStart["by"] {
-  // Going back to a page from another app keeps its label, and adds "forward_back".
-  if (type === "start_page" && !qualifiers.includes("forward_back")) return "app";
+  // Going back keeps the first visit's labels and adds "forward_back".
+  if (qualifiers.includes("forward_back")) return "other";
+  if (type === "start_page") return "app";
   return qualifiers.includes("client_redirect") ? "redirect" : "other";
 }
 

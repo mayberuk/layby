@@ -13,6 +13,7 @@ test.each([
   ["start_page", [], "app"],
   ["start_page", ["server_redirect"], "app"],
   ["start_page", ["forward_back"], "other"],
+  ["link", ["client_redirect", "forward_back"], "other"],
   ["link", ["client_redirect"], "redirect"],
   ["link", [], "other"],
   ["typed", ["from_address_bar"], "other"],
