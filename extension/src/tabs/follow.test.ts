@@ -334,10 +334,10 @@ describe("taking back a tab that was away", () => {
     expect(put).toStrictEqual([openTab("a", 5, { lastUsed })]);
   });
 
-  test("a restart doesn't count as use for a tab closed long before it", () => {
+  test("a page closed long before a restart, and open again after it, was used now", () => {
     const now = 3000 + 60 * MINUTES;
     expect(compare({ away: [closedTab("a")], live, now, newSession: true }).put).toStrictEqual([
-      openTab("a", 5),
+      openTab("a", 5, { lastUsed: now }),
     ]);
   });
 

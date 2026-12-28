@@ -121,7 +121,7 @@ function lastUsedOf(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen)
   const isLeft = wasAudible || (wasActive && !tab.active);
   const since = awaySince(record);
   const isBroughtBack = isBack && (since === null || now - since > RESTORING);
-  return (newSession ? isLeft : isChanged || isBroughtBack) ? now : record.lastUsed;
+  return (newSession ? isLeft : isChanged) || isBroughtBack ? now : record.lastUsed;
 }
 
 function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): OpenTab {
