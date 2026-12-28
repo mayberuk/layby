@@ -13,6 +13,7 @@ import {
   addCondition,
   changeAction,
   changeCondition,
+  changeKind,
   chooseGroup,
   isUntouched,
   nameGroup,
@@ -26,7 +27,7 @@ import {
 } from "./draft";
 import { matchesOf } from "./matches";
 import css from "./RuleEditor.module.css";
-import { ACTION_WORDS, CONDITION_WORDS } from "./words";
+import { ACTION_WORDS, CONDITION_WORDS, GONE_PROFILE, profileOptions } from "./words";
 
 const LOOKS = Object.entries(CONDITION_WORDS).map(([value, { words }]) => ({
   value: value as Condition["look"],
@@ -103,6 +104,9 @@ export function RuleEditor(props: {
   const [naming, setNaming] = useState(false);
   const deferred = useDeferredValue(draft);
   const { rule } = draft;
+  const profiles = props.profiles ?? [];
+  const firstProfile = profiles[0]?.id;
+  const canChooseProfile = firstProfile !== undefined;
 
   const root = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -151,8 +155,12 @@ export function RuleEditor(props: {
   }, []);
 
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>("button, input")?.focus();
-  }, []);
+    const first =
+      initial.isNew && initial.rule.when === "link"
+        ? '[data-condition="0"] input[type="text"]'
+        : "button, input";
+    root.current?.querySelector<HTMLElement>(first)?.focus();
+  }, [initial]);
 
   useEffect(() => {
     if (naming) groupName.current?.querySelector("input")?.select();
@@ -210,6 +218,17 @@ export function RuleEditor(props: {
 
   function control(action: Action) {
     const { then } = rule;
+    if (action === "profile") {
+      return (
+        <Select
+          label="Profile"
+          value={profiles.find(({ id }) => id === then.profile)?.id ?? null}
+          placeholder={GONE_PROFILE}
+          options={profileOptions(profiles)}
+          onChange={(profile) => update(changeAction(draft, { profile }))}
+        />
+      );
+    }
     if (action === "group") {
       return naming ? (
         <>
@@ -308,11 +327,14 @@ export function RuleEditor(props: {
   }
 
   const actions: Action[] = [];
+  if (canChooseProfile && rule.when === "link" && rule.then.profile !== undefined) {
+    actions.push("profile");
+  }
   if (rule.then.group !== undefined) actions.push("group");
   if (rule.then.pin) actions.push("pin");
   if (rule.then.place !== undefined) actions.push("place");
   if (rule.then.close !== undefined) actions.push(rule.then.close === null ? "keep" : "close");
-  const more = openActions(rule);
+  const more = openActions(rule, canChooseProfile);
 
   return (
     <div
@@ -330,9 +352,24 @@ export function RuleEditor(props: {
       }}
     >
       <div>
-        <div className={css.line}>
+        <div className={canChooseProfile ? `${css.line} ${css.start}` : css.line}>
           <span className={css.when}>When</span>
-          <span>I open a tab</span>
+          {canChooseProfile ? (
+            <>
+              <span>I open</span>
+              <Select
+                label="What starts this rule"
+                value={rule.when}
+                options={[
+                  { value: "tab", text: "a tab" },
+                  { value: "link", text: "a link from another app" },
+                ]}
+                onChange={(when) => update(changeKind(draft, when, firstProfile))}
+              />
+            </>
+          ) : (
+            <span>I open a tab</span>
+          )}
         </div>
         {rule.conditions.map((condition, i) => {
           const parts = typing.includes(i) ? null : partsOf(condition);
@@ -488,9 +525,10 @@ export function RuleEditor(props: {
                   text: capitalised(ACTION_WORDS[action].choose),
                 }))}
                 onChange={(action) => {
-                  // Pinning leaves nothing to add, so this dropdown goes.
-                  if (action === "pin") next.current = '[data-action="pin"] button';
-                  update(addAction(draft, action));
+                  if (action === "pin" || action === "profile") {
+                    next.current = `[data-action="${action}"] button`;
+                  }
+                  update(addAction(draft, action, firstProfile));
                 }}
               />
             </div>

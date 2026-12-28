@@ -2,10 +2,12 @@ import { newShared, type Rule, type Shared } from "@layby/shared";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
+import type { OtherName } from "../../tabs/messages";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
 import type { Draft } from "./draft";
 import { matchesOf } from "./matches";
 import { RuleEditor } from "./RuleEditor";
+import { RuleList } from "./RuleList";
 
 const common = (key: string, url: string) => ({ key, url, title: `Tab ${key}` });
 const open = (key: string, url = `https://a.example/${key}`) =>
@@ -44,6 +46,16 @@ test("lists open tabs, then closed ones in the order given, leaving out others",
     "o2 Open",
     "c2 Closed",
     "c1 Closed",
+  ]);
+});
+
+test("a link that only names a profile lists every open and closed match by condition", () => {
+  const link = draft({ when: "link", then: { profile: "acme" } });
+  const tabs = [open("o1"), open("om", "https://b.example/")];
+  const gone = [closed("c1"), closed("cm", "https://b.example/")];
+  expect(matchesOf(link, shared([]), tabs, gone)).toStrictEqual([
+    { key: "o1", url: "https://a.example/o1", title: "Tab o1", state: "Open" },
+    { key: "c1", url: "https://a.example/c1", title: "Tab c1", state: "Closed" },
   ]);
 });
 
@@ -88,6 +100,15 @@ describe("a higher rule", () => {
     ]);
   });
 
+  test("for a link, only a higher link rule can take its group", () => {
+    const mine = draft({ when: "link", then: { group: "g1", profile: "acme" } }, false);
+    const competingTab = rule("tab", { then: { group: "g2" } });
+    const competingLink = { ...higher, when: "link" } satisfies Rule;
+    const lower = rule("lower", { when: "link", then: { group: "g2" } });
+    const rules = shared([competingTab, competingLink, mine.rule, lower]);
+    expect(states(mine, rules, tabs, gone)).toStrictEqual(marked);
+  });
+
   test("is not above a new rule, which goes to the top", () => {
     expect(states(draft(), shared([higher]), tabs, [])).toEqual(["o1 Open", "o2 Open"]);
   });
@@ -119,6 +140,7 @@ describe("the editor", () => {
     tabs: OpenTab[] = [],
     gone: ClosedTab[] | null = [],
     rules = [] as Rule[],
+    profiles?: OtherName[],
   ) =>
     renderToStaticMarkup(
       createElement(RuleEditor, {
@@ -129,6 +151,7 @@ describe("the editor", () => {
         onDone: nothing,
         onDelete: nothing,
         onMove: nothing,
+        profiles,
       }),
     );
   const empty = "No tabs yet. Matches appear here as you type.";
@@ -175,6 +198,64 @@ describe("the editor", () => {
     const grouped = shown(draft());
     expect(grouped).not.toContain(pinned);
     expect(grouped).toContain("Add an action");
+  });
+
+  const here = [{ id: "here", name: "This profile" }];
+
+  test("a tab editor without profiles keeps the original words and controls", () => {
+    const html = shown(draft());
+    expect(html).toContain(">I open a tab</span>");
+    expect(html).not.toContain('aria-label="What starts this rule"');
+    expect(html).not.toContain('aria-label="Profile"');
+  });
+
+  test("a link editor shows its kind and marks a missing profile", () => {
+    const link = draft({ when: "link", then: { profile: "gone" } });
+    const html = shown(link, [], [], [], here);
+    expect(html).toContain('aria-label="What starts this rule"');
+    expect(html).toContain(">a link from another app</span>");
+    expect(html).toContain(">open it in the profile</span>");
+    expect(html).toContain('aria-label="Profile"');
+    expect(html).toContain(">a profile that&#x27;s gone</span>");
+  });
+
+  test("a new rule in the link list opens with an empty site and this profile selected", () => {
+    const html = renderToStaticMarkup(
+      createElement(RuleList, {
+        kind: "link",
+        shared: shared([]),
+        tabs: [],
+        closed: [],
+        editing: { from: "" },
+        onEditing: nothing,
+        onEdit: nothing,
+        profiles: here,
+      }),
+    );
+    expect(html).toContain(">a link from another app</span>");
+    expect(html).toMatch(/<input[^>]*aria-label="Value for “site is”"[^>]*value=""/);
+    expect(html).toContain(">open it in the profile</span>");
+    expect(html).toContain(">This profile</span>");
+    expect(html).not.toContain(">put it in the group</span>");
+    expect(html).not.toContain("Any other link");
+  });
+
+  test("the link list keeps a row for a rule whose profile is gone", () => {
+    const link = rule("lost", { when: "link", then: { profile: "gone" } });
+    const html = renderToStaticMarkup(
+      createElement(RuleList, {
+        kind: "link",
+        shared: shared([link]),
+        tabs: [],
+        closed: [],
+        editing: null,
+        onEditing: nothing,
+        onEdit: nothing,
+        profiles: here,
+      }),
+    );
+    expect(html).toContain('data-rule="lost"');
+    expect(html.replace(/<!--.*?-->/g, "")).toContain(">opens in a profile that&#x27;s gone</span>");
   });
 
   const moves = (html: string) =>

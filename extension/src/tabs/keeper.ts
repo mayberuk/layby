@@ -55,6 +55,12 @@ export async function createKeeper(
     const live = await liveTabs();
     const movedByAnswer = new Set(moved);
     const saved = await store.open();
+    if (isFirst) {
+      // The previous connection is gone, so its answers can never arrive.
+      const interrupted = saved.filter((tab) => tab.sending);
+      for (const tab of interrupted) delete tab.sending;
+      if (interrupted.length > 0) await store.write({ put: interrupted });
+    }
     if (live.length === 0) return { saved, live, draggedGroups: [...draggedGroups] };
 
     const savedIds = new Set(saved.map((tab) => tab.tabId));

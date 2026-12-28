@@ -1,4 +1,5 @@
 import type { Condition } from "@layby/shared";
+import type { OtherName } from "../../tabs/messages";
 
 export const CONDITION_WORDS: Record<Condition["look"], { words: string; placeholder: string }> = {
   site: { words: "site is", placeholder: "docs.example.com" },
@@ -29,4 +30,11 @@ export const ACTION_WORDS = {
   place: { choose: "place it at the", says: "at the" },
   close: { choose: "close it after", says: "closes after", length: lasting },
   keep: { choose: "never close it", says: "never closes" },
+  profile: { choose: "open it in the profile", says: "opens in" },
 };
+
+export const GONE_PROFILE = "a profile that's gone";
+
+export function profileOptions(profiles: OtherName[]) {
+  return profiles.map(({ id, name }) => ({ value: id, text: name }));
+}

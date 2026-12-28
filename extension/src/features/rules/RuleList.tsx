@@ -60,7 +60,7 @@ export function RuleList(props: {
   onEditing: (next: Editing) => void;
   onEdit: (edit: Edit) => void;
   /** The row for everything no rule covers. */
-  rest: ReactNode;
+  rest?: ReactNode;
   /** This profile first, named "This profile". Missing: no link rules can be written. */
   profiles?: OtherName[];
 }) {
@@ -124,6 +124,7 @@ export function RuleList(props: {
       shared={shared}
       tabs={tabs}
       closed={closed}
+      profiles={props.profiles}
       onDone={(next) => (next ? done(next, editing) : leave(draft.rule.id, editing))}
       onDelete={() => remove(draft, editing)}
       onMove={(by) => props.onEdit({ type: "move-rule", id: draft.rule.id, by })}
@@ -132,9 +133,15 @@ export function RuleList(props: {
 
   let added: ReactNode = null;
   if (editing !== null && editing !== "start" && "from" in editing) {
-    const tab = tabs.find(({ key }) => key === editing.from);
     const id = crypto.randomUUID();
-    added = editor(tab ? draftFromTab(tab.url, id) : blankDraft(id), `new:${editing.from}`);
+    const key = `new:${editing.from}`;
+    if (props.kind === "link") {
+      const firstProfile = props.profiles?.[0]?.id;
+      if (firstProfile !== undefined) added = editor(blankDraft(id, firstProfile), key);
+    } else {
+      const tab = tabs.find(({ key: tabKey }) => tabKey === editing.from);
+      added = editor(tab ? draftFromTab(tab.url, id) : blankDraft(id), key);
+    }
   }
   const open = editing !== null && editing !== "start" && "rule" in editing ? editing.rule : null;
 
@@ -149,7 +156,7 @@ export function RuleList(props: {
 
   return (
     <div ref={list}>
-      {editing === "start" && (
+      {props.kind === "tab" && editing === "start" && (
         <StartFromTab
           shared={shared}
           tabs={tabs}
@@ -161,7 +168,10 @@ export function RuleList(props: {
       <ul className={css.list}>
         {added && <li key="new">{added}</li>}
         {listed.map((rule) => {
-          const count = tabs.filter((tab) => read.matches(rule.id, tab)).length;
+          const count =
+            props.kind === "link" && props.profiles
+              ? 0
+              : tabs.filter((tab) => read.matches(rule.id, tab)).length;
           return (
             <li key={rule.id}>
               {rule.id === open ? (
@@ -173,14 +183,14 @@ export function RuleList(props: {
                   data-rule={rule.id}
                   onClick={() => props.onEditing({ rule: rule.id })}
                 >
-                  <RuleSentence rule={rule} groups={shared.groups} />
+                  <RuleSentence rule={rule} groups={shared.groups} profiles={props.profiles} />
                   <small className={css.count}>{count > 0 ? `${count} open` : ""}</small>
                 </button>
               )}
             </li>
           );
         })}
-        <li className={css.rest}>{props.rest}</li>
+        {props.rest != null && <li className={css.rest}>{props.rest}</li>}
       </ul>
     </div>
   );

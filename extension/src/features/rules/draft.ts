@@ -51,8 +51,19 @@ export function removeCondition(draft: Draft, index: number): Draft {
   return withRule(draft, { conditions: draft.rule.conditions.filter((_, i) => i !== index) });
 }
 
-export function addAction(draft: Draft, action: Action): Draft {
-  const { then } = draft.rule;
+export function changeKind(draft: Draft, when: Rule["when"], firstProfile?: string): Draft {
+  if (draft.rule.when === when) return draft;
+  if (when === "tab") return withRule(removeAction(draft, "profile"), { when });
+  if (firstProfile === undefined) return draft;
+  return withRule(draft, { when, then: { ...draft.rule.then, profile: firstProfile } });
+}
+
+export function addAction(draft: Draft, action: Action, firstProfile?: string): Draft {
+  const { then, when } = draft.rule;
+  if (action === "profile") {
+    if (when !== "link" || firstProfile === undefined) return draft;
+    return changeAction(draft, { profile: firstProfile });
+  }
   if (action === "pin") {
     // A pinned tab sits outside groups and never closes. Only the profile still applies.
     const { profile } = then;
@@ -69,7 +80,7 @@ export function addAction(draft: Draft, action: Action): Draft {
   return withRule(draft, { then: { ...then, ...added } });
 }
 
-export function changeAction(draft: Draft, change: Pick<Then, "place" | "close">): Draft {
+export function changeAction(draft: Draft, change: Pick<Then, "place" | "close" | "profile">): Draft {
   return withRule(draft, { then: { ...draft.rule.then, ...change } });
 }
 
@@ -82,9 +93,10 @@ export function removeAction(draft: Draft, action: Action): Draft {
 }
 
 /** The actions that can still be added. */
-export function openActions({ then }: Rule): Action[] {
-  if (then.pin) return [];
+export function openActions({ when, then }: Rule, canChooseProfile = false): Action[] {
   const open: Action[] = [];
+  if (canChooseProfile && when === "link" && then.profile === undefined) open.push("profile");
+  if (then.pin) return open;
   if (then.group === undefined) open.push("group");
   open.push("pin");
   if (then.place === undefined) open.push("place");
@@ -127,15 +139,15 @@ export function draftFromTab(url: string, id: string): Draft {
   };
 }
 
-export function blankDraft(id: string): Draft {
+export function blankDraft(id: string, profile?: string): Draft {
   return {
     isNew: true,
     rule: {
       id,
-      when: "tab",
+      when: profile === undefined ? "tab" : "link",
       any: false,
       conditions: [{ look: "site", value: "" }],
-      then: { group: "" },
+      then: profile === undefined ? { group: "" } : { profile },
     },
   };
 }

@@ -1,17 +1,20 @@
 import type { Shared } from "@layby/shared";
 import {
+  type Expected,
   type FromHelper,
   type OtherProfile,
   PROTOCOL,
+  type Result,
   type SharedCopy,
 } from "@layby/shared/protocol";
 import { now } from "../chrome/clock";
 import { type HelperEnd, type Line, openLine, saveMark } from "../chrome/helper";
-import { type HelperState, saveProfiles } from "../chrome/session";
+import { type HelperState, type ProfilesView, saveProfiles } from "../chrome/session";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { setTimer } from "../chrome/timers";
 import type { Keeper } from "../tabs/keeper";
 import { saveArrived } from "../tabs/shared";
+import { receivePage } from "./receive";
 import { arriving, copyOf } from "./sharing";
 
 export const UNNAMED = "Unnamed profile";
@@ -23,35 +26,48 @@ const WELCOME_WITHIN = 5_000;
 export type Profiles = {
   /** Does nothing while connected or connecting. */
   connect(): void;
+  view(): ProfilesView;
+  open(to: string, url: string): Promise<Result | "no-helper">;
+  expected(): Expected[];
+  answer(requestId: string, result: "done" | "refused"): void;
   /** Adds this profile to an edit's members while there's a helper to send it to. */
   signed(shared: Shared): Shared;
   /** Sends a saved value. Without a helper, the next hello carries it. */
   share(shared: Shared): void;
 };
 
-/** `changed` is called after rules from another profile are saved. */
 export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
-  let state: HelperState | null = null;
+  let view: ProfilesView | null = null;
+  const pending = new Map<string, (result: Result) => void>();
+  const expected = new Map<string, Expected>();
   let line: Line | null = null;
   let me = "";
   let waiting: ReturnType<typeof setTimeout> | undefined;
 
   function show(next: HelperState, others: OtherProfile[] = []): void {
-    state = next;
-    saveProfiles({ helper: next, others }).catch((error: unknown) => {
+    view = { helper: next, others };
+    saveProfiles(view).catch((error: unknown) => {
       console.error("Layby couldn't save which profiles are there.", error);
     });
+  }
+
+  function forgetRequests(): void {
+    for (const resolve of pending.values()) resolve("no-answer");
+    pending.clear();
+    expected.clear();
   }
 
   function leave(why: HelperState): void {
     clearTimeout(waiting);
     line?.close();
     line = null;
+    forgetRequests();
     show(why);
+    changed();
   }
 
   function ended(why: HelperEnd): void {
-    const hasWorked = state === "here";
+    const hasWorked = view?.helper === "here";
     leave(why);
     if (!hasWorked) return;
     setTimer(RECONNECT, now() + RECONNECT_IN).catch((error: unknown) => {
@@ -79,15 +95,43 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     }
   }
 
+  function answer(requestId: string, result: "done" | "refused"): void {
+    expected.delete(requestId);
+    line?.send({ type: "answer", requestId, result });
+  }
+
   function hear(message: FromHelper): void {
     switch (message.type) {
       case "welcome":
         clearTimeout(waiting);
+        forgetRequests();
+        for (const item of message.expect) expected.set(item.requestId, item);
         show("here", message.others);
         if (message.shared) void receive(message.shared);
+        changed();
         break;
       case "others":
         show("here", message.others);
+        changed();
+        break;
+      case "expect": {
+        const { requestId, url, from, reason } = message;
+        expected.set(requestId, { requestId, url, from, reason });
+        changed();
+        break;
+      }
+      case "open": {
+        const source = line;
+        void keeper.inTurn(async () => {
+          if (source !== line) return;
+          const result = await receivePage(keeper, message.url);
+          if (source === line) answer(message.requestId, result);
+        });
+        break;
+      }
+      case "answer":
+        pending.get(message.requestId)?.(message.result);
+        pending.delete(message.requestId);
         break;
       case "share":
         void receive(message.shared);
@@ -105,7 +149,7 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     return profileId;
   }
 
-  async function open(): Promise<void> {
+  async function hello(): Promise<void> {
     me = await keeper.inTurn(ownId);
     const mark = crypto.randomUUID();
     // The helper looks for the mark as soon as it starts.
@@ -127,11 +171,23 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
 
   return {
     connect() {
-      if (state === "connecting" || state === "here") return;
+      if (view?.helper === "connecting" || view?.helper === "here") return;
       show("connecting");
-      open().catch((error: unknown) => {
+      hello().catch((error: unknown) => {
         console.error("Layby couldn't connect to its helper.", error);
         leave("stopped");
+      });
+    },
+    view: () => view ?? { helper: "connecting", others: [] },
+    expected: () => [...expected.values()],
+    answer,
+    open(to, url) {
+      const source = line;
+      if (!source || view?.helper !== "here") return Promise.resolve("no-helper" as const);
+      return new Promise<Result>((resolve) => {
+        const requestId = crypto.randomUUID();
+        pending.set(requestId, resolve);
+        source.send({ type: "open", requestId, to, url, reason: "rule" });
       });
     },
     signed: (shared) =>

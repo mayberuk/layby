@@ -141,6 +141,20 @@ describe("closing a tab", () => {
   });
 });
 
+test("a confirmed move of the last tab is listed even with no window left", async () => {
+  await begin(ACME);
+  const keeper = await making;
+  const { key } = await openRecord(ACME);
+  const why = { kind: "moved", to: "home", name: "Home" } as const;
+  const leaving: Leaving = { to: "closed", why, closedAt: NOON };
+  const result = await keeper.inTurn(() => closeTabs(keeper, [{ key, leaving }], always));
+  await pretend.settle();
+  expect(result).toEqual({ closing: [key], stayed: [] });
+  expect(pretend.tabs()).toEqual([]);
+  expect(await listed()).toEqual([`${ACME} moved`]);
+  expect(await keeper.store.closed()).toMatchObject([{ key, why, closedAt: NOON }]);
+});
+
 test("a failed save closes nothing, and passes on the error", async () => {
   await begin(ACME, BIRCH);
   pretend.fail("save", "The disk is full.");
