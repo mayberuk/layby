@@ -412,3 +412,36 @@ test("a second press while the first is waiting does nothing", async ({ context,
 
   expect(await asked()).toBe(1);
 });
+
+test("an answer that never comes says so, and the next press is heard", async ({
+  context,
+  origin,
+}) => {
+  const { popup } = await openPopup(context, origin);
+  await popup.clock.install();
+  await answerWith(popup, "never");
+  const asked = () => popup.evaluate(() => (globalThis as unknown as { asked: number }).asked);
+
+  await button(popup, "Pin").click();
+  await expect.poll(asked).toBe(1);
+  await popup.clock.fastForward(10_000);
+  await expect(message(popup)).toHaveText("That didn’t work. Try again.");
+
+  await button(popup, "Pin").click();
+  await expect.poll(asked).toBe(2);
+});
+
+test("a very long title leaves Undo and the list on screen", async ({ context, origin }) => {
+  const { popup } = await openPopup(context, origin);
+  await popup.setViewportSize({ width: 400, height: 560 });
+  await putClosed(popup, [
+    { url: "https://acme.example/long", title: "long".repeat(500), closedAt: 2 },
+    { url: "https://acme.example/elm", title: "Elm", closedAt: 1 },
+  ]);
+  await footer(popup).click();
+
+  await button(popup, `Remove ${"long".repeat(500)} from this list`).click();
+
+  await expect(button(popup, "Undo")).toBeInViewport();
+  await expect(rows(popup)).toBeInViewport();
+});

@@ -12,6 +12,14 @@ const PROBLEMS: Record<Problem, string> = {
 };
 
 const failed: Answer = { ok: false, problem: "failed" };
+// A Chrome call can hang for good, and every later press waits on this one.
+const GIVE_UP_AFTER = 10_000;
+
+const answerTo = (message: Ask) =>
+  Promise.race([
+    ask(message),
+    new Promise<Answer>((resolve) => setTimeout(resolve, GIVE_UP_AFTER, failed)),
+  ]);
 
 export function useAction() {
   const [shown, setShown] = useState<{ text: string; undo: string | null } | null>(null);
@@ -23,7 +31,7 @@ export function useAction() {
     isWaiting.current = true;
     const answer = await Promise.resolve()
       .then(message)
-      .then(ask)
+      .then(answerTo)
       .catch(() => failed);
     isWaiting.current = false;
     let next: typeof shown = null;

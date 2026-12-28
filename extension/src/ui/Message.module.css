@@ -15,6 +15,11 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  /* A title can be a whole address, which would push Undo out of the popup. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .undo {
