@@ -1,6 +1,7 @@
 ---
 paths:
   - "extension/src/features/**"
+  - "extension/src/tabs/**"
   - "shared/src/**"
 ---
 

@@ -30,6 +30,7 @@ export function createLiveTabs(): LiveTabs {
   let closed: ClosedTab[] | null = null;
   let wanting = 0;
   let isReading = false;
+  let hasRetried = false;
   let store: Store | null = null;
   let looked = Promise.resolve(true);
   let stopListening: (() => void) | null = null;
@@ -59,15 +60,12 @@ export function createLiveTabs(): LiveTabs {
   async function readOnce(changed: ReadonlySet<Changed>) {
     const records = (store ??= await openStore());
     const known = view.status === "ready" ? view : null;
-    let [open, current] =
+    // Older records would otherwise pass for the tabs Chrome has now.
+    if (!known && !(await looked)) throw new Error("Chrome's tabs couldn't be recorded.");
+    const [open, current] =
       !known || changed.has("open")
         ? await Promise.all([records.open(), currentTabId()])
         : [known.open, known.currentTabId];
-    // With nothing recorded yet, only the answer tells a failure from a list still to be written.
-    if (!known && open.length === 0) {
-      if (!(await looked)) throw new Error("Chrome's tabs couldn't be recorded.");
-      open = await records.open();
-    }
     let closedCount = known?.closedCount ?? 0;
     let list: ClosedTab[] | null = null;
     if (!known || changed.has("closed")) {
@@ -88,13 +86,18 @@ export function createLiveTabs(): LiveTabs {
       try {
         const { next, list } = await answered(readOnce(changed));
         view = next;
+        hasRetried = false;
         if (list && wanting > 0) closed = list;
       } catch (error) {
         console.warn("Layby couldn't read its records.", error);
         // The connection may have closed for good, so the next read opens a new one.
         store = null;
-        // A failed refresh keeps what's on screen.
-        if (view.status === "ready" && (wanting === 0 || closed)) continue;
+        // A failed refresh keeps what's on screen, and is tried once more so its change isn't lost.
+        if (view.status === "ready" && (wanting === 0 || closed)) {
+          if (!hasRetried) for (const each of changed) stale.add(each);
+          hasRetried = !hasRetried;
+          continue;
+        }
         view = { status: "failed", retry };
       }
       publish();

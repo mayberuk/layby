@@ -108,6 +108,18 @@ export const test = base.extend<{
   },
 });
 
+/**
+ * Waits until every tab has loaded. Before that it can lack its address, and Chrome can fail to
+ * bring it back after a quit.
+ */
+export async function loaded(panel: Page): Promise<void> {
+  const loading = () =>
+    panel.evaluate(async () =>
+      (await chrome.tabs.query({})).filter((tab) => !tab.url || tab.status !== "complete"),
+    );
+  await expect.poll(loading).toEqual([]);
+}
+
 /** Stops the background code, as Chrome does when it's idle. The next event starts it again. */
 export async function stopBackground(panel: Page): Promise<void> {
   const session = await browserSession(panel.context());
@@ -117,11 +129,18 @@ export async function stopBackground(panel: Page): Promise<void> {
     return targetInfos.filter(({ type, url }) => type === "service_worker" && url.startsWith(home));
   };
   const closed = (await running()).map(({ targetId }) => targetId);
-  for (const targetId of closed) await session.send("Target.closeTarget", { targetId });
   // Playwright doesn't pass on Target.targetDestroyed, so ask until they're gone. An event may
   // have started the code again by then, as a new target.
-  const left = async () => (await running()).filter(({ targetId }) => closed.includes(targetId));
-  await expect.poll(left, { intervals: [10] }).toEqual([]);
+  // Chrome can ignore a close that reaches a worker that is busy, so each look asks again.
+  const left = async () => {
+    const still = (await running()).filter(({ targetId }) => closed.includes(targetId));
+    for (const { targetId } of still) {
+      // It may have gone since the look.
+      await session.send("Target.closeTarget", { targetId }).catch(() => {});
+    }
+    return still;
+  };
+  await expect.poll(left, { intervals: [10, 100, 250] }).toEqual([]);
   await session.detach();
 }
 
