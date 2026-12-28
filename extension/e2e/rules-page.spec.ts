@@ -657,6 +657,26 @@ test("Done on an untouched rule doesn't undo a newer change to it, or bring it b
   expect(await values(page)).toEqual(["alone.example"]);
 });
 
+test("Done on an untouched group name doesn't undo a rename made elsewhere", async ({
+  context,
+  origin,
+}) => {
+  const rules = [{ ...siteRule("one", "one.example"), then: { group: "r" } }, TWO_RULES[1]!];
+  const page = await openRules(context, origin, { ...WITH_GROUPS, rules });
+  await row(page, "one.example").click();
+  await button(page, "Rename").click();
+  await seed(page, {
+    groups: [{ ...GROUPS[0]!, name: "Renamed" }, GROUPS[1]],
+    rules: [rules[0], siteRule("two", "heard.example")],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+
+  await done(page).click();
+
+  await expect(done(page)).toHaveCount(0);
+  await expect(row(page, "one.example")).toContainText("Renamed");
+});
+
 test("Undo goes once a change made elsewhere has ended it", async ({ context, origin }) => {
   const page = await openRules(context, origin, { rules: TWO_RULES });
   const other = await openRules(context, origin);

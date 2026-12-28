@@ -244,7 +244,7 @@ Rules, groups, tab order, time limits and the links checkbox are the same in eve
 - **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost.
 - **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
 - **(new)** Another profile is listed under the name Chrome has for it, or "Unnamed profile" if the helper can't read that. A new name shows when that profile next connects.
-- **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. So can one edited while another profile passes its older copy on to a new one. Nothing is lost, and you can delete the double.
+- **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. So can one edited while another profile passes its older copy on to a new one. Nothing is lost, and you can delete the double. A deleted rule can also come back when a third profile joins with newer rules of its own.
 
 **(new)** One line on the Rules page says where sharing stands:
 

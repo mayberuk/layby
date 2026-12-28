@@ -93,6 +93,7 @@ export function RuleEditor(props: {
 }) {
   const { shared } = props;
   const [initial] = useState(props.draft);
+  const [openedGroups] = useState(props.shared.groups);
   const [draft, setDraft] = useState(initial);
   // Conditions whose address is typed as text rather than pressed in parts.
   const [typing, setTyping] = useState<number[]>([]);
@@ -120,7 +121,7 @@ export function RuleEditor(props: {
   }
 
   function handOver() {
-    props.onDone(isUntouched(draft, initial, shared.groups) ? null : draft);
+    props.onDone(isUntouched(draft, initial, [...openedGroups, ...shared.groups]) ? null : draft);
   }
 
   function done() {
