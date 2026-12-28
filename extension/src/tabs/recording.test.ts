@@ -569,17 +569,17 @@ describe("what a page can ask", () => {
     expect(await ask({ do: "go", key })).toEqual({ ok: false, problem: "dragging" });
   });
 
-  test.each<[string, (key: string) => Ask]>([
-    ["pin", (key) => ({ do: "pin", key, pinned: true })],
-    ["reopen", (key) => ({ do: "reopen", key, windowId: 1 })],
-    ["remove", (key) => ({ do: "remove", key })],
-    ["clear", () => ({ do: "clear" })],
-    ["undo", () => ({ do: "undo", id: "undo-acme" })],
+  test.each<[string, (closed: string, open: string) => Ask]>([
+    ["pin a closed tab", (closed) => ({ do: "pin", key: closed, pinned: true })],
+    ["reopen an open tab", (_, open) => ({ do: "reopen", key: open, windowId: 1 })],
+    ["remove an open tab", (_, open) => ({ do: "remove", key: open })],
+    ["undo what was never done", () => ({ do: "undo", id: "undo-acme" })],
   ])("to %s, which is refused and changes nothing", async (_, message) => {
     await begin([ACME, BIRCH]);
     await pretend.person.close(idOf(BIRCH));
     const [before, tabs] = [await records(), pretend.tabs()];
-    expect(await ask(message(before.closed[0]!.key))).toEqual({ ok: false, problem: "failed" });
+    const wanted = message(before.closed[0]!.key, before.open[0]!.key);
+    expect(await ask(wanted)).toEqual({ ok: false, problem: "gone" });
     expect(await records()).toEqual(before);
     expect(pretend.tabs()).toEqual(tabs);
   });

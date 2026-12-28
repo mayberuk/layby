@@ -1,0 +1,95 @@
+import { now } from "../chrome/clock";
+import { goToTab, placeTab, setPinned } from "../chrome/tabs";
+import type { Keeper } from "./keeper";
+import type { Answer, Ask } from "./messages";
+import { answering, dropUndo, reopen, undo, undoFor } from "./undo";
+
+const done: Answer = { ok: true, undo: null };
+const gone: Answer = { ok: false, problem: "gone" };
+
+async function goTo({ store }: Keeper, key: string): Promise<Answer> {
+  const [tab] = await store.get([key]);
+  if (tab?.state !== "open") return gone;
+  await goToTab(tab.tabId);
+  return done;
+}
+
+async function pin(keeper: Keeper, key: string, pinned: boolean): Promise<Answer> {
+  const { store } = keeper;
+  // The undo needs the place the tab is in now.
+  await keeper.sync();
+  const [before] = await store.get([key]);
+  if (before?.state !== "open") return gone;
+  const saved = undoFor([before], now());
+  await store.write({ undo: saved });
+
+  let isChanged = false;
+  try {
+    await setPinned(before.tabId, pinned);
+    isChanged = true;
+    const { saved: open } = await keeper.sync();
+    const tab = open.find((each) => each.key === key);
+    if (pinned && tab) await store.write({ put: [{ ...tab, pinnedBy: "person" }] });
+  } catch (error) {
+    if (isChanged) await placeTab(before.tabId, before).catch(() => {});
+    await dropUndo(keeper);
+    throw error;
+  }
+  return { ok: true, undo: saved.id };
+}
+
+async function reopenIn(keeper: Keeper, key: string, windowId: number): Promise<Answer> {
+  const { store } = keeper;
+  const [tab] = await store.get([key]);
+  if (!tab || tab.state === "open") return gone;
+  const saved = undoFor([tab], now());
+  await store.write({ undo: saved });
+  const answer = await reopen(keeper, tab, { windowId });
+  if (answer.ok) return { ok: true, undo: saved.id };
+  await dropUndo(keeper);
+  return answer;
+}
+
+async function remove({ store }: Keeper, key: string): Promise<Answer> {
+  const [tab] = await store.get([key]);
+  if (tab?.state !== "closed") return gone;
+  const saved = undoFor([tab], now());
+  await store.write({ remove: [key], undo: saved });
+  return { ok: true, undo: saved.id };
+}
+
+async function clear({ store }: Keeper): Promise<Answer> {
+  const tabs = await store.closed();
+  if (tabs.length === 0) return done;
+  const saved = undoFor(tabs, now());
+  await store.write({ remove: tabs.map((tab) => tab.key), undo: saved });
+  return { ok: true, undo: saved.id };
+}
+
+async function look(keeper: Keeper): Promise<Answer> {
+  await keeper.sync();
+  return done;
+}
+
+function act(keeper: Keeper, message: Ask): Promise<Answer> {
+  switch (message.do) {
+    case "look":
+      return look(keeper);
+    case "go":
+      return goTo(keeper, message.key);
+    case "pin":
+      return pin(keeper, message.key, message.pinned);
+    case "reopen":
+      return reopenIn(keeper, message.key, message.windowId);
+    case "remove":
+      return remove(keeper, message.key);
+    case "clear":
+      return clear(keeper);
+    case "undo":
+      return undo(keeper, message.id);
+  }
+}
+
+export function answer(keeper: Keeper, message: Ask): Promise<Answer> {
+  return keeper.inTurn(() => answering(() => act(keeper, message)));
+}

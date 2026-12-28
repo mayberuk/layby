@@ -1,20 +1,21 @@
 import { now } from "../chrome/clock";
 import { onAsk } from "../chrome/messages";
 import { loadSettings } from "../chrome/settings";
-import { goToTab, onTabChange, refusal } from "../chrome/tabs";
+import { onTabChange } from "../chrome/tabs";
+import { onTimer, setTimer } from "../chrome/timers";
+import { answer } from "./actions";
+import { noticeStaying } from "./close";
 import { createKeeper, type Keeper } from "./keeper";
-import type { Answer, Ask } from "./messages";
+import { forgetOldUndo } from "./undo";
 
-const done: Answer = { ok: true, undo: null };
+const FORGET_UNDO = "forget-undo";
 
-async function goTo({ store }: Keeper, key: string): Promise<Answer> {
-  const [tab] = await store.get([key]);
-  if (tab?.state !== "open") return { ok: false, problem: "gone" };
+async function forgetUndoInTime(keeper: Keeper): Promise<void> {
   try {
-    await goToTab(tab.tabId);
-    return done;
+    const next = await keeper.inTurn(() => forgetOldUndo(keeper));
+    if (next !== null) await setTimer(FORGET_UNDO, next);
   } catch (error) {
-    return { ok: false, problem: refusal(error) };
+    console.error("Layby couldn't set when to forget the last undo.", error);
   }
 }
 
@@ -24,8 +25,15 @@ export function startBackground(): void {
   let opening: Promise<Keeper> | null = null;
   let isQueued = false;
 
+  async function makeKeeper(): Promise<Keeper> {
+    const keeper = noticeStaying(await createKeeper(restored));
+    // Chrome can lose timers, so this sets it again on every start.
+    void forgetUndoInTime(keeper);
+    return keeper;
+  }
+
   function openKeeper(): Promise<Keeper> {
-    opening ??= createKeeper(restored).catch((error: unknown) => {
+    opening ??= makeKeeper().catch((error: unknown) => {
       opening = null;
       isQueued = false;
       throw error;
@@ -47,26 +55,24 @@ export function startBackground(): void {
     }
   }
 
-  async function answer(message: Ask): Promise<Answer> {
-    const keeper = await openKeeper();
-    switch (message.do) {
-      case "look":
-        await keeper.inTurn(() => keeper.sync());
-        return done;
-      case "go":
-        return keeper.inTurn(() => goTo(keeper, message.key));
-      default:
-        return { ok: false, problem: "failed" };
-    }
-  }
-
   onTabChange((id) => {
     if (id !== null) restored.add(id);
     void syncSoon();
   });
+  onTimer((name) => {
+    if (name !== FORGET_UNDO) return;
+    openKeeper()
+      .then(forgetUndoInTime)
+      .catch((error: unknown) => {
+        console.error("Layby couldn't forget the last undo.", error);
+      });
+  });
   onAsk(async (message) => {
     try {
-      return await answer(message);
+      const keeper = await openKeeper();
+      const result = await answer(keeper, message);
+      if (result.ok && result.undo !== null) void forgetUndoInTime(keeper);
+      return result;
     } catch (error) {
       console.error(`Layby couldn't ${message.do}.`, error);
       return { ok: false, problem: "failed" };
