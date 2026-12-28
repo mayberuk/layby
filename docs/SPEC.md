@@ -487,7 +487,7 @@ These come from Chrome's documentation, apart from the consequences on the right
 3. **Rules, groups, pinning and order.**
 4. **Automatic closing and dormant tabs.** The first week, when nothing closes, comes with it.
 5. **Snooze by time.**
-6. **The helper**, then Move, link rules, "Wrong profile?" and already-open links.
+6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
 Steps 2 to 5 are useful without the helper.
