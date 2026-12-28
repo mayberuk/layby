@@ -31,7 +31,12 @@ const mark = "aecde620-c713-4217-a413-30e12e594805";
 const requestId = "02d7ef94-3f2a-49ad-b31a-102785ee03f3";
 const second = "a267b337-cee4-4b7b-9124-f3a6f92e2713";
 const open = { type: "open", requestId, to: home.id, url: "HTTPS://ACME.example/a page" };
-const expected = { requestId, from: acme.id, url: "https://acme.example/a%20page" };
+const expected = {
+  requestId,
+  from: acme.id,
+  url: "https://acme.example/a%20page",
+  reason: "rule",
+};
 const done = { type: "answer", requestId, result: "done" };
 const refused = { ...done, result: "refused" };
 const welcome = { type: "welcome", protocol: 1, others: [], shared: null, expect: [] };
@@ -269,13 +274,17 @@ describe("connected helper", () => {
 
   test("two open requests return only their own first answer, even in reverse order", async () => {
     const { a, b } = await pair();
-    a.send(open, { ...open, requestId: second, url: "http://home.example" });
-    expect(await b.next()).toEqual({ type: "open", ...expected });
+    a.send(
+      { ...open, reason: "card" },
+      { ...open, requestId: second, url: "http://home.example", reason: "move" },
+    );
+    expect(await b.next()).toEqual({ type: "open", ...expected, reason: "card" });
     expect(await b.next()).toEqual({
       type: "open",
       from: acme.id,
       requestId: second,
       url: "http://home.example/",
+      reason: "move",
     });
     b.send({ ...refused, requestId: second }, { ...done, requestId: second }, done, refused, {
       type: "rename",
@@ -290,36 +299,51 @@ describe("connected helper", () => {
     expect(existsSync(join(folder, "starts"))).toBe(false);
   });
 
-  test("a closed profile gets the address first in welcome on every restart until done", async () => {
-    const a = await closed();
-    const started = browserStarted();
-    a.send(open);
-    expect(await started).toBe(
-      JSON.stringify([
-        `--user-data-dir=${folder}`,
-        "--profile-directory=Profile 1",
-        "https://acme.example/a%20page",
-      ]) + "\n",
-    );
-    for (const answer of [false, true]) {
-      const b = profile(home, "Profile 1");
-      expect(await b.next()).toEqual({ ...welcome, others: [online(acme)], expect: [expected] });
-      expect(await a.next()).toEqual({ type: "others", others: [online(home)] });
-      if (answer) {
-        b.send(done);
-        expect(await a.next()).toEqual(done);
+  test.each(["card", "move"])(
+    "a closed profile gets the address and reason %s first in welcome on every restart until done",
+    async (reason) => {
+      const a = await closed();
+      const started = browserStarted();
+      a.send({ ...open, reason });
+      expect(await started).toBe(
+        JSON.stringify([
+          `--user-data-dir=${folder}`,
+          "--profile-directory=Profile 1",
+          "https://acme.example/a%20page",
+        ]) + "\n",
+      );
+      for (const answer of [false, true]) {
+        const b = profile(home, "Profile 1");
+        expect(await b.next()).toEqual({
+          ...welcome,
+          others: [online(acme)],
+          expect: [{ ...expected, reason }],
+        });
+        expect(await a.next()).toEqual({ type: "others", others: [online(home)] });
+        if (answer) {
+          b.send(done);
+          expect(await a.next()).toEqual(done);
+        }
+        await b.stop();
+        expect(await a.next()).toEqual({ type: "others", others: [offline(home)] });
       }
-      await b.stop();
-      expect(await a.next()).toEqual({ type: "others", others: [offline(home)] });
-    }
-    const again = profile(home, "Profile 1");
-    expect(await again.next()).toEqual({ ...welcome, others: [online(acme)] });
+      const again = profile(home, "Profile 1");
+      expect(await again.next()).toEqual({ ...welcome, others: [online(acme)] });
+    },
+  );
+
+  test("an open with no reason, from an older Layby, reaches the other profile as a rule", async () => {
+    const { a, b } = await pair();
+    a.send(open);
+    expect(await b.next()).toEqual({ type: "open", ...expected });
   });
 
   test("welcome collects expectations and keeps other early messages in order", async () => {
     const share = { type: "share", shared: { changedAt: 3, value: ["Studio"] } };
     const early = { type: "open", ...expected, requestId: second };
-    const before = { [home.id]: [early, { type: "expect", ...expected }, share] };
+    // A helper from before there was a reason sends none.
+    const unreasoned = { type: "expect", requestId, from: acme.id, url: expected.url };
+    const before = { [home.id]: [early, unreasoned, share] };
     const peer = spawn("bun", [
       join(import.meta.dirname, "testing/peer.ts"),
       join(folder, "Layby/v1/live"),

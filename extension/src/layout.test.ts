@@ -184,11 +184,11 @@ test("accepts feature-local imports, common modules and shared-local imports", (
   ).toEqual([]);
 });
 
-test("the manifest requests only the tab permissions and disallows incognito", () => {
+test("the manifest requests only the tab and helper permissions and disallows incognito", () => {
   expect(wxtConfig.manifest).toMatchObject({
     minimum_chrome_version: "127",
     incognito: "not_allowed",
-    permissions: ["tabs", "tabGroups", "storage", "alarms", "favicon"],
+    permissions: ["tabs", "tabGroups", "storage", "alarms", "favicon", "nativeMessaging"],
   });
   expect(wxtConfig.manifest).not.toHaveProperty("optional_permissions");
   expect(wxtConfig.manifest).not.toHaveProperty("host_permissions");

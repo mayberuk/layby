@@ -57,3 +57,19 @@ test("a stored rule without a kind is a tab rule, and keeps never close", () => 
 
   expect(output).toStrictEqual({ ...untouched, rules: [{ ...rule, when: "tab" }] });
 });
+
+test("the profile's id and the members of its rules are read back", () => {
+  const settings = {
+    version: 1,
+    installedAt: 5,
+    shared: { ...untouched, members: ["p1", "p2"] },
+    profileId: "p2",
+  };
+  const { output } = safeParse(SettingsSchema, settings);
+
+  expect(output).toStrictEqual(settings);
+});
+
+test("shared settings reject a member that isn't an id", () => {
+  expect(safeParse(SharedSchema, { ...untouched, members: [1] }).success).toBe(false);
+});

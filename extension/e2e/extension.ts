@@ -29,7 +29,7 @@ async function browserSession(context: BrowserContext) {
 }
 
 /** Chrome works out the id from the manifest's public key. */
-async function idFromKey(folder: string): Promise<string> {
+export async function idFromKey(folder: string): Promise<string> {
   const { key } = JSON.parse(await readFile(join(folder, "manifest.json"), "utf8")) as {
     key: string;
   };

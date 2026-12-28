@@ -99,12 +99,26 @@ export function createRuntime(wire: Wire) {
     });
   }
 
+  const api = {
+    id: extensionId,
+    lastError: undefined as { message: string } | undefined,
+  };
+
+  /** Chrome gives `lastError` only while the listeners of what failed are running. */
+  function duringError(message: string, work: () => void): void {
+    api.lastError = { message };
+    try {
+      work();
+    } finally {
+      api.lastError = undefined;
+    }
+  }
+
   return {
     onStartup,
     onInstalled,
-    api: {
-      id: extensionId,
-      lastError: undefined,
+    duringError,
+    api: Object.assign(api, {
       sendMessage,
       getURL(path: string) {
         const address = extensionOrigin + path.replace(/^\//, "");
@@ -113,6 +127,6 @@ export function createRuntime(wire: Wire) {
       onMessage: onMessage.api,
       onStartup: onStartup.api,
       onInstalled: onInstalled.api,
-    },
+    }),
   };
 }

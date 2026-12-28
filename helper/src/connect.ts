@@ -145,14 +145,14 @@ async function joinProfiles(
         break;
       case "open":
       case "expect": {
-        const { requestId } = message;
+        const { requestId, reason = "rule" } = message;
         const url = webAddress(message.url);
         // Dropped, not answered: this can run before `meet` resolves, when `peers` isn't set yet.
         if (!url) break;
         askedBy.set(requestId, from);
         if (!welcomed && message.type === "expect") {
-          expected.set(requestId, { requestId, from, url });
-        } else notify({ ...message, url });
+          expected.set(requestId, { requestId, from, url, reason });
+        } else notify({ ...message, url, reason });
         break;
       }
       case "answer":
@@ -201,19 +201,19 @@ async function joinProfiles(
   for (const message of waiting.splice(0)) send(message);
 
   async function open(message: Extract<ToHelper, { type: "open" }>) {
-    const { to, requestId } = message;
+    const { to, requestId, reason } = message;
     const url = webAddress(message.url);
     if (!url) return send({ type: "answer", requestId, result: "refused" });
     // send is synchronous. Register once with the right deadline before any reply can arrive.
-    if (peers.send(to, { type: "open", requestId, from: profile.id, url })) {
-      requests.add({ requestId, to, url }, "open");
+    if (peers.send(to, { type: "open", requestId, from: profile.id, url, reason })) {
+      requests.add({ requestId, to, url, reason }, "open");
       return;
     }
     const directory = records.profiles().find((record) => record.id === to)?.folder;
     if (to === profile.id || !directory || !exists(directory)) {
       return send({ type: "answer", requestId, result: "no-such-profile" });
     }
-    requests.add({ requestId, to, url }, "closed");
+    requests.add({ requestId, to, url, reason }, "closed");
     if (!program || !(await startBrowser(program, openArguments(browserFolder, directory, url)))) {
       requests.settle(requestId, "cannot-start");
     }

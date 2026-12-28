@@ -13,7 +13,10 @@ export const SharedCopySchema = v.object({
 });
 const ProfileSchema = v.object({ id: Id, name: Name });
 const OtherProfileSchema = v.object({ id: Id, name: Name, here: v.boolean() });
-const ExpectedSchema = v.object({ requestId: Id, from: Id, url: v.string() });
+export const ReasonSchema = v.picklist(["rule", "card", "move"]);
+// Older versions send no reason, which is why PROTOCOL can stay as it is.
+const reason = v.optional(ReasonSchema, "rule");
+const ExpectedSchema = v.object({ requestId: Id, from: Id, url: v.string(), reason });
 const ResultSchema = v.picklist([
   "done",
   "refused",
@@ -32,7 +35,7 @@ export const ToHelperSchema = v.variant("type", [
   }),
   v.object({ type: v.literal("rename"), name: Name }),
   v.object({ type: v.literal("share"), shared: SharedCopySchema }),
-  v.object({ type: v.literal("open"), requestId: Id, to: Id, url: v.string() }),
+  v.object({ type: v.literal("open"), requestId: Id, to: Id, url: v.string(), reason }),
   v.object({ type: v.literal("answer"), requestId: Id, result: v.picklist(["done", "refused"]) }),
 ]);
 
@@ -47,11 +50,12 @@ export const FromHelperSchema = v.variant("type", [
   v.object({ type: v.literal("wrong-version"), protocol: v.number() }),
   v.object({ type: v.literal("others"), others: v.array(OtherProfileSchema) }),
   v.object({ type: v.literal("share"), shared: SharedCopySchema }),
-  v.object({ type: v.literal("open"), requestId: Id, from: Id, url: v.string() }),
-  v.object({ type: v.literal("expect"), requestId: Id, from: Id, url: v.string() }),
+  v.object({ type: v.literal("open"), requestId: Id, from: Id, url: v.string(), reason }),
+  v.object({ type: v.literal("expect"), requestId: Id, from: Id, url: v.string(), reason }),
   v.object({ type: v.literal("answer"), requestId: Id, result: ResultSchema }),
 ]);
 
+export type Reason = v.InferOutput<typeof ReasonSchema>;
 export type SharedCopy = v.InferOutput<typeof SharedCopySchema>;
 export type Profile = v.InferOutput<typeof ProfileSchema>;
 export type OtherProfile = v.InferOutput<typeof OtherProfileSchema>;

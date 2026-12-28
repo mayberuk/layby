@@ -878,4 +878,14 @@ export const chromeChecks: ChromeCheck[] = [
       after: "",
     },
   },
+  {
+    name: "connecting to a helper nobody installed disconnects, saying it wasn't found",
+    run: () => {
+      const port = chrome.runtime.connectNative("layby.nobody_installed");
+      return new Promise((resolve) => {
+        port.onDisconnect.addListener(() => resolve(chrome.runtime.lastError?.message));
+      });
+    },
+    expected: "Specified native messaging host not found.",
+  },
 ];

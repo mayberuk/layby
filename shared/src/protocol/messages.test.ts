@@ -15,7 +15,7 @@ const mark = "d4a08b74-3b0c-4091-a2c8-0bd7da1d8102";
 const requestId = "48c177a4-303d-435f-b910-9c90a99199fa";
 const url = "https://acme.example/";
 const shared = { changedAt: 0, value: { futureRules: [{ enabled: true }, null] } };
-const expected = { requestId, from: acme.id, url };
+const expected = { requestId, from: acme.id, url, reason: "rule" as const };
 
 test("the native host name, protocol and storage key match the connection contract", () => {
   expect([HELPER_NAME, PROTOCOL, MARK_KEY]).toEqual(["layby.helper", 1, "helper.mark"]);
@@ -27,7 +27,9 @@ test.each([
   { type: "rename", name: "a" },
   { type: "rename", name: "a".repeat(100) },
   { type: "share", shared },
-  { type: "open", requestId, to: freelance.id, url },
+  { type: "open", requestId, to: freelance.id, url, reason: "rule" },
+  { type: "open", requestId, to: freelance.id, url, reason: "card" },
+  { type: "open", requestId, to: freelance.id, url, reason: "move" },
   { type: "answer", requestId, result: "done" },
   { type: "answer", requestId, result: "refused" },
 ] satisfies ToHelper[])("reads $type sent to the helper", (message) => {
@@ -49,6 +51,15 @@ test.each([
   { type: "share", shared },
   { type: "open", ...expected },
   { type: "expect", ...expected },
+  { type: "open", ...expected, reason: "card" },
+  { type: "expect", ...expected, reason: "move" },
+  {
+    type: "welcome",
+    protocol: 1,
+    others: [],
+    shared: null,
+    expect: [{ ...expected, reason: "card" }],
+  },
   { type: "answer", requestId, result: "done" },
   { type: "answer", requestId, result: "refused" },
   { type: "answer", requestId, result: "no-such-profile" },
@@ -56,6 +67,32 @@ test.each([
   { type: "answer", requestId, result: "no-answer" },
 ] satisfies FromHelper[])("reads $type sent by the helper", (message) => {
   expect(readFromHelper(message)).toStrictEqual(message);
+});
+
+test("a message with no reason reads as a rule", () => {
+  const open = { type: "open", requestId, url };
+  expect(readToHelper({ ...open, to: freelance.id })).toStrictEqual({
+    ...open,
+    to: freelance.id,
+    reason: "rule",
+  });
+  for (const type of ["open", "expect"]) {
+    expect(readFromHelper({ ...open, type, from: acme.id })).toStrictEqual({
+      ...open,
+      type,
+      from: acme.id,
+      reason: "rule",
+    });
+  }
+  expect(
+    readFromHelper({
+      type: "welcome",
+      protocol: 1,
+      others: [],
+      shared: null,
+      expect: [{ requestId, from: acme.id, url }],
+    }),
+  ).toStrictEqual({ type: "welcome", protocol: 1, others: [], shared: null, expect: [expected] });
 });
 
 test("drops unknown fields on messages and records while preserving the shared value", () => {
@@ -103,6 +140,11 @@ test.each([
     "invalid profile ID",
     { type: "open", requestId, to: "acme", url },
     { type: "expect", requestId, from: "acme", url },
+  ],
+  [
+    "unknown reason",
+    { type: "open", requestId, to: freelance.id, url, reason: "link" },
+    { type: "expect", ...expected, reason: "link" },
   ],
   [
     "invalid result",
