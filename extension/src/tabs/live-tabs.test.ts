@@ -8,7 +8,7 @@ import * as tabs from "../chrome/tabs";
 import { SearchResults } from "../features/search/SearchResults";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { createLiveTabs, type LiveTabs } from "./live-tabs";
-import type { ClosedTab, OpenTab } from "./saved-tab";
+import type { ClosedTab, OpenTab, SnoozedTab } from "./saved-tab";
 import { startBackground } from "./start";
 
 let pretend: PretendChrome;
@@ -32,6 +32,9 @@ const common = {
   dormant: false,
   fromApp: false,
   askedForCopy: false,
+  audible: false,
+  joined: null,
+  backAt: null,
 };
 const openTab = (key: string, title: string): OpenTab => ({
   ...common,
@@ -41,6 +44,8 @@ const openTab = (key: string, title: string): OpenTab => ({
   state: "open",
   tabId: 7,
   leaving: null,
+  moving: false,
+  notBefore: null,
 });
 const closedTab = (key: string, title: string): ClosedTab => ({
   ...common,
@@ -307,5 +312,34 @@ test("a refresh that fails once is read again", async () => {
   await pretend.settle();
 
   expect(titles(live)).toEqual(["New name"]);
+  stop();
+});
+
+test("what pages read has the snoozed tabs, soonest first", async () => {
+  pretend = pretendChrome();
+  answerLooks();
+  const snoozed = (key: string, until: number): SnoozedTab => ({
+    ...common,
+    key,
+    title: key,
+    url: `https://acme.example/${key}`,
+    state: "snoozed",
+    snoozedAt: 2,
+    until,
+  });
+  const later = snoozed("later", 9000);
+  const sooner = snoozed("sooner", 5000);
+  const store = await openStore();
+  await store.write({ put: [later] });
+  await pretend.settle();
+  const live = createLiveTabs();
+  const stop = live.subscribe(() => {});
+  await pretend.settle();
+  expect(live.view()).toMatchObject({ status: "ready", snoozed: [later] });
+
+  await store.write({ put: [sooner] });
+  await pretend.settle();
+
+  expect(live.view()).toMatchObject({ status: "ready", snoozed: [sooner, later] });
   stop();
 });

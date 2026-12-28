@@ -65,6 +65,9 @@ const closedTab = (key: string, url: string, changes: Partial<ClosedTab> = {}): 
   dormant: true,
   fromApp: true,
   askedForCopy: false,
+  audible: false,
+  joined: null,
+  backAt: null,
   closedAt: NOON - HOUR,
   why: { kind: "unused", ms: 7 * HOUR },
   ...changes,
@@ -201,6 +204,8 @@ describe("reopening", () => {
       dormant: false,
       lastUsed: NOON,
       leaving: null,
+      moving: false,
+      notBefore: null,
       title: expect.any(String) as string,
     });
     expect(await closedList()).toEqual([cedar]);

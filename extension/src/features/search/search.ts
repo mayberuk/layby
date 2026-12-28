@@ -1,4 +1,4 @@
-import { shownAddress } from "../../ui/address";
+import { shownAddress } from "@layby/shared";
 
 type Searchable = { title: string; url: string; group: { title: string } | null };
 

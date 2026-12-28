@@ -11,6 +11,7 @@ export type PretendTab = {
   active?: boolean;
   group?: { title: string; color?: string };
   lastAccessed?: number;
+  audible?: boolean;
 };
 
 type Tab = {
@@ -23,6 +24,8 @@ type Tab = {
   active: boolean;
   groupId: number;
   lastAccessed: number;
+  audible: boolean;
+  openerTabId?: number;
   visited: boolean;
   asksBeforeLeaving: boolean;
   /** Whether "Leave site?" is showing. */
@@ -63,6 +66,8 @@ const NEW_TAB = "chrome://newtab/";
 const DRAGGING = "Tabs cannot be edited right now (user may be dragging a tab).";
 const SPLITS_GROUP =
   "Tab operation is invalid as the specified input would disrupt group continuity in the tab strip.";
+const INTO_GROUP = "Cannot move the group to an index that is in the middle of another group.";
+const INTO_PINNED = "Cannot move the group to an index that is in the middle of pinned tabs.";
 const NO_SCRIPTS =
   "JavaScript URLs are not allowed in API based extension navigations. Use chrome.scripting.executeScript instead.";
 const QUITTING = "The browser is shutting down.";
@@ -85,6 +90,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
   const onDetached = createEvent<[number, object]>(wire);
   const onReplaced = createEvent<[number, number]>(wire);
   const onGroupUpdated = createEvent<[object]>(wire);
+  const onGroupMoved = createEvent<[object]>(wire);
   const onGroupRemoved = createEvent<[object]>(wire);
   const onFocusChanged = createEvent<[number]>(wire);
 
@@ -128,9 +134,10 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       selected: tab.active,
       groupId: tab.groupId,
       lastAccessed: tab.lastAccessed,
-      audible: false,
+      audible: tab.audible,
+      ...(tab.openerTabId === undefined ? {} : { openerTabId: tab.openerTabId }),
       autoDiscardable: true,
-      discarded: false,
+      discarded: tab.status === "unloaded",
       frozen: false,
       incognito: false,
       mutedInfo: { muted: false },
@@ -227,6 +234,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     active: false,
     groupId: NONE,
     lastAccessed: now(),
+    audible: false,
     visited: false,
     asksBeforeLeaving: false,
     asking: false,
@@ -243,7 +251,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     return alone || [left, right].includes(tab.groupId) ? tab.groupId : NONE;
   }
 
-  function open(where: Creating & { title?: string }): Tab {
+  function open(where: Creating & { title?: string; opener?: Tab }): Tab {
     const window = findWindow(where.windowId ?? CURRENT_WINDOW);
     const address = where.url ?? NEW_TAB;
     if (!URL.canParse(address, extensionOrigin)) throw new Error(`Invalid url: "${address}".`);
@@ -253,7 +261,9 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     const tab = newTab("", "");
     Object.assign(tab, { pendingUrl: url, status: "loading", pinned: where.pinned ?? false });
     insert(window, tab, where.index);
-    tab.groupId = groupHere(window, tab);
+    // A link's tab is in its opener's group from the start.
+    tab.openerTabId = where.opener?.id;
+    tab.groupId = where.opener?.groupId ?? groupHere(window, tab);
     const active = where.active ?? true;
     onCreated.emit({ ...describe(tab), active });
     if (active) activate(tab);
@@ -424,6 +434,74 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     dropEmptyGroups();
   }
 
+  function updateGroup(id: number, change: Partial<Group>): Group {
+    const found = findGroup(id);
+    const given = Object.entries(change).filter(([, value]) => value !== undefined);
+    Object.assign(found, Object.fromEntries(given));
+    onGroupUpdated.emit({ ...found });
+    return { ...found };
+  }
+
+  /** `wanted` is where the group's first tab ends up. */
+  function moveGroup(id: number, wanted: number): Group {
+    const group = findGroup(id);
+    const window = findWindow(group.windowId);
+    const own = window.tabs.filter((tab) => tab.groupId === id);
+    const others = window.tabs.filter((tab) => tab.groupId !== id);
+    const start = wanted === NONE ? others.length : Math.min(wanted, others.length);
+    if (others[start]?.pinned) throw new Error(INTO_PINNED);
+    const left = others[start - 1]?.groupId ?? NONE;
+    if (left !== NONE && others[start]?.groupId === left) throw new Error(INTO_GROUP);
+    const from = window.tabs.findIndex((tab) => tab.groupId === id);
+    if (start === from) return { ...group };
+    // The end that leads goes first, so the group is never split by more than one tab.
+    for (const tab of start > from ? own.toReversed() : own) {
+      const index = window.tabs.indexOf(tab);
+      window.tabs.splice(index, 1);
+      window.tabs.splice(start + own.indexOf(tab), 0, tab);
+      movedFrom(window, tab, index);
+    }
+    onGroupMoved.emit({ ...group });
+    return { ...group };
+  }
+
+  function discard(tab: Tab) {
+    if (tab.status === "unloaded") throw new Error(`Cannot discard tab with id: ${tab.id}.`);
+    const before = tab.id;
+    // What was typed in the page is lost, so it no longer asks.
+    Object.assign(tab, { id: ++lastId, status: "unloaded", asksBeforeLeaving: false });
+    onReplaced.emit(tab.id, before);
+    // Chromium 161 unloads the tab in front too.
+    if (tab.active) onActivated.emit({ tabId: tab.id, windowId: find(tab.id).window.id });
+    changed(tab, { discarded: true, status: "unloaded" });
+    return describe(tab);
+  }
+
+  function goTo(tab: Tab, address: string): void {
+    const { href } = new URL(address, extensionOrigin);
+    const page = (url: string) => url.split("#")[0];
+    // A new fragment stays on the same page, so nothing loads.
+    if (href.includes("#") && page(href) === page(tab.url)) {
+      tab.url = href;
+      changed(tab, { url: href });
+      return;
+    }
+    tab.pendingUrl = href;
+    load(tab, href);
+  }
+
+  function setSound(tab: Tab, on: boolean): void {
+    if (tab.audible === on) return;
+    tab.audible = on;
+    changed(tab, { audible: on });
+  }
+
+  function groupNamed(title: string): Group {
+    const found = [...groups.values()].find((each) => each.title === title);
+    if (!found) throw new Error(`No group is called "${title}".`);
+    return found;
+  }
+
   /** A tab as Chrome remembers it. What was typed in the page is lost, so it no longer asks. */
   const remembered = (tab: Tab): Tab => ({
     ...tab,
@@ -432,6 +510,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     asksBeforeLeaving: false,
     asking: false,
     asked: [],
+    audible: false,
+    openerTabId: undefined,
   });
 
   const savedWindows = (): SavedWindow[] =>
@@ -513,6 +593,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       tab.active = place === Math.max(front, 0);
       tab.visited = tab.active;
       tab.lastAccessed = wanted.lastAccessed ?? now();
+      tab.audible = wanted.audible ?? false;
       insert(window, tab);
       if (!wanted.group || tab.pinned) return;
       const { title, color = "grey" } = wanted.group;
@@ -572,7 +653,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     const waiting: Promise<void>[] = [];
     for (const id of ids) {
       const { tab } = find(id);
-      if (tab.asksBeforeLeaving) waiting.push(ask(tab));
+      // A second call closes a tab that is still asking.
+      if (tab.asksBeforeLeaving && !tab.asking) waiting.push(ask(tab));
       else remove(tab);
     }
     return waiting;
@@ -594,12 +676,14 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
         return editing("tabs.create", () => describe(open(where)));
       },
       remove: (ids: number | number[]) => editing("tabs.remove", () => removeAll([ids].flat())),
-      update(id: number, change: { pinned?: boolean; active?: boolean }) {
-        onlyOptions("chrome.tabs.update", change, ["pinned", "active"]);
+      discard: (id: number) => editing("tabs.discard", () => discard(find(id).tab)),
+      update(id: number, change: { pinned?: boolean; active?: boolean; url?: string }) {
+        onlyOptions("chrome.tabs.update", change, ["pinned", "active", "url"]);
         return editing("tabs.update", () => {
           const { tab } = find(id);
           if (change.active) activate(tab);
           if (change.pinned !== undefined) setPinned(tab, change.pinned);
+          if (change.url !== undefined) goTo(tab, change.url);
           return describe(tab);
         });
       },
@@ -650,12 +734,13 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       get: (id: number) => reading("tabGroups.get", () => ({ ...findGroup(id) })),
       update(id: number, change: { title?: string; color?: string; collapsed?: boolean }) {
         onlyOptions("chrome.tabGroups.update", change, ["title", "color", "collapsed"]);
-        return editing("tabGroups.update", () => {
-          const found = Object.assign(findGroup(id), structuredClone(change));
-          onGroupUpdated.emit({ ...found });
-          return { ...found };
-        });
+        return editing("tabGroups.update", () => updateGroup(id, change));
       },
+      move(id: number, to: { index: number }) {
+        onlyOptions("chrome.tabGroups.move", to, ["index"]);
+        return editing("tabGroups.move", () => moveGroup(id, to.index));
+      },
+      onMoved: onGroupMoved.api,
       onUpdated: onGroupUpdated.api,
       onRemoved: onGroupRemoved.api,
     },
@@ -764,6 +849,28 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
         for (const tab of [...window.tabs]) remove(tab, true);
       },
       reopenLast,
+      link(fromId: number, url: string): number {
+        const { tab: opener, window, index } = find(fromId);
+        return open({ url, windowId: window.id, index: index + 1, active: false, opener }).id;
+      },
+      group(tabIds: number[], title: string): void {
+        const [first] = tabIds;
+        if (first === undefined) throw new Error("A group needs a tab.");
+        const windowId = find(first).window.id;
+        const same = [...groups.values()].find(
+          (each) => each.title === title && each.windowId === windowId,
+        );
+        if (same) group({ tabIds, groupId: same.id });
+        else updateGroup(group({ tabIds, createProperties: { windowId } }), { title });
+      },
+      ungroup: (id: number) => ungroup(find(id).tab),
+      moveGroup: (title: string, index: number) => void moveGroup(groupNamed(title).id, index),
+      renameGroup: (title: string, to: string) =>
+        void updateGroup(groupNamed(title).id, { title: to }),
+      openGroup: (title: string, isOpen: boolean) =>
+        void updateGroup(groupNamed(title).id, { collapsed: !isOpen }),
+      pin: (id: number, pinned: boolean) => setPinned(find(id).tab, pinned),
+      sound: (id: number, on: boolean) => setSound(find(id).tab, on),
     },
   };
 }

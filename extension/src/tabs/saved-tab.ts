@@ -37,6 +37,11 @@ const common = {
   dormant: v.optional(v.boolean(), false),
   fromApp: v.optional(v.boolean(), false),
   askedForCopy: v.optional(v.boolean(), false),
+  audible: v.optional(v.boolean(), false),
+  /** The name of the group it joined through a link. */
+  joined: v.optional(v.nullable(v.string()), null),
+  /** When it came back from a snooze, until the person looks at it. */
+  backAt: v.optional(v.nullable(v.number()), null),
 };
 
 export const OpenTabSchema = v.object({
@@ -44,6 +49,10 @@ export const OpenTabSchema = v.object({
   state: v.literal("open"),
   tabId: v.number(),
   leaving: v.optional(v.nullable(LeavingSchema), null),
+  /** Layby is about to move this tab, so the move isn't the person's. */
+  moving: v.optional(v.boolean(), false),
+  /** Chrome refused to unload it, so automatic closing waits until then. */
+  notBefore: v.optional(v.nullable(v.number()), null),
 });
 
 export const ClosedTabSchema = v.object({

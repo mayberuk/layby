@@ -1,16 +1,27 @@
-import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
+import { openRules } from "./pages";
 import {
   goToTab,
+  groupTabs,
   liveTabs,
+  moveGroup,
+  moveTab,
+  onTabChange,
   openTab,
   type Place,
   placeTab,
   refusal,
   type Refusal,
   removeTab,
+  setGroup,
   setPinned,
+  type TabChange,
+  ungroupTabs,
+  unloadTab,
 } from "./tabs";
+import { onTimer, soon } from "./timers";
+import { markToolbar, onSnoozeKey, openPopup, popupView } from "./toolbar";
 
 const ACME = "https://acme.example/";
 const BIRCH = "https://birch.example/";
@@ -101,9 +112,9 @@ describe("putting a tab back in its place", () => {
   });
 });
 
-describe("why Chrome refused", () => {
-  const reasonFor = (call: Promise<unknown>) => call.then(() => "no refusal", refusal);
+const reasonFor = (call: Promise<unknown>) => call.then(() => "no refusal", refusal);
 
+describe("why Chrome refused", () => {
   test("a tab or window that has gone", async () => {
     setUp([{ url: ACME }]);
     const place = { windowId: 7, index: 0, pinned: false, group: null };
@@ -166,4 +177,344 @@ test("the tab of a pop-up window isn't listed", async () => {
   }) as typeof chrome.tabs.query);
 
   expect((await liveTabs()).map((tab) => tab.url)).toEqual([ACME]);
+});
+
+const urls = () => pretend.tabs().map((tab) => tab.url);
+const orders = { title: "Orders", color: "blue" };
+
+test("a live tab says whether it's playing sound and which tab opened it", async () => {
+  setUp([{ url: ACME }, { url: BIRCH, audible: true }]);
+  const { tabId } = await liveTab(ACME);
+  await pretend.person.link(tabId, CEDAR);
+
+  const seen = (await liveTabs()).map(({ url, audible, opener }) => ({ url, audible, opener }));
+  expect(seen).toEqual([
+    { url: ACME, audible: false, opener: null },
+    { url: CEDAR, audible: false, opener: tabId },
+    { url: BIRCH, audible: true, opener: null },
+  ]);
+});
+
+describe("unloading a tab", () => {
+  test("gives its id afterwards, and leaves it where it was", async () => {
+    setUp([{ url: ACME }, { url: BIRCH, title: "Birch", group: orders }]);
+    const before = await liveTab(BIRCH);
+
+    const id = await unloadTab(before.tabId);
+
+    expect(id).not.toBe(before.tabId);
+    expect(await liveTab(BIRCH)).toEqual({ ...before, tabId: id, loaded: false });
+  });
+
+  test("that is already unloaded gives the same id", async () => {
+    setUp([{ url: ACME }, { url: BIRCH }]);
+    const id = await unloadTab((await liveTab(BIRCH)).tabId);
+
+    expect(id).not.toBeNull();
+    expect(await unloadTab(id!)).toBe(id);
+  });
+
+  test.each<[string, (tabId: number) => number]>([
+    [
+      "Chrome refuses",
+      (tabId) => {
+        pretend.fail("tabs.discard");
+        return tabId;
+      },
+    ],
+    [
+      "Chrome answers with nothing",
+      (tabId) => {
+        vi.spyOn(chrome.tabs, "discard").mockResolvedValue(undefined as never);
+        return tabId;
+      },
+    ],
+    [
+      "a tab is being dragged",
+      (tabId) => {
+        pretend.drag(true);
+        return tabId;
+      },
+    ],
+    ["the tab has gone", () => 999],
+  ])("gives null when %s, and changes nothing", async (_, arrange) => {
+    setUp([{ url: ACME }, { url: BIRCH }]);
+    const before = await liveTabs();
+    const wanted = arrange(before[1]!.tabId);
+
+    expect(await unloadTab(wanted)).toBeNull();
+    expect(await liveTabs()).toEqual(before);
+  });
+});
+
+describe("arranging tabs and groups", () => {
+  const groupNames = async () => (await liveTabs()).map((tab) => tab.group?.title ?? null);
+
+  test("puts tabs into a new group, then another into the same one", async () => {
+    setUp([{ url: ACME }, { url: BIRCH }, { url: CEDAR }]);
+    const [acme, birch, cedar] = await liveTabs();
+    const look = { title: "Orders", color: "blue", collapsed: true };
+
+    const id = await groupTabs([birch!.tabId], { ...look, windowId: birch!.windowId });
+    expect(await groupTabs([cedar!.tabId], id)).toBe(id);
+
+    const groups = (await liveTabs()).map((tab) => tab.group);
+    expect(acme!.group).toBeNull();
+    expect(groups).toEqual([null, { id, ...look }, { id, ...look }]);
+  });
+
+  test("changes only what is given about a group", async () => {
+    setUp([{ url: ACME, group: orders }]);
+    const { id } = (await liveTab(ACME)).group!;
+
+    await setGroup(id, { collapsed: true });
+    expect((await liveTab(ACME)).group).toEqual({ id, ...orders, collapsed: true });
+
+    await setGroup(id, { title: "Invoices" });
+    expect((await liveTab(ACME)).group).toEqual({
+      id,
+      title: "Invoices",
+      color: "blue",
+      collapsed: true,
+    });
+  });
+
+  test("takes only the tabs given out of their group", async () => {
+    setUp([
+      { url: ACME, group: orders },
+      { url: BIRCH, group: orders },
+    ]);
+    await ungroupTabs([(await liveTab(ACME)).tabId]);
+
+    expect(await groupNames()).toEqual([null, "Orders"]);
+  });
+
+  test("moves a tab to a place", async () => {
+    setUp([{ url: ACME }, { url: BIRCH }, { url: CEDAR }]);
+    await moveTab((await liveTab(CEDAR)).tabId, 0);
+
+    expect(urls()).toEqual([CEDAR, ACME, BIRCH]);
+  });
+
+  test("moves a whole group to a place", async () => {
+    setUp([{ url: ACME }, { url: BIRCH, group: orders }, { url: CEDAR, group: orders }]);
+    await moveGroup((await liveTab(BIRCH)).group!.id, 0);
+
+    expect(urls()).toEqual([BIRCH, CEDAR, ACME]);
+    expect(await groupNames()).toEqual(["Orders", "Orders", null]);
+  });
+
+  test("passes Chrome's refusals on, so they can be told apart", async () => {
+    setUp([{ url: ACME }, { url: BIRCH, group: orders }]);
+    const { tabId, group } = await liveTab(BIRCH);
+    const changes = {
+      groupTabs: () => groupTabs([tabId], group!.id),
+      ungroupTabs: () => ungroupTabs([tabId]),
+      moveTab: () => moveTab(tabId, 0),
+      moveGroup: () => moveGroup(group!.id, 0),
+      setGroup: () => setGroup(group!.id, { title: "Invoices" }),
+    };
+    pretend.drag(true);
+
+    for (const [name, change] of Object.entries(changes)) {
+      expect([name, await reasonFor(change())]).toEqual([name, "dragging"]);
+    }
+    pretend.drag(false);
+    expect(await reasonFor(moveTab(999, 0))).toBe("gone");
+  });
+
+  test("passes on that a group can't go inside another", async () => {
+    setUp([
+      { url: ACME, group: { title: "Invoices" } },
+      { url: BIRCH, group: { title: "Invoices" } },
+      { url: CEDAR, group: orders },
+    ]);
+    const { id } = (await liveTab(CEDAR)).group!;
+
+    await expect(moveGroup(id, 1)).rejects.toThrow("in the middle of another group");
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+  });
+});
+
+describe("hearing about changes to tabs", () => {
+  async function changesFrom(act: () => Promise<unknown>): Promise<TabChange[]> {
+    const heard: TabChange[] = [];
+    onTabChange((change) => heard.push(change));
+    await act();
+    await pretend.settle();
+    return heard;
+  }
+  const grouped = () =>
+    setUp([{ url: ACME }, { url: BIRCH, group: orders }, { url: CEDAR, group: orders }]);
+
+  test("a group moved along names each of its tabs as moved", async () => {
+    grouped();
+    const [, birch, cedar] = await liveTabs();
+
+    const heard = await changesFrom(() => pretend.person.moveGroup("Orders", 0));
+
+    expect(heard).toEqual([{ moved: birch!.tabId }, { moved: cedar!.tabId }, {}]);
+  });
+
+  test("a tab moved, or put into a group, is named as moved", async () => {
+    grouped();
+    const { tabId } = await liveTab(ACME);
+
+    expect(await changesFrom(() => chrome.tabs.move(tabId, { index: 2 }))).toEqual([
+      { moved: tabId },
+    ]);
+    expect(await changesFrom(() => chrome.tabs.group({ tabIds: tabId }))).toContainEqual({
+      moved: tabId,
+    });
+  });
+
+  test("a tab sent to another window is named as moved", async () => {
+    setUp([{ url: ACME }, { url: BIRCH }], [{ url: CEDAR }]);
+    const { tabId } = await liveTab(BIRCH);
+    const { windowId } = await liveTab(CEDAR);
+
+    const heard = await changesFrom(() => chrome.tabs.move(tabId, { windowId, index: -1 }));
+
+    expect(heard).toContainEqual({ moved: tabId });
+  });
+
+  test("sound starting is a change, but not a move", async () => {
+    setUp([{ url: ACME }]);
+    const { tabId } = await liveTab(ACME);
+
+    expect(await changesFrom(() => pretend.person.sound(tabId, true))).toEqual([{}]);
+  });
+
+  test("a restored tab is named as restored", async () => {
+    setUp([{ url: ACME }, { url: BIRCH }]);
+    await pretend.person.close((await liveTab(BIRCH)).tabId);
+
+    const heard = await changesFrom(() => pretend.person.reopenLast());
+
+    expect(heard).toContainEqual({ restored: (await liveTab(BIRCH)).tabId });
+  });
+});
+
+describe("a timer wanted soon", () => {
+  let fired: string[];
+  const listen = () => onTimer((name) => fired.push(name));
+  beforeEach(() => {
+    fired = [];
+  });
+
+  test("runs in a second, and again at 30 seconds", async () => {
+    setUp([{ url: ACME }]);
+    listen();
+    soon("sweep");
+
+    await pretend.tick(999);
+    expect(fired).toEqual([]);
+    await pretend.tick(1);
+    expect(fired).toEqual(["sweep"]);
+    await pretend.tick(28_999);
+    expect(fired).toEqual(["sweep"]);
+    await pretend.tick(1);
+    expect(fired).toEqual(["sweep", "sweep"]);
+  });
+
+  test("still runs at 30 seconds when Chrome stops the background code first", async () => {
+    setUp([{ url: ACME }]);
+    await pretend.start(() => {
+      listen();
+      soon("sweep");
+    });
+    pretend.stop();
+    await pretend.start(listen);
+
+    await pretend.tick(29_999);
+    expect(fired).toEqual([]);
+    await pretend.tick(1);
+    expect(fired).toEqual(["sweep"]);
+  });
+});
+
+describe("opening the rules page", () => {
+  const rules = () => chrome.runtime.getURL("rules.html");
+  const front = () => pretend.tabs().find((tab) => tab.active)?.url;
+
+  test.each([
+    ["", undefined, ""],
+    [" at a rule", "rule=orders", "#rule=orders"],
+  ])("makes a tab%s after the current one", async (_, at, fragment) => {
+    setUp([{ url: ACME }, { url: BIRCH }]);
+
+    await openRules(at);
+
+    expect(urls()).toEqual([ACME, `${rules()}${fragment}`, BIRCH]);
+    expect(front()).toBe(`${rules()}${fragment}`);
+  });
+
+  test("goes to the one that is open, and changes its address only when asked", async () => {
+    setUp([{ url: ACME }]);
+    await pretend.person.open(rules(), { active: false });
+
+    await openRules("tab=7");
+    expect(urls()).toEqual([ACME, `${rules()}#tab=7`]);
+    expect(front()).toBe(`${rules()}#tab=7`);
+
+    await goToTab((await liveTab(ACME)).tabId);
+    await openRules();
+    expect(urls()).toEqual([ACME, `${rules()}#tab=7`]);
+    expect(front()).toBe(`${rules()}#tab=7`);
+  });
+});
+
+describe("the toolbar button", () => {
+  test("is marked with a lime dot on dark, until the mark is taken off", async () => {
+    setUp([{ url: ACME }]);
+
+    await markToolbar(true);
+    expect(await chrome.action.getBadgeText({})).toBe("•");
+    expect(await chrome.action.getBadgeBackgroundColor({})).toEqual([12, 10, 8, 255]);
+    expect(await chrome.action.getBadgeTextColor({})).toEqual([228, 242, 34, 255]);
+
+    await markToolbar(false);
+    expect(await chrome.action.getBadgeText({})).toBe("");
+  });
+
+  test("has the wished view ready before the popup opens, and gives it once", async () => {
+    setUp([{ url: ACME }]);
+    let atOpening: unknown;
+    vi.spyOn(chrome.action, "openPopup").mockImplementation(async () => {
+      atOpening = await chrome.storage.session.get();
+    });
+
+    await openPopup("snooze");
+
+    expect(atOpening).toEqual({ popupView: "snooze" });
+    expect(await popupView()).toBe("snooze");
+    expect(await popupView()).toBeNull();
+  });
+
+  test("forgets an earlier wish when opened without one", async () => {
+    setUp([{ url: ACME }]);
+    await openPopup("snooze");
+    await openPopup();
+
+    expect(await popupView()).toBeNull();
+  });
+
+  test("keeps no wish when Chrome won't open the popup", async () => {
+    setUp([{ url: ACME }]);
+    pretend.fail("action.openPopup", "There is no active window.");
+
+    await expect(openPopup("snooze")).rejects.toThrow("There is no active window.");
+    expect(await popupView()).toBeNull();
+  });
+
+  test("the snooze shortcut is heard, and no other", async () => {
+    setUp([{ url: ACME }]);
+    let heard = 0;
+    onSnoozeKey(() => heard++);
+
+    await pretend.person.command("other");
+    expect(heard).toBe(0);
+    await pretend.person.command("snooze");
+    expect(heard).toBe(1);
+  });
 });

@@ -12,7 +12,13 @@ export type LiveTab = {
   lastAccessed: number;
   /** False while Chrome's status is "unloaded". */
   loaded: boolean;
+  audible: boolean;
+  /** The id of the tab this one was opened from. */
+  opener: number | null;
 };
+
+/** `restored` is the id of a tab Chrome restored, and `moved` of one that changed place or group. */
+export type TabChange = { restored?: number; moved?: number };
 
 export type Place = Pick<SavedTab, "windowId" | "index" | "pinned" | "group">;
 
@@ -41,6 +47,8 @@ export async function liveTabs(): Promise<LiveTab[]> {
           group: byId.get(tab.groupId) ?? null,
           lastAccessed: tab.lastAccessed,
           loaded: tab.status !== "unloaded",
+          audible: tab.audible ?? false,
+          opener: tab.openerTabId ?? null,
         },
   );
 }
@@ -75,6 +83,50 @@ export async function removeTab(tabId: number): Promise<void> {
 
 export async function setPinned(tabId: number, pinned: boolean): Promise<void> {
   await chrome.tabs.update(tabId, { pinned });
+}
+
+/** The tab's id afterwards, which Chrome may change, or null when Chrome won't unload it. */
+export async function unloadTab(tabId: number): Promise<number | null> {
+  try {
+    // Chrome refuses to unload a tab twice.
+    if ((await chrome.tabs.get(tabId)).status === "unloaded") return tabId;
+    return (await chrome.tabs.discard(tabId))?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type Look = Partial<Pick<Group, "title" | "color" | "collapsed">>;
+
+/** Changes only what is given. */
+export async function setGroup(groupId: number, look: Look): Promise<void> {
+  const color = look.color as `${chrome.tabGroups.Color}` | undefined;
+  await chrome.tabGroups.update(groupId, { ...look, color });
+}
+
+/** Into the group with this id, or a new one. Returns the group's id. */
+export async function groupTabs(
+  tabIds: number[],
+  into: number | (Required<Look> & { windowId: number }),
+): Promise<number> {
+  const ids = tabIds as [number, ...number[]];
+  if (typeof into === "number") return chrome.tabs.group({ tabIds: ids, groupId: into });
+  const { windowId, ...look } = into;
+  const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
+  await setGroup(groupId, look);
+  return groupId;
+}
+
+export async function ungroupTabs(tabIds: number[]): Promise<void> {
+  await chrome.tabs.ungroup(tabIds as [number, ...number[]]);
+}
+
+export async function moveTab(tabId: number, index: number): Promise<void> {
+  await chrome.tabs.move(tabId, { index });
+}
+
+export async function moveGroup(groupId: number, index: number): Promise<void> {
+  await chrome.tabGroups.move(groupId, { index });
 }
 
 async function joinGroup(tabId: number, windowId: number, group: Group): Promise<void> {
@@ -128,18 +180,24 @@ export function refusal(error: unknown): Refusal {
   return REFUSED_ADDRESS.test(message) ? "cannot-open" : "failed";
 }
 
-/** Passes the id of a tab Chrome restored, and null for every other change. */
-export function onTabChange(listener: (restored: number | null) => void): void {
-  const changed = () => listener(null);
+export function onTabChange(listener: (change: TabChange) => void): void {
+  const changed = () => listener({});
+  const moved = (tabId: number) => listener({ moved: tabId });
   // Only a restored tab has its address the moment it is created.
-  chrome.tabs.onCreated.addListener((tab) => listener(tab.url ? (tab.id ?? null) : null));
-  chrome.tabs.onUpdated.addListener(changed);
-  chrome.tabs.onMoved.addListener(changed);
+  chrome.tabs.onCreated.addListener((tab) =>
+    listener(tab.url && tab.id !== undefined ? { restored: tab.id } : {}),
+  );
+  // Sound starting or stopping is one of these updates.
+  chrome.tabs.onUpdated.addListener((tabId, { groupId }) =>
+    groupId === undefined ? changed() : moved(tabId),
+  );
+  chrome.tabs.onMoved.addListener(moved);
   chrome.tabs.onActivated.addListener(changed);
-  chrome.tabs.onAttached.addListener(changed);
+  chrome.tabs.onAttached.addListener(moved);
   chrome.tabs.onDetached.addListener(changed);
   chrome.tabs.onRemoved.addListener(changed);
   chrome.tabs.onReplaced.addListener(changed);
   chrome.tabGroups.onUpdated.addListener(changed);
+  chrome.tabGroups.onMoved.addListener(changed);
   chrome.tabGroups.onRemoved.addListener(changed);
 }

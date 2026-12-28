@@ -76,6 +76,9 @@ const away = {
   dormant: true,
   fromApp: true,
   askedForCopy: true,
+  audible: false,
+  joined: null,
+  backAt: null,
 };
 const closedTab = (key: string, url: string, changes: Partial<ClosedTab> = {}): ClosedTab => ({
   ...away,

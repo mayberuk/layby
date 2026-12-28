@@ -7,6 +7,7 @@ import {
   test,
   vi,
 } from "vite-plus/test";
+import { newShared } from "@layby/shared";
 import { ask } from "../chrome/messages";
 import { loadSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
@@ -123,7 +124,11 @@ describe("the first run", () => {
       ]),
     );
     expect(new Set(open.map((tab) => tab.key)).size).toBe(3);
-    expect(await loadSettings(NOON + HOUR)).toEqual({ version: 1, installedAt: NOON });
+    expect(await loadSettings(NOON + HOUR)).toEqual({
+      version: 1,
+      installedAt: NOON,
+      shared: newShared(),
+    });
   });
 
   test("settings that can't be saved don't stop the recording", async () => {
@@ -148,7 +153,8 @@ describe("the first run", () => {
 describe("what the person closes", () => {
   test("a tab is listed once, with everything known about it", async () => {
     await begin([ACME, { url: BIRCH, title: "Birch" }]);
-    const { state: _state, tabId: _tabId, leaving: _leaving, ...known } = await openRecord(BIRCH);
+    const record = await openRecord(BIRCH);
+    const { state: _, tabId: _id, leaving: _l, moving: _m, notBefore: _n, ...known } = record;
     await pretend.tick(HOUR);
     await pretend.person.close(idOf(BIRCH));
 
@@ -229,6 +235,18 @@ describe("what the person closes", () => {
     await pretend.person.open(CEDAR);
     expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} person`, `${CEDAR} open`]);
   });
+});
+
+test("a tab playing sound counts as used until it stops", async () => {
+  await begin([ACME, BIRCH]);
+  const id = idOf(BIRCH);
+  await pretend.tick(HOUR);
+  await pretend.person.sound(id, true);
+  expect(await openRecord(BIRCH)).toMatchObject({ audible: true, lastUsed: NOON + HOUR });
+
+  await pretend.tick(2 * HOUR);
+  await pretend.person.sound(id, false);
+  expect(await openRecord(BIRCH)).toMatchObject({ audible: false, lastUsed: NOON + 3 * HOUR });
 });
 
 describe("closing the last window", () => {
@@ -479,6 +497,9 @@ describe("a tab Layby was reopening when it stopped", () => {
     dormant: false,
     fromApp: false,
     askedForCopy: false,
+    audible: false,
+    joined: null,
+    backAt: null,
     closedAt: 3,
     why: { kind: "person" },
     reopening: 4,

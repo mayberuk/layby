@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useRef } from "react";
 import { faviconUrl } from "../../chrome/favicon";
 import type { ClosedTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
+import { shownAddress } from "@layby/shared";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";
 import css from "./ClosedTabs.module.css";

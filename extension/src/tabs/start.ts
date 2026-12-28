@@ -56,8 +56,8 @@ export function startBackground(): void {
     }
   }
 
-  onTabChange((id) => {
-    if (id !== null) restored.add(id);
+  onTabChange(({ restored: id }) => {
+    if (id !== undefined) restored.add(id);
     void syncSoon();
   });
   onTimer((name) => {

@@ -64,8 +64,11 @@ function pairUp({ saved, live, newSession }: Seen): Map<LiveTab, OpenTab> {
 const isReopening = (record: SavedTab) => record.state !== "open" && record.reopening !== undefined;
 
 function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Seen): OpenTab {
-  const { tabId, windowId, index, url, pinned, active, group } = tab;
+  const { tabId, windowId, index, url, pinned, active, audible, group } = tab;
   const wasActive = record.state === "open" && record.active;
+  const wasAudible = record.state === "open" && record.audible;
+  // Sound counts as use, so a time limit starts when it stops.
+  const isUsed = active !== wasActive || audible !== wasAudible;
   const latest = {
     ...record,
     state: "open" as const,
@@ -76,12 +79,16 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     url: url || record.url,
     pinned,
     active,
+    audible,
     group,
     title: tab.loaded && tab.title ? tab.title : record.title,
     // Not Chrome's lastAccessed, which a restart resets.
     // Across a restart Chrome chooses the front tab, so nobody arrived at it or left it.
-    lastUsed: newSession || active === wasActive ? record.lastUsed : now,
+    lastUsed: newSession || !isUsed ? record.lastUsed : now,
+    backAt: !newSession && active && !wasActive ? null : record.backAt,
     pinnedBy: pinned ? record.pinnedBy : null,
+    moving: record.state === "open" && record.moving,
+    notBefore: record.state === "open" ? record.notBefore : null,
     leaving: record.state === "open" && closing.has(record.key) ? record.leaving : null,
   };
   // Parsing drops the fields of the state it was in.

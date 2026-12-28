@@ -27,6 +27,9 @@ const common = (key: string) => ({
   dormant: false,
   fromApp: false,
   askedForCopy: false,
+  audible: false,
+  joined: null,
+  backAt: null,
 });
 
 const openTab = (key: string, tabId: number, more: Partial<OpenTab> = {}): OpenTab => ({
@@ -34,6 +37,8 @@ const openTab = (key: string, tabId: number, more: Partial<OpenTab> = {}): OpenT
   state: "open",
   tabId,
   leaving: null,
+  moving: false,
+  notBefore: null,
   ...more,
 });
 
@@ -61,6 +66,8 @@ const liveTab = (tabId: number, more: Partial<LiveTab> = {}): LiveTab => ({
   title: "Acme",
   pinned: false,
   active: false,
+  audible: false,
+  opener: null,
   group: null,
   lastAccessed: 40_000,
   loaded: true,
@@ -482,4 +489,57 @@ test("a tab Chrome gives no address for keeps the one it had", () => {
     compare({ saved: [...put.filter((tab) => tab.state === "open"), ...saved], live: [otherLive] })
       .remove,
   ).toEqual([]);
+});
+
+describe("a tab playing sound", () => {
+  test.each([
+    ["starts", false, true],
+    ["stops", true, false],
+  ])("counts as used when the sound %s", (_, was, is) => {
+    const saved = [openTab("a", 1, { audible: was })];
+    expect(compare({ saved, live: [liveTab(1, { audible: is })] })).toStrictEqual({
+      put: [openTab("a", 1, { audible: is, lastUsed: NOW })],
+      remove: [],
+    });
+  });
+
+  test("isn't used again while the sound goes on", () => {
+    const saved = [openTab("a", 1, { audible: true })];
+    expect(compare({ saved, live: [liveTab(1, { audible: true })] })).toStrictEqual(nothing);
+  });
+});
+
+describe("a tab that came back from being snoozed", () => {
+  const back = openTab("a", 1, { backAt: 9000 });
+
+  test("stops being just back once it's in front", () => {
+    expect(compare({ saved: [back], live: [liveTab(1, { active: true })] })).toStrictEqual({
+      put: [openTab("a", 1, { active: true, lastUsed: NOW, backAt: null })],
+      remove: [],
+    });
+  });
+
+  test("is still just back while it waits behind, even when it plays sound", () => {
+    expect(compare({ saved: [back], live: [liveTab(1, { audible: true })] })).toStrictEqual({
+      put: [openTab("a", 1, { audible: true, lastUsed: NOW, backAt: 9000 })],
+      remove: [],
+    });
+  });
+
+  test("is still just back when Chrome puts it in front across a restart", () => {
+    const live = [liveTab(1, { active: true })];
+    expect(compare({ saved: [back], live, newSession: true })).toStrictEqual({
+      put: [openTab("a", 1, { active: true, backAt: 9000 })],
+      remove: [],
+    });
+  });
+});
+
+test("what Layby knows about an open tab survives a change in Chrome", () => {
+  const known = { moving: true, notBefore: 8000, joined: "Orders" };
+  const moved = { index: 4 };
+  expect(compare({ saved: [openTab("a", 1, known)], live: [liveTab(1, moved)] })).toStrictEqual({
+    put: [openTab("a", 1, { ...known, ...moved })],
+    remove: [],
+  });
 });

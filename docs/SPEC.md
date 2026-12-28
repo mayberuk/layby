@@ -452,7 +452,7 @@ Three rules keep it tidy, and `vp check` enforces them:
 
 | Fact | What it means for Layby |
 | --- | --- |
-| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Chrome 121 is the minimum. Layby uses Chrome's time for new records and saves its own last-used time from then on |
+| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Layby needs Chrome 127, the first that lets the shortcut open the popup. Layby uses Chrome's time for new records and saves its own last-used time from then on |
 | An extension's background code stops after about 30 seconds idle | Everything must be saved straight away, never held in memory |
 | Timers can be lost when Chrome restarts | Layby sets them again on every start |
 | Timers can run every 30 seconds at most | Closing and snoozing are accurate to about a minute |

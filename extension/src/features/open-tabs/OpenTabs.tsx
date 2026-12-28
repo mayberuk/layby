@@ -1,7 +1,7 @@
 import { now } from "../../chrome/clock";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
+import { shownAddress } from "@layby/shared";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";
 import { ago } from "./ago";

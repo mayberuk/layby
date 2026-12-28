@@ -1,11 +1,18 @@
 import { useSyncExternalStore } from "react";
 import { createLiveTabs } from "./live-tabs";
-import type { ClosedTab, OpenTab } from "./saved-tab";
+import type { ClosedTab, OpenTab, SnoozedTab } from "./saved-tab";
 
 export type TabsView =
   | { status: "loading" }
   | { status: "failed"; retry: () => void }
-  | { status: "ready"; open: OpenTab[]; closedCount: number; currentTabId: number | null };
+  | {
+      status: "ready";
+      open: OpenTab[];
+      closedCount: number;
+      /** Soonest first. */
+      snoozed: SnoozedTab[];
+      currentTabId: number | null;
+    };
 
 const live = createLiveTabs();
 

@@ -1,7 +1,7 @@
 import { Pin } from "lucide-react";
+import { shownAddress } from "@layby/shared";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
 import { Button } from "../../ui/Button";
 import css from "./CurrentTab.module.css";
 

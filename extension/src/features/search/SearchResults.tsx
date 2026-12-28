@@ -1,6 +1,6 @@
+import { shownAddress } from "@layby/shared";
 import { faviconUrl } from "../../chrome/favicon";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
-import { shownAddress } from "../../ui/address";
 import { Marked } from "../../ui/Marked";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";

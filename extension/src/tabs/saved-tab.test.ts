@@ -22,6 +22,9 @@ const defaults = {
   dormant: false,
   fromApp: false,
   askedForCopy: false,
+  audible: false,
+  joined: null,
+  backAt: null,
 };
 const full = {
   ...required,
@@ -33,12 +36,17 @@ const full = {
   dormant: true,
   fromApp: true,
   askedForCopy: true,
+  audible: true,
+  joined: "Projects",
+  backAt: 25,
 } as const;
 
 const open = {
   state: "open",
   tabId: 9,
   leaving: { to: "closed", why: { kind: "unused", ms: 100 }, closedAt: 30 },
+  moving: true,
+  notBefore: 35,
 } as const;
 const closed = {
   state: "closed",
@@ -61,11 +69,13 @@ test.each(fullRecords)("reads a full $state record unchanged", (raw) => {
   expect(raw).toStrictEqual(original);
 });
 
+const openDefaults = { leaving: null, moving: false, notBefore: null };
+
 test.each([
-  ["minimal open", { state: "open", tabId: 9 }, { leaving: null }],
+  ["minimal open", { state: "open", tabId: 9 }, openDefaults],
   ["minimal closed", { state: "closed", closedAt: 30, why: { kind: "quit" } }, {}],
   ["minimal snoozed", { state: "snoozed", snoozedAt: 30, until: 100 }, {}],
-  ["partially populated open", { state: "open", tabId: 9, kept: true }, { leaving: null }],
+  ["partially populated open", { state: "open", tabId: 9, kept: true }, openDefaults],
 ] as const)("fills every missing default in a %s record", (_, state, stateDefaults) => {
   const raw = { ...required, ...address, ...state };
   const original = structuredClone(raw);

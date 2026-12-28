@@ -68,11 +68,20 @@ export function createLiveTabs(): LiveTabs {
         : [known.open, known.currentTabId];
     let closedCount = known?.closedCount ?? 0;
     let list: ClosedTab[] | null = null;
+    let snoozed = known?.snoozed ?? [];
+    // A change to the snoozed tabs is announced as one to the closed list.
     if (!known || changed.has("closed")) {
+      snoozed = await records.snoozed();
       if (wanting > 0) list = await records.closed();
       closedCount = list?.length ?? (await records.closedCount());
     }
-    const next: TabsView = { status: "ready", open, closedCount, currentTabId: current };
+    const next: TabsView = {
+      status: "ready",
+      open,
+      closedCount,
+      snoozed,
+      currentTabId: current,
+    };
     return { next, list };
   }
 
@@ -108,7 +117,9 @@ export function createLiveTabs(): LiveTabs {
   function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     if (!stopListening) {
-      stopListening = onChanged((changed) => reread(changed));
+      stopListening = onChanged((changed) => {
+        if (changed !== "settings") reread(changed);
+      });
       look();
       reread("open", "closed");
     }

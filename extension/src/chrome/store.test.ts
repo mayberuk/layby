@@ -28,6 +28,9 @@ const common = (key: string) => ({
   dormant: false,
   fromApp: false,
   askedForCopy: false,
+  audible: false,
+  joined: null,
+  backAt: null,
 });
 
 const openTab = (key: string, tabId = 1): OpenTab => ({
@@ -35,6 +38,8 @@ const openTab = (key: string, tabId = 1): OpenTab => ({
   state: "open",
   tabId,
   leaving: null,
+  moving: false,
+  notBefore: null,
 });
 
 const closedTab = (key: string, closedAt = 10): ClosedTab => ({
@@ -258,6 +263,15 @@ test("away finds closed and snoozed tabs by address, newest first, but not open 
   expect(keys(await store.away([url, other, url]))).toStrictEqual(["newest", "middle", "older"]);
 });
 
+test("snoozed tabs come soonest first, without open or closed ones", async () => {
+  const store = await openStore();
+  const later = { ...snoozedTab("later"), until: 3000 };
+  const sooner = { ...snoozedTab("sooner"), until: 2000 };
+  await store.write({ put: [later, closedTab("closed"), openTab("open"), sooner] });
+
+  expect(await store.snoozed()).toStrictEqual([sooner, later]);
+});
+
 test("reopening lists only the tabs marked as being opened again", async () => {
   const store = await openStore();
   await store.write({
@@ -275,7 +289,14 @@ test("reopening lists only the tabs marked as being opened again", async () => {
 test("a record that changes state leaves nothing of the old state behind", async () => {
   const store = await openStore();
   await store.write({ put: [closedTab("acme")] });
-  const reopened = { ...closedTab("acme"), state: "open" as const, tabId: 4, leaving: null };
+  const reopened = {
+    ...closedTab("acme"),
+    state: "open" as const,
+    tabId: 4,
+    leaving: null,
+    moving: false,
+    notBefore: null,
+  };
 
   await store.write({ put: [reopened] });
 

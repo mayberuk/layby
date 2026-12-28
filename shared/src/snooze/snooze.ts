@@ -1,0 +1,136 @@
+export const SQUARES = { days: 7, hours: [9, 14, 18] } as const;
+
+/** `day` counts from today. */
+export type Square = { day: number; hour: number; at: Date; past: boolean };
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const WAIT = /^in +(\d+) *(m|mins?|minutes?|h|hours?|d|days?)$/;
+const CLOCK = /^(\d{1,2})(?::(\d\d))? *(am|pm)?$/;
+const MINUTES_IN = { m: 1, h: 60, d: 1440 };
+
+// Built from the date's parts, because a day is not always 24 hours long.
+function on(date: Date, daysLater: number, hour: number, minute = 0): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + daysLater, hour, minute);
+}
+
+function after(count: number, unit: keyof typeof MINUTES_IN, now: Date): Date | null {
+  const minutes = count * MINUTES_IN[unit];
+  if (count === 0 || minutes > 365 * MINUTES_IN.d) return null;
+  if (unit !== "d") return new Date(now.getTime() + minutes * 60_000);
+  const later = new Date(now);
+  later.setDate(later.getDate() + count);
+  return later;
+}
+
+function readClock(text: string): [hour: number, minute: number] | null {
+  const [, hours, minutes = "0", half] = CLOCK.exec(text) ?? [];
+  const hour = Number(hours);
+  const minute = Number(minutes);
+  if (hours === undefined || minute > 59) return null;
+  if (half) {
+    if (hour < 1 || hour > 12) return null;
+    return [(hour % 12) + (half === "pm" ? 12 : 0), minute];
+  }
+  if (hour > 23) return null;
+  return [hour < 7 ? hour + 12 : hour, minute];
+}
+
+function daysAhead(word: string, now: Date): number | null {
+  if (word === "today" || word === "tonight") return 0;
+  if (word === "tomorrow") return 1;
+  const weekday = WEEKDAYS.findIndex((name) => name.toLowerCase().startsWith(word));
+  if (word.length < 3 || weekday < 0) return null;
+  return (weekday - now.getDay() + 7) % 7 || 7;
+}
+
+/** Null when the text can't be read, or its time has passed. */
+export function parseSnooze(text: string, now: Date): Date | null {
+  const typed = text.trim().toLowerCase();
+  const [, count, unit] = WAIT.exec(typed) ?? [];
+  if (unit) return after(Number(count), unit[0] as keyof typeof MINUTES_IN, now);
+
+  const [, word = "", time = ""] = /^([a-z]*) *(.*)$/.exec(typed) ?? [];
+  const clock = time ? readClock(time) : null;
+  if (time && !clock) return null;
+  if (!word) {
+    if (!clock) return null;
+    const today = on(now, 0, ...clock);
+    return today > now ? today : on(now, 1, ...clock);
+  }
+  const days = daysAhead(word, now);
+  if (days === null) return null;
+  const at = on(now, days, ...(clock ?? ([word === "tonight" ? 20 : 9, 0] as const)));
+  return at > now ? at : null;
+}
+
+export function squares(now: Date): Square[] {
+  return SQUARES.hours.flatMap((hour) =>
+    Array.from({ length: SQUARES.days }, (_, day) => {
+      const at = on(now, day, hour);
+      return { day, hour, at, past: at <= now };
+    }),
+  );
+}
+
+/** Tomorrow at 9 am. */
+export function firstSquare(now: Date): Date {
+  return on(now, 1, SQUARES.hours[0]);
+}
+
+// Counted on UTC dates, which have no clock changes.
+function calendarDays(from: Date, to: Date): number {
+  const start = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return (start(to) - start(from)) / 86_400_000;
+}
+
+function clockTime(at: Date): string {
+  const minute = String(at.getMinutes()).padStart(2, "0");
+  return `${at.getHours() % 12 || 12}:${minute} ${at.getHours() < 12 ? "am" : "pm"}`;
+}
+
+export function sayTime(at: Date, now: Date): string {
+  const days = calendarDays(now, at);
+  const weekday = WEEKDAYS[at.getDay()];
+  const day =
+    days === 0
+      ? "today"
+      : days === 1
+        ? "tomorrow"
+        : days < 7
+          ? weekday
+          : days < 14
+            ? `next ${weekday}`
+            : `${at.getDate()} ${MONTHS[at.getMonth()]}`;
+  return `${day}, ${clockTime(at)}`;
+}
+
+/** The short form of `sayTime`, for a row in a list. */
+export function sayShortly(at: Date, now: Date): string {
+  const days = calendarDays(now, at);
+  const weekday = WEEKDAYS[at.getDay()] ?? "";
+  const day =
+    days === 0
+      ? "Today"
+      : days === 1
+        ? "Tomorrow"
+        : days < 7
+          ? weekday.slice(0, 3)
+          : days < 14
+            ? `Next ${weekday}`
+            : `${at.getDate()} ${MONTHS[at.getMonth()]?.slice(0, 3)}`;
+  return `${day} ${clockTime(at).replace(":00", "")}`;
+}
