@@ -63,7 +63,16 @@ async function play(scene: Scene): Promise<void> {
     const installedAt = scene.installedAt ?? NOW - 30 * 24 * 60 * 60_000;
     await saveSettings({ version: 1, installedAt, shared: scene.shared ?? newShared() });
   }
-  await pretend.start(() => startBackground(features));
+  const start = () => pretend.start(() => startBackground(features));
+  await start();
+  // Layby counts a tab it has no record of as used now, so it starts again once it has these ages.
+  const used = new Map(scene.windows.flat().map((tab) => [tab.url, tab.lastAccessed]));
+  const first = await openStore();
+  const recorded = await first.open();
+  await first.write({
+    put: recorded.map((tab) => ({ ...tab, lastUsed: used.get(tab.url) ?? NOW })),
+  });
+  await start();
   const store = await openStore();
   await store.write({ put: [...scene.closed, ...(scene.snoozed ?? [])] });
   await pretend.settle();

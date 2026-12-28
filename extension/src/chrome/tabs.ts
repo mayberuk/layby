@@ -9,7 +9,6 @@ export type LiveTab = {
   pinned: boolean;
   active: boolean;
   group: Group | null;
-  lastAccessed: number;
   /** False while Chrome's status is "unloaded". */
   loaded: boolean;
   audible: boolean;
@@ -45,7 +44,6 @@ export async function liveTabs(): Promise<LiveTab[]> {
           pinned: tab.pinned,
           active: tab.active,
           group: byId.get(tab.groupId) ?? null,
-          lastAccessed: tab.lastAccessed,
           loaded: tab.status !== "unloaded",
           audible: tab.audible ?? false,
           opener: tab.openerTabId ?? null,

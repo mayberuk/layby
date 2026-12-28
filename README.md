@@ -19,6 +19,10 @@ The picture is from the clickable prototype.
 | [Design](docs/DESIGN.md) | Colours, type, controls and wording |
 | [AGENTS.md](AGENTS.md) | Commands and code rules |
 
+## Known limits
+
+- After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
+
 ## Set up
 
 Install [Vite+](https://viteplus.dev/guide/), which provides the `vp` command. It fetches the right Node and Bun by itself.

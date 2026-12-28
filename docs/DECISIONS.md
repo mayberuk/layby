@@ -69,7 +69,8 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | **Valibot** for stored data and messages | It checks data that the helper or an older version wrote | | Suggested |
 | **One IndexedDB record per tab** with a state of open, closed or snoozed | One stable key follows the tab. A state change keeps it in one list, and a database change and its undo can share a transaction | Separate lists for each state | Suggested |
 | Compare saved tabs with Chrome after tab events and on startup | One comparison handles usual changes, missed events and restarts. An empty or failed query leaves the records alone | Update each record from the event alone. Quit events are incomplete | Suggested |
-| Save Layby's own last-used time | The elapsed time survives a restart | Use Chrome's `lastAccessed` for every update. See [what Chrome allows](SPEC.md#what-chrome-allows) | Suggested |
+| Save Layby's own last-used time | The elapsed time survives a restart | Use Chrome's `lastAccessed`, even for a tab with no record. It can be days old for a tab that has just come back. See [what Chrome allows](SPEC.md#what-chrome-allows) | Suggested |
+| A tab that comes back, or has no record, counts as used now | Closing too late costs little, and closing too soon loses trust. A tab may stay open one limit longer than it needs to, also after "Restore pages?" | Work out its age from old times. Two attempts closed tabs that had just come back | Suggested |
 | Use Chrome's own icon store | The popup gets an icon locally, including a default for unknown pages | Load each site's icon over the network | Suggested |
 | Our own search, snooze parsing and dragging | Small, and already working in the prototype | dnd-kit for dragging, which was tried | Suggested |
 | **Playwright** with Chromium | It can load an extension | | Suggested |

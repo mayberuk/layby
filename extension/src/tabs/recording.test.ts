@@ -118,9 +118,9 @@ describe("the first run", () => {
     );
     expect(new Map(open.map((tab) => [tab.url, [tab.openedAt, tab.lastUsed]]))).toEqual(
       new Map([
-        [MAIL, [NOON, NOON - 3000]],
-        [ACME, [NOON, NOON - 1000]],
-        [BIRCH, [NOON, NOON - 2000]],
+        [MAIL, [NOON, NOON]],
+        [ACME, [NOON, NOON]],
+        [BIRCH, [NOON, NOON]],
       ]),
     );
     expect(new Set(open.map((tab) => tab.key)).size).toBe(3);
@@ -386,10 +386,10 @@ describe("quitting Chrome", () => {
     expect(closed).toEqual([]);
     expect(new Map(open.map((tab) => [tab.url, tab.lastUsed]))).toEqual(
       new Map([
-        [MAIL, NOON - 4000],
-        [ACME, NOON - 1000],
-        [BIRCH, NOON - 9000],
-        [CEDAR, NOON - 2000],
+        [MAIL, NOON],
+        [ACME, NOON],
+        [BIRCH, NOON],
+        [CEDAR, NOON],
       ]),
     );
     expect(new Map(open.map((tab) => [tab.url, tab.key]))).toEqual(keys);

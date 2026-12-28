@@ -88,8 +88,9 @@ In the popup, the arrow keys move through the list, Enter opens the first search
 
 A tab closes when it hasn't been used for its time limit. "Used" means you were looking at it, or **(new)** it was playing sound.
 
-- **(new)** Bringing a closed tab or window back counts as using its tabs. Tabs back within 2 minutes keep their time, so that restoring pages as Chrome starts doesn't reset it.
-- **(new)** A tab in front when Chrome quit was in use until then, even if another is in front after the restart.
+- **(new)** A tab that comes back while Chrome is running counts as used at that moment, however soon. So does one Layby has no record of, such as every tab open when it's installed.
+- **(new)** After a normal restart, tabs keep their times. So does a tab closed up to 2 minutes before Layby first looks. Tabs brought back later, such as by "Restore pages?" after a crash, start again.
+- **(new)** A tab that is in front or playing when it closes, or when Chrome quits, was in use until then. That holds even if another tab is in front after the restart.
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
@@ -106,6 +107,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 **Done when**
 - A tab past its limit closes within a minute and appears in Closed tabs with the reason.
 - Restarting Chrome doesn't reset how long a tab has been unused.
+- No tab closes or goes dormant sooner than its limit after it last came back, was in front or played sound.
 - No tab closes in the first seven days.
 - No tab closes in the first 2 hours after Chrome starts or the computer wakes, unless it became overdue during that time.
 - No pinned, kept, front or playing tab is ever closed.
@@ -465,7 +467,7 @@ Three rules keep it tidy, and `vp check` enforces them:
 
 | Fact | What it means for Layby |
 | --- | --- |
-| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Layby uses Chrome's time for new records and saves its own last-used time from then on |
+| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Layby doesn't use it. It saves its own last-used time, and counts a tab it has no record of as used now |
 | Chrome 127 is the first that lets an ordinary extension open its popup (`action.openPopup`) | Layby needs Chrome 127, for Alt+S |
 | An extension's background code stops after about 30 seconds idle | Everything must be saved straight away, never held in memory |
 | Timers can be lost when Chrome restarts | Layby sets them again on every start |

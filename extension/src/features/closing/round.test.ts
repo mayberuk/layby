@@ -251,6 +251,46 @@ describe("tabs the person brings back with their window", () => {
       expect(urls()).not.toContain(CEDAR);
     },
   );
+
+  test("have their whole limit when Layby closed them and they're reopened quickly", async () => {
+    await begin([[ACME, BIRCH, CEDAR, DELL]], { shared: twoHours });
+    await pretend.tick(2 * HOUR);
+    expect(urls()).toEqual([ACME]);
+    const reopened = [1, 2, 3].map(() => pretend.person.reopenLast());
+    await Promise.all(reopened);
+    const here = [ACME, BIRCH, CEDAR, DELL];
+    expect(urls().toSorted()).toEqual(here);
+    await pretend.tick(2 * HOUR - 1);
+    expect(urls().toSorted()).toEqual(here);
+    await pretend.tick(1);
+    expect(urls()).toEqual(front());
+  });
+
+  test("have their whole limit after playing for hours, though they're back in a minute", async () => {
+    await begin([[ACME], [BIRCH, { url: CEDAR, audible: true }]], { shared: twoHours });
+    await pretend.tick(5 * HOUR);
+    await pretend.person.closeWindow(pretend.tabs().find(({ url }) => url === CEDAR)!.windowId);
+    await pretend.tick(MINUTE);
+    await pretend.person.reopenLast();
+    await pretend.tick(2 * HOUR - 1);
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+    await pretend.tick(1);
+    expect(urls()).toEqual([ACME, BIRCH]);
+  });
+
+  test("have their whole limit when Clear all has made Layby forget them", async () => {
+    await begin([[ACME], [BIRCH, CEDAR]]);
+    await pretend.person.go(idOf(CEDAR));
+    await pretend.person.go(idOf(BIRCH));
+    await pretend.person.closeWindow(pretend.tabs().find(({ url }) => url === CEDAR)!.windowId);
+    expect(await ask({ do: "clear" })).toMatchObject({ ok: true });
+    await pretend.tick(4 * DAY);
+    await pretend.person.reopenLast();
+    await pretend.tick(3 * DAY - 1);
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+    await pretend.tick(1);
+    expect(urls()).toEqual([ACME, BIRCH]);
+  });
 });
 
 describe("after Chrome starts", () => {

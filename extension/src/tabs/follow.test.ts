@@ -69,7 +69,6 @@ const liveTab = (tabId: number, more: Partial<LiveTab> = {}): LiveTab => ({
   audible: false,
   opener: null,
   group: null,
-  lastAccessed: 40_000,
   loaded: true,
   ...more,
 });
@@ -151,7 +150,7 @@ describe("matching records with tabs in the same session", () => {
       put: [
         openTab("a", 1, { index: 1 }),
         closedTab("b", { index: 1, closedAt: NOW }),
-        openTab("new-1", 5, { openedAt: NOW, lastUsed: 40_000 }),
+        openTab("new-1", 5, { openedAt: NOW, lastUsed: NOW }),
       ],
       remove: [],
     });
@@ -165,7 +164,7 @@ describe("matching records with tabs in the same session", () => {
     expect(compare({ saved: [openTab("a", 1)], live: [liveTab(5, different)] })).toStrictEqual({
       put: [
         closedTab("a", { closedAt: NOW }),
-        openTab("new-1", 5, { ...different, openedAt: NOW, lastUsed: 40_000 }),
+        openTab("new-1", 5, { ...different, openedAt: NOW, lastUsed: NOW }),
       ],
       remove: [],
     });
@@ -271,11 +270,17 @@ describe("taking back a tab that was away", () => {
   test.each([
     ["closed, when Layby is reopening it", closedTab("a", { ...marks, reopening: 9 }), {}],
     ["snoozed, when Layby is reopening it", snoozedTab("a", { ...marks, reopening: 9 }), {}],
-    ["closed, in a new session", closedTab("a", marks), { newSession: true }],
     ["closed, when Chrome restored it", closedTab("a", marks), { restored: new Set([5]) }],
     ["snoozed, when Chrome restored it", snoozedTab("a", marks), { restored: new Set([5]) }],
-  ])("%s, keeps its key, age and marks", (_, tab, how) => {
+  ])("%s, keeps its key and marks, and was used now", (_, tab, how) => {
     expect(compare({ away: [tab], live, ...how })).toStrictEqual({
+      put: [openTab("a", 5, { ...marks, title: "Acme", lastUsed: NOW })],
+      remove: [],
+    });
+  });
+
+  test("closed just before a new session, keeps its key, age and marks", () => {
+    expect(compare({ away: [closedTab("a", marks)], live, newSession: true })).toStrictEqual({
       put: [openTab("a", 5, { ...marks, title: "Acme" })],
       remove: [],
     });
@@ -283,7 +288,7 @@ describe("taking back a tab that was away", () => {
 
   test("a time of 0 still marks a tab as reopening", () => {
     expect(compare({ away: [closedTab("a", { reopening: 0 })], live }).put).toStrictEqual([
-      openTab("a", 5),
+      openTab("a", 5, { lastUsed: NOW }),
     ]);
   });
 
@@ -293,7 +298,7 @@ describe("taking back a tab that was away", () => {
     ["it has another address", closedTab("a", { url: BIRCH, reopening: 9 }), { newSession: true }],
   ])("doesn't happen when %s", (_, tab, how) => {
     expect(compare({ away: [tab], live, ...how })).toStrictEqual({
-      put: [openTab("new-1", 5, { openedAt: NOW, lastUsed: 40_000 })],
+      put: [openTab("new-1", 5, { openedAt: NOW, lastUsed: NOW })],
       remove: [],
     });
   });
@@ -303,14 +308,17 @@ describe("taking back a tab that was away", () => {
     const restored = new Set([5, 6]);
     const two = [liveTab(5), liveTab(6, { index: 1 })];
     expect(compare({ away, live: two, restored })).toStrictEqual({
-      put: [openTab("newest", 5), openTab("older", 6, { index: 1 })],
+      put: [
+        openTab("newest", 5, { lastUsed: NOW }),
+        openTab("older", 6, { index: 1, lastUsed: NOW }),
+      ],
       remove: [],
     });
   });
 
   test("passes over a newer tab that Layby isn't reopening", () => {
     const away = [closedTab("newer"), closedTab("wanted", { reopening: 9 })];
-    expect(compare({ away, live }).put).toStrictEqual([openTab("wanted", 5)]);
+    expect(compare({ away, live }).put).toStrictEqual([openTab("wanted", 5, { lastUsed: NOW })]);
   });
 
   test("a tab that comes back in front was used now", () => {
@@ -328,10 +336,27 @@ describe("taking back a tab that was away", () => {
     ["closed for longer has a new", closedTab("a", { closedAt: 2999 }), 3000 + 2 * MINUTES],
     ["snoozed for 2 minutes keeps", snoozedTab("a"), 2000],
     ["snoozed for longer has a new", snoozedTab("a", { snoozedAt: 2999 }), 3000 + 2 * MINUTES],
-  ])("a tab %s last use", (_, away, lastUsed) => {
+  ])("as Chrome starts, a tab %s last use", (_, away, lastUsed) => {
     const now = 3000 + 2 * MINUTES;
-    const { put } = compare({ away: [away as ClosedTab], live, now, restored: new Set([5]) });
+    const { put } = compare({ away: [away as ClosedTab], live, now, newSession: true });
     expect(put).toStrictEqual([openTab("a", 5, { lastUsed })]);
+  });
+
+  test.each<[string, SavedTab]>([
+    ["closed", closedTab("a")],
+    ["snoozed", snoozedTab("a")],
+  ])("while Chrome runs, a tab %s a moment ago was used now", (_, away) => {
+    const restored = new Set([5]);
+    const { put } = compare({ away: [away as ClosedTab], live, now: 3001, restored });
+    expect(put).toStrictEqual([openTab("a", 5, { lastUsed: 3001 })]);
+  });
+
+  test("a tab closed and put back in its place between two comparisons was used now", () => {
+    const seen = { saved: [openTab("a", 1)], live, restored: new Set([5]) };
+    expect(compare(seen)).toStrictEqual({
+      put: [openTab("a", 5, { lastUsed: NOW })],
+      remove: [],
+    });
   });
 
   test("a page closed long before a restart, and open again after it, was used now", () => {
@@ -359,23 +384,23 @@ describe("taking back a tab that was away", () => {
       restored: new Set([5]),
     };
     expect(compare({ ...seen, away: [closedTab("older")] })).toStrictEqual({
-      put: [openTab("older", 5, { index: 1 })],
+      put: [openTab("older", 5, { index: 1, lastUsed: NOW })],
       remove: [],
     });
     expect(compare(seen)).toStrictEqual({
-      put: [openTab("new-1", 5, { index: 1, openedAt: NOW, lastUsed: 40_000 })],
+      put: [openTab("new-1", 5, { index: 1, openedAt: NOW, lastUsed: NOW })],
       remove: [],
     });
   });
 });
 
-test("a new tab starts now, and Chrome says when it was last used", () => {
+test("a tab with no record starts now, and was used now", () => {
   const tab = { url: BIRCH, title: "Birch", windowId: 2, index: 3, active: true, group: ORDERS };
-  const live = [liveTab(5, tab), liveTab(6, { pinned: true, lastAccessed: 41_000 })];
+  const live = [liveTab(5, tab), liveTab(6, { pinned: true })];
   expect(compare({ live })).toStrictEqual({
     put: [
-      openTab("new-1", 5, { ...tab, movedByHand: true, openedAt: NOW, lastUsed: 40_000 }),
-      openTab("new-2", 6, { pinned: true, openedAt: NOW, lastUsed: 41_000 }),
+      openTab("new-1", 5, { ...tab, movedByHand: true, openedAt: NOW, lastUsed: NOW }),
+      openTab("new-2", 6, { pinned: true, openedAt: NOW, lastUsed: NOW }),
     ],
     remove: [],
   });
@@ -419,8 +444,7 @@ describe("a tab that's still open", () => {
 
   test.each<[string, Partial<OpenTab>, Partial<LiveTab>]>([
     ["nothing changed", { group: ORDERS }, { group: { ...ORDERS } }],
-    ["Chrome says it was used at another time", {}, { lastAccessed: 49_000 }],
-    ["it stays in front", { active: true }, { active: true, lastAccessed: 49_000 }],
+    ["it stays in front", { active: true }, { active: true }],
     ["its title is empty", {}, { title: "" }],
     ["it isn't loaded and has another title", {}, { title: "acme.example", loaded: false }],
   ])("isn't saved again when %s", (_, before, now) => {
@@ -483,9 +507,26 @@ describe("a tab that has gone", () => {
   });
 
   test("keeps its marks, place and last use", () => {
-    const more = { kept: true, pinned: true, pinnedBy: "rule", active: true, index: 3 } as const;
+    const more = { kept: true, pinned: true, pinnedBy: "rule", index: 3 } as const;
     expect(compare({ saved: [openTab("a", 1, more), other], live: [otherLive] })).toStrictEqual({
       put: [closedTab("a", { ...more, closedAt: NOW })],
+      remove: [],
+    });
+  });
+
+  test.each<[string, Partial<OpenTab>, Leaving | null, ClosedTab | SnoozedTab]>([
+    ["in front", { active: true }, null, closedTab("a", { closedAt: NOW })],
+    ["playing", { audible: true }, null, closedTab("a", { closedAt: NOW })],
+    [
+      "in front, and is snoozed,",
+      { active: true },
+      { to: "snoozed", until: 90_000 },
+      snoozedTab("a", { snoozedAt: NOW }),
+    ],
+  ])("was last used as it went when it was %s", (_, use, leaving, expected) => {
+    const saved = [openTab("a", 1, { ...use, leaving }), other];
+    expect(compare({ saved, live: [otherLive] })).toStrictEqual({
+      put: [{ ...expected, ...use, lastUsed: NOW }],
       remove: [],
     });
   });

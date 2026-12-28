@@ -36,7 +36,7 @@ const NOTHING_TO_FIND = ["", "about:blank", "chrome://newtab/", "chrome://new-ta
 type Placed = { windowId: number; index: number };
 const byPlace = (a: Placed, b: Placed) => a.windowId - b.windowId || a.index - b.index;
 
-function pairUp({ saved, live, newSession }: Seen): Map<LiveTab, OpenTab> {
+function pairUp({ saved, live, restored, newSession }: Seen): Map<LiveTab, OpenTab> {
   const pairs = new Map<LiveTab, OpenTab>();
   const records = new Set(saved.toSorted(byPlace));
   const tabs = live.toSorted(byPlace);
@@ -58,8 +58,12 @@ function pairUp({ saved, live, newSession }: Seen): Map<LiveTab, OpenTab> {
     match((record, tab) => record.url === tab.url);
   } else {
     match((record, tab) => record.tabId === tab.tabId);
-    // Chrome can replace a tab's id while the tab stays where it is.
-    match((record, tab) => record.url === tab.url && byPlace(record, tab) === 0);
+    // Chrome can replace a tab's id while the tab stays where it is. One that was closed and
+    // reopened there has a new id too, but it has come back, which counts as use.
+    match(
+      (record, tab) =>
+        !restored.has(tab.tabId) && record.url === tab.url && byPlace(record, tab) === 0,
+    );
   }
   return pairs;
 }
@@ -103,25 +107,19 @@ function parkedInOf(record: SavedTab, { group }: LiveTab, seen: Seen): number | 
 /** Chrome offers to restore pages just after it starts, and a restart isn't use. */
 const RESTORING = 2 * 60_000;
 
-/** Null when nothing says, as after the last window closed. */
-function awaySince(record: SavedTab): number | null {
-  if (record.state === "open") return null;
-  return record.state === "closed" ? record.closedAt : record.snoozedAt;
-}
-
-// Not Chrome's lastAccessed, which a restart resets.
 function lastUsedOf(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): number {
   const { newSession, now } = seen;
-  const wasActive = record.state === "open" && record.active;
-  // Sound counts as use, so a time limit starts when it stops.
-  const wasAudible = record.state === "open" && record.audible;
-  const isChanged = tab.active !== wasActive || tab.audible !== wasAudible;
-  // What was in front or playing when Chrome quit was in use until then. Chrome chooses what is in
-  // front after a restart, so nobody arrived there.
-  const isLeft = wasAudible || (wasActive && !tab.active);
-  const since = awaySince(record);
-  const isBroughtBack = isBack && (since === null || now - since > RESTORING);
-  return (newSession ? isLeft : isChanged) || isBroughtBack ? now : record.lastUsed;
+  const { lastUsed } = record;
+  if (record.state !== "open") {
+    const awaySince = record.state === "closed" ? record.closedAt : record.snoozedAt;
+    return newSession && now - awaySince <= RESTORING ? lastUsed : now;
+  }
+  const { active, audible } = record;
+  // Chrome chooses what is in front after a restart, so nobody arrived there.
+  const isUsed = newSession
+    ? audible || (active && !tab.active)
+    : isBack || active !== tab.active || audible !== tab.audible;
+  return isUsed ? now : lastUsed;
 }
 
 function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): OpenTab {
@@ -171,7 +169,7 @@ function asNew(
     version: 1,
     state: "open",
     openedAt: now,
-    lastUsed: tab.lastAccessed,
+    lastUsed: now,
     dormant: isPutThere && isDormant,
     movedByHand: isPutThere && !isDormant,
     ...(isLink && opener.putIn ? { putIn: opener.putIn, linked: true } : {}),
@@ -229,15 +227,17 @@ function readMoves(
 
 function asAway(record: OpenTab, { newSession, now }: Seen): ClosedTab | SnoozedTab {
   const { leaving } = record;
+  const lastUsed = record.active || record.audible ? now : record.lastUsed;
   if (leaving?.to === "snoozed") {
     const { until } = leaving;
-    return v.parse(SnoozedTabSchema, { ...record, state: "snoozed", snoozedAt: now, until });
+    const snoozed = { ...record, lastUsed, state: "snoozed", snoozedAt: now, until };
+    return v.parse(SnoozedTabSchema, snoozed);
   }
   const { why, closedAt } = leaving ?? {
     why: { kind: newSession ? "quit" : "person" },
     closedAt: now,
   };
-  return v.parse(ClosedTabSchema, { ...record, state: "closed", why, closedAt });
+  return v.parse(ClosedTabSchema, { ...record, lastUsed, state: "closed", why, closedAt });
 }
 
 const isSameGroup = (a: Group | null, b: Group | null) =>
