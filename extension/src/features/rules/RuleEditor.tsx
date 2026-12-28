@@ -33,7 +33,14 @@ const LOOKS = Object.entries(CONDITION_WORDS).map(([value, { words }]) => ({
   value: value as Condition["look"],
   text: words,
 }));
-const LINK_LOOKS = LOOKS.filter(({ value }) => value !== "title" && value !== "title-regex");
+const isTitle = (look: Condition["look"]) => look === "title" || look === "title-regex";
+
+/** A saved link rule may still look at the title, so its own choice stays, marked. */
+const linkLooks = (current: Condition["look"]) =>
+  LOOKS.filter(({ value }) => !isTitle(value) || value === current).map(({ value, text }) => ({
+    value,
+    text: isTitle(value) ? `${text} (not for links)` : text,
+  }));
 
 const NEW_GROUP = "+";
 
@@ -396,7 +403,7 @@ export function RuleEditor(props: {
                 <Select
                   label="What to look at"
                   value={condition.look}
-                  options={rule.when === "link" ? LINK_LOOKS : LOOKS}
+                  options={rule.when === "link" ? linkLooks(condition.look) : LOOKS}
                   onChange={(look) => update(changeCondition(draft, i, { look }))}
                 />
               </span>
