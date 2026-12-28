@@ -905,8 +905,23 @@ test.describe("from the popup", () => {
       async (url) => (await chrome.tabs.create({ url, active: false })).id!,
       address(title),
     );
-  const activate = (popup: Page, id: number) =>
-    popup.evaluate((tab) => chrome.tabs.update(tab, { active: true }), id);
+  const isSavedInFront = (popup: Page, id: number) =>
+    popup.evaluate(async (tabId) => {
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const database = await settled(indexedDB.open("layby"));
+      const rows = await settled(database.transaction("tabs").objectStore("tabs").getAll());
+      database.close();
+      return rows.some((row) => row.tabId === tabId && row.active);
+    }, id);
+  // The popup names the current tab from Chrome, which can be before the switch is saved.
+  const activate = async (popup: Page, id: number) => {
+    await popup.evaluate((tab) => chrome.tabs.update(tab, { active: true }), id);
+    await expect.poll(() => isSavedInFront(popup, id)).toBe(true);
+  };
 
   async function openPopup(context: BrowserContext, origin: string) {
     const popup = await context.newPage();
