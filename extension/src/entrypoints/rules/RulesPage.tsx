@@ -1,9 +1,12 @@
 import { isEmptyRule, type Edit, type Rule, type Shared } from "@layby/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ask } from "../../chrome/messages";
 import { OrderChips } from "../../features/order/OrderChips";
 import { AnyOtherTab } from "../../features/rules/AnyOtherTab";
 import { type Editing, RuleList } from "../../features/rules/RuleList";
+import { SharingLine } from "../../features/rules/SharingLine";
+import { useProfiles } from "../../profiles/useProfiles";
 import { useAction } from "../../tabs/useAction";
 import { useSettings } from "../../tabs/useSettings";
 import { useClosedTabs, useTabs } from "../../tabs/useTabs";
@@ -66,6 +69,7 @@ function placeOf(edit: Edit, shared: Shared): string {
 export function RulesPage() {
   const settings = useSettings();
   const view = useTabs();
+  const profiles = useProfiles();
   const [editing, setEditing] = useState<Editing>(null);
   const closed = useClosedTabs(isEditor(editing), { optional: true });
   const { shown, run, edit } = useAction();
@@ -196,6 +200,7 @@ export function RulesPage() {
         view.status === "ready" && (
           <>
             <p className={css.lead}>If two rules disagree, the higher one wins.</p>
+            <SharingLine profiles={profiles} onRetry={() => void ask({ do: "connect" })} />
             <div data-tabs>
               <Section
                 title="Tabs"
