@@ -17,9 +17,19 @@ const network = [
   "RTCPeerConnection",
 ].map((name) => ({ name, message: "Layby makes no network requests." }));
 
-const networkImports = {
-  regex: "^(node:)?(https?|http2|tls|dgram)$|^(undici|ws|axios)$",
+const networkImportsExceptNodeHttp = {
+  regex: "^http$|^(node:)?(https|http2|tls|dgram)$|^(undici|ws|axios)$",
   message: "Layby makes no network requests.",
+};
+
+const networkImports = {
+  ...networkImportsExceptNodeHttp,
+  regex: `^node:http$|${networkImportsExceptNodeHttp.regex}`,
+};
+
+const socketImports = {
+  regex: "^(node:)?net$",
+  message: "Only peers.ts opens sockets, and only as files.",
 };
 
 // checkGlobalObject also catches globalThis.fetch and window.chrome.
@@ -80,6 +90,25 @@ export default defineConfig({
         // Playwright reads a fixture's dependencies from this pattern, so `{}` is required.
         files: ["extension/e2e/**"],
         rules: { "no-empty-pattern": "off", "no-restricted-globals": ["error", banned()] },
+      },
+      {
+        files: ["helper/src/**"],
+        rules: {
+          "no-console": ["error", { allow: ["error"] }],
+          "no-restricted-imports": refuse(chromeImports, networkImports, socketImports),
+        },
+      },
+      {
+        files: ["helper/src/peers.ts", "helper/src/peers.test.ts"],
+        rules: { "no-restricted-imports": refuse(chromeImports, networkImports) },
+      },
+      {
+        files: ["helper/e2e/**"],
+        rules: { "no-empty-pattern": "off", "no-restricted-globals": ["error", banned()] },
+      },
+      {
+        files: ["helper/e2e/page-server.ts"],
+        rules: { "no-restricted-imports": refuse(chromeImports, networkImportsExceptNodeHttp) },
       },
       {
         files: ["shared/**"],

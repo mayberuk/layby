@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Layby helper test",
+  "version": "1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtIEfWnnTtoM1CYtelvR6KmpSz54/N3WmlrWJ7B7zAKEEt591L0GVG3uhUKXvwaaoaICpB1g8pqsKoW1dwxkdVdGLq4utyaV/NVd0c9QzDiu/8uNTUwvTVTR6rNFGHxsFWmTlXUvW+e0d1p4DEthYSMw+eG/6KMNNJXILu9oGfBKlc1qHRUmjkXa0vH3D6S++8JMX2M/TcExHvT7HcdOOtlBKe3MXeAjwl/tXSzGHJ6+6AmFF+85f4IyQ778LBoRh4Ks5KU4zXaLR+T0RUtbVnBwCySV4YTcqRveRxYOmtk9YIKoi+RNrFIRLPT/0pc50Kw+p3oHN6T1t4ZqNGpoKbwIDAQAB",
+  "permissions": ["nativeMessaging", "storage", "tabs"],
+  "background": { "service_worker": "background.js" }
+}
