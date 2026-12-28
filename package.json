@@ -14,7 +14,8 @@
     "e2e": "vp run --filter @layby/extension e2e",
     "e2e:smoke": "vp run --filter @layby/extension e2e:smoke",
     "helper": "vp run --filter @layby/helper build",
-    "mocks": "vp run --filter @layby/prototype build"
+    "mocks": "vp run --filter @layby/prototype build",
+    "screens": "vp run --filter @layby/extension screens"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

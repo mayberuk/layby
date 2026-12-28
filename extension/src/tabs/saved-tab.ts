@@ -1,0 +1,94 @@
+import * as v from "valibot";
+
+export const GroupSchema = v.object({
+  id: v.number(),
+  title: v.string(),
+  color: v.string(),
+  collapsed: v.boolean(),
+});
+
+export const WhySchema = v.variant("kind", [
+  v.object({ kind: v.literal("person") }),
+  v.object({ kind: v.literal("quit") }),
+  v.object({ kind: v.literal("unused"), ms: v.number() }),
+  v.object({ kind: v.literal("duplicate") }),
+]);
+
+export const LeavingSchema = v.variant("to", [
+  v.object({ to: v.literal("closed"), why: WhySchema, closedAt: v.number() }),
+  v.object({ to: v.literal("snoozed"), until: v.number() }),
+]);
+
+const common = {
+  key: v.string(),
+  version: v.literal(1),
+  url: v.string(),
+  title: v.string(),
+  windowId: v.number(),
+  index: v.number(),
+  pinned: v.boolean(),
+  group: v.nullable(GroupSchema),
+  active: v.optional(v.boolean(), false),
+  openedAt: v.number(),
+  lastUsed: v.number(),
+  kept: v.optional(v.boolean(), false),
+  pinnedBy: v.optional(v.nullable(v.picklist(["person", "rule"])), null),
+  movedByHand: v.optional(v.boolean(), false),
+  dormant: v.optional(v.boolean(), false),
+  fromApp: v.optional(v.boolean(), false),
+  askedForCopy: v.optional(v.boolean(), false),
+};
+
+export const OpenTabSchema = v.object({
+  ...common,
+  state: v.literal("open"),
+  tabId: v.number(),
+  leaving: v.optional(v.nullable(LeavingSchema), null),
+});
+
+export const ClosedTabSchema = v.object({
+  ...common,
+  state: v.literal("closed"),
+  closedAt: v.number(),
+  why: WhySchema,
+  reopening: v.optional(v.number()),
+});
+
+export const SnoozedTabSchema = v.object({
+  ...common,
+  state: v.literal("snoozed"),
+  snoozedAt: v.number(),
+  until: v.number(),
+  reopening: v.optional(v.number()),
+});
+
+export const SavedTabSchema = v.variant("state", [
+  OpenTabSchema,
+  ClosedTabSchema,
+  SnoozedTabSchema,
+]);
+
+export type Group = v.InferOutput<typeof GroupSchema>;
+export type Why = v.InferOutput<typeof WhySchema>;
+export type Leaving = v.InferOutput<typeof LeavingSchema>;
+export type OpenTab = v.InferOutput<typeof OpenTabSchema>;
+export type ClosedTab = v.InferOutput<typeof ClosedTabSchema>;
+export type SnoozedTab = v.InferOutput<typeof SnoozedTabSchema>;
+export type SavedTab = v.InferOutput<typeof SavedTabSchema>;
+
+export const UndoSchema = v.object({
+  id: v.string(),
+  madeAt: v.number(),
+  before: v.array(SavedTabSchema),
+});
+
+export type Undo = v.InferOutput<typeof UndoSchema>;
+
+export function readSavedTab(raw: unknown): SavedTab | null {
+  try {
+    const result = v.safeParse(SavedTabSchema, raw);
+    return result.success ? result.output : null;
+  } catch {
+    return null;
+  }
+}

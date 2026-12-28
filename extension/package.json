@@ -8,7 +8,8 @@
     "dev": "wxt",
     "build": "wxt build",
     "e2e": "wxt build && playwright test -c e2e",
-    "e2e:smoke": "wxt build && playwright test -c e2e --grep @smoke"
+    "e2e:smoke": "wxt build && playwright test -c e2e --grep @smoke",
+    "screens": "vite screens"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "@wxt-dev/module-react": "^1.2.2",
+    "fake-indexeddb": "^6.2.9",
     "oxc-transform-react": "^0.164.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -1,0 +1,89 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.hit {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hit {
+  cursor: pointer;
+}
+
+button.hit:hover,
+.remove:hover {
+  background: var(--hover);
+}
+
+.icon {
+  flex: none;
+  border-radius: 4px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title,
+.detail {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.detail {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.value,
+.action {
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.action {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: var(--ink);
+}
