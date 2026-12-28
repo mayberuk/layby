@@ -33,6 +33,8 @@ Left for after version 1:
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 - Link rules can't look at the page's title yet.
 - A page that redirects itself, by script or meta refresh, is decided on the first page and can end up open in both profiles.
+- A redirecting link can end up open in both profiles when the other profile has no window and its Links switch is off. Nothing is lost.
+- When a link redirects and only the clicked address matched its rule, that rule's group, pin and time limit aren't applied in the other profile.
 - A link that works only once may fail in the other profile, because this one loaded it first. Closed tabs here keeps the page this tab showed.
 - Rarely, when Layby is busy, a page opened in the same tab just after a link can be judged in the link's place.
 

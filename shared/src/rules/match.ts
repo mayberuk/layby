@@ -76,7 +76,12 @@ const saysSomething = ({ when, then }: Rule) =>
 export function readRules(shared: Shared, linksOn = false): Rules {
   const groups = new Map(shared.groups.map((group) => [group.id, group]));
   const read = shared.rules.map((rule) => {
-    const tests = rule.conditions.map(reader);
+    const tests = rule.conditions.map((condition) =>
+      // A link is decided before its page has a title, so a later title can't change the answer.
+      rule.when === "link" && (condition.look === "title" || condition.look === "title-regex")
+        ? () => false
+        : reader(condition),
+    );
     const hits = (page: Page) =>
       tests.length > 0 &&
       (rule.any ? tests.some((test) => test(page)) : tests.every((test) => test(page)));

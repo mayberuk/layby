@@ -5,8 +5,7 @@ import type { ProfilesView } from "../../chrome/session";
 type Link = Page & { asked: string };
 
 function namedProfile({ asked, ...page }: Link, rules: Rules): string | null {
-  // Empty, because a link is decided before its page has a title, and Chrome may show another.
-  const named = (url: string) => rules.settle({ ...page, title: "", url }, ["link"]).profile;
+  const named = (url: string) => rules.settle({ ...page, url }, ["link"]).profile;
   return named(page.url) ?? named(asked);
 }
 
