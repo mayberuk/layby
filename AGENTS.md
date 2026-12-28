@@ -58,6 +58,6 @@ These apply everywhere:
 - **Follow [docs/SPEC.md](docs/SPEC.md) and the mocks.** If behaviour has to change, update the spec in the same commit, so it stays true.
 - **Save state straight away.** Chrome stops the background code after about 30 seconds idle, and anything held in memory is lost.
 - **Add a permission only with the feature that uses it.** People see each one when they install, and stores question unused ones.
-- **Make no network requests and add no tracking.** The spec promises that nothing leaves the computer. `vp check` refuses `fetch` and the like.
+- **Make no network requests and add no tracking.** The spec promises that nothing leaves the computer. `vp check` refuses `fetch` and the like everywhere except the prototype, which isn't product code.
 - **Use made-up names in mocks, tests and docs**, such as `acme.example`. This repo is public.
 - **Comment only what the code can't say**, such as a Chrome quirk or why the obvious way is wrong.

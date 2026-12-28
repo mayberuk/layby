@@ -462,6 +462,11 @@ These come from Chrome's documentation, apart from the consequences on the right
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The name typed on the first-run page** isn't used in the rest of the prototype.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
+- **The prototype gets some rarer cases on the Links screen wrong.** Build what the spec says:
+  - With link handling off, link rules do nothing at all, including their pin and group actions.
+  - Without the card, "Wrong profile?" and "already open" both show as a mark on the toolbar icon, and clicking it shows the question.
+  - If the helper isn't answering, Move leads to **Try again** and **Install it again**, whether link handling is on or off.
+  - "Command copied" appears only once the copy has worked.
 - **The line of text under the browser on the Links screen**, the demo clock, the link buttons and the "Show links when" buttons are only there to explain the prototype.
 
 ### Not drawn yet
