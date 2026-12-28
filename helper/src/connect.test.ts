@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -214,6 +215,18 @@ describe("connected helper", () => {
       stdout: `Installed in ${folder}\n`,
       stderr: "",
     });
+  });
+
+  test("a browser folder that can't be watched still gets its welcome", async () => {
+    // Searchable but not listable, so watching it is refused.
+    chmodSync(folder, 0o300);
+    try {
+      const client = profile(acme, "Default");
+      expect(await client.next()).toEqual(welcome);
+      expect(await client.stop()).toBe(0);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   });
 
   test("a rename survives leaving, returning without a mark and deleting the closed folder", async () => {

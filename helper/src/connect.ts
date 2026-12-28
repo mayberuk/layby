@@ -1,4 +1,4 @@
-import { statSync, watch } from "node:fs";
+import { statSync, watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import {
   type Expected,
@@ -169,12 +169,20 @@ async function joinProfiles(
     onMessage: fromPeer,
     onChange: changed,
   });
-  let watcher = watch(browserFolder, folderChanged);
+  // Without a watch, a removed profile is only noticed at the next change. That beats not starting.
+  function watchFolder(): FSWatcher | null {
+    try {
+      return watch(browserFolder, folderChanged).on("error", () => {});
+    } catch {
+      return null;
+    }
+  }
+  let watcher = watchFolder();
   function folderChanged(event: string, name: string | null) {
     if (event !== "rename" || (name && !knownFolders.has(name))) return;
     // Bun can merge a deletion and immediate recreation of the same folder on one watcher.
-    watcher.close();
-    watcher = watch(browserFolder, folderChanged);
+    watcher?.close();
+    watcher = watchFolder();
     changed();
   }
   last = others();
@@ -236,7 +244,7 @@ async function joinProfiles(
       }
     },
     stop() {
-      watcher.close();
+      watcher?.close();
       requests.stop();
       peers.stop();
     },
