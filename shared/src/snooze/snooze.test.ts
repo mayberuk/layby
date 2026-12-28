@@ -49,6 +49,7 @@ test.each([
   ["tonight 11pm", dec(29, 23)],
   ["tonight 8", dec(29, 20)],
   ["tonight 12", dec(30, 0)],
+  ["tonight 12am", dec(30, 0)],
   ["0:30", dec(30, 0, 30)],
   ["tomorrow 6", dec(30, 18)],
   ["tomorrow 7", dec(30, 7)],

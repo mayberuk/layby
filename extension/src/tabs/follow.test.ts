@@ -532,10 +532,10 @@ describe("a tab that came back from being snoozed", () => {
     });
   });
 
-  test("is still just back when Chrome puts it in front across a restart", () => {
+  test("stops being just back when it is in front after a restart, as it is being looked at", () => {
     const live = [liveTab(1, { active: true })];
     expect(compare({ saved: [back], live, newSession: true })).toStrictEqual({
-      put: [openTab("a", 1, { active: true, backAt: 9000 })],
+      put: [openTab("a", 1, { active: true, backAt: null })],
       remove: [],
     });
   });
