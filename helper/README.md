@@ -88,7 +88,7 @@ On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
 | `Layby/start` | The start script: `#!/bin/sh`, then `exec '<program>' connect '<browser folder>' "$@"` |
 | `Layby/v1/live/*.sock` | One for each connected profile. Made while running |
 | `Layby/v1/profiles/<id>.json` | A profile's `{ id, name, folder }`. Made while running |
-| `Layby/v1/shared.json` | The newest shared rules. Made while running |
+| `Layby/v1/shared-*.json` | The newest shared rules. Made while running |
 
 ## What it reads from Chrome's folder
 
@@ -132,7 +132,15 @@ The program is built with `bun compile --trim`, which makes it much smaller. Bun
 ## What was tried and what wasn't
 
 - **Linux:** tried with Chromium 161.
-- **macOS:** Runs on GitHub's Mac runner for every pull request.
+- **macOS:** Runs on GitHub's Mac runner for every pull request. On 28 December 2026, with macOS 26.7.3 and Chromium 161.0.8219.4, the labels were:
+
+  | Page opened by | Labels |
+  | --- | --- |
+  | Another app, browser open | `start_page`, no qualifiers |
+  | Another app, browser closed | `start_page`, no qualifiers |
+  | A click in a page | `link`, no qualifiers |
+  | A tab the extension opened | `link`, no qualifiers |
+
 - **Not tried:**
   - Google's own Chrome
   - Flatpak or Snap versions of a browser

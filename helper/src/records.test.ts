@@ -10,8 +10,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vite-plus/test";
+import { isNewer } from "@layby/shared/protocol";
+import { expect, test, vi } from "vite-plus/test";
 import { openRecords } from "./records";
+
+vi.mock("@layby/shared/protocol", async (original) => {
+  const protocol = await original<typeof import("@layby/shared/protocol")>();
+  return { ...protocol, isNewer: vi.fn(protocol.isNewer) };
+});
 
 const work = "3f2b8c1a-9d4e-4a7b-8c21-5e6f7a8b9c0d";
 const home = "7a1c9e42-2b6d-4f18-9a53-1d8e4c7b2a90";
@@ -142,7 +148,7 @@ test("the folders and files are private to this person", () => {
   expect(mode(v1(folder))).toBe(0o700);
   expect(mode(join(v1(folder), "profiles"))).toBe(0o700);
   expect(mode(record(folder, work))).toBe(0o600);
-  expect(mode(join(v1(folder), "shared.json"))).toBe(0o600);
+  expect(mode(join(v1(folder), "shared-1.json"))).toBe(0o600);
 });
 
 test("only a newer shared value replaces the one on disk", () => {
@@ -160,10 +166,21 @@ test("only a newer shared value replaces the one on disk", () => {
   expect(openRecords(folder).shared()).toEqual({ changedAt: 300, value: ["new.example"] });
 });
 
+test("an older value saved by a helper that looked too early doesn't replace a newer one", () => {
+  const folder = browser();
+  openRecords(folder).saveShared({ changedAt: 200, value: ["acme.example"] });
+
+  // Another helper compared before the newer value was written.
+  vi.mocked(isNewer).mockReturnValueOnce(true);
+  openRecords(folder).saveShared({ changedAt: 100, value: ["old.example"] });
+
+  expect(openRecords(folder).shared()).toEqual({ changedAt: 200, value: ["acme.example"] });
+});
+
 test("a broken shared file counts as none, and is replaced", () => {
   const folder = browser();
   const records = openRecords(folder);
-  writeFileSync(join(v1(folder), "shared.json"), "{ broken");
+  writeFileSync(join(v1(folder), "shared-1.json"), "{ broken");
 
   expect(records.shared()).toBeNull();
   records.saveShared({ changedAt: 1, value: "Freelance" });

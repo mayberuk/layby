@@ -89,8 +89,10 @@ test("rules changed while a profile is closed are there when it opens", async ({
   await sees(first, second, false);
 
   await first.share(after);
-  const file = join(folder, "Layby", "v1", "shared.json");
-  await poll(() => JSON.parse(readFileSync(file, "utf8")) as unknown).toEqual(after);
+  const file = join(folder, "Layby", "v1", `shared-${after.changedAt}.json`);
+  await poll(() => existsSync(file) && (JSON.parse(readFileSync(file, "utf8")) as unknown)).toEqual(
+    after,
+  );
   const reopened = await openSecond();
 
   expect((await reopened.received())[0]).toEqual({

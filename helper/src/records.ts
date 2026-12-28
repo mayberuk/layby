@@ -63,7 +63,6 @@ export function openRecords(browserFolder: string): Records {
   const layby = join(browserFolder, "Layby");
   const version = join(layby, "v1");
   const profilesFolder = join(version, "profiles");
-  const sharedFile = join(version, "shared.json");
   for (const folder of [layby, version, profilesFolder]) privateFolder(folder);
 
   const fileOf = (id: string) => join(profilesFolder, `${id}.json`);
@@ -75,7 +74,19 @@ export function openRecords(browserFolder: string): Records {
     readdirSync(profilesFolder)
       .filter((file) => file.endsWith(".json"))
       .flatMap((file) => savedAs(file.slice(0, -".json".length)) ?? []);
-  const shared = () => read(sharedFile, SharedCopySchema);
+  // One file for each version, so that two helpers saving at once can't replace a newer one.
+  const versions = () =>
+    readdirSync(version)
+      .filter((file) => file.startsWith("shared-") && file.endsWith(".json"))
+      .flatMap((file) => {
+        const copy = read(join(version, file), SharedCopySchema);
+        return copy ? [{ file, copy }] : [];
+      });
+  const shared = () =>
+    versions().reduce<SharedCopy | null>(
+      (newest, { copy }) => (isNewer(copy, newest) ? copy : newest),
+      null,
+    );
 
   return {
     profiles,
@@ -89,7 +100,11 @@ export function openRecords(browserFolder: string): Records {
       }
     },
     saveShared(copy) {
-      if (isNewer(copy, shared())) write(sharedFile, copy);
+      if (!isNewer(copy, shared())) return;
+      write(join(version, `shared-${copy.changedAt}.json`), copy);
+      for (const old of versions()) {
+        if (old.copy.changedAt < copy.changedAt) rmSync(join(version, old.file), { force: true });
+      }
     },
   };
 }
