@@ -455,6 +455,24 @@ describe("undoing a pin", () => {
     expect(await openRecord(MAIL)).toMatchObject({ pinned: true, pinnedBy: "rule" });
   });
 
+  test.each([
+    ["hadn’t moved it before", null],
+    ["had grouped it before too", "Trees"],
+  ])("leaves the tab in a group the person has put it in since, when they %s", async (_, first) => {
+    await begin([ACME, BIRCH, CEDAR]);
+    if (first) await pretend.person.group([await idOf(BIRCH)], first);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    await pretend.person.pin(await idOf(BIRCH), false);
+    await pretend.person.group([await idOf(BIRCH), await idOf(CEDAR)], "Mine");
+    const before = tabStrip();
+    expect(before).toContainEqual([BIRCH, false, "Mine"]);
+
+    expect(await undo(id)).toEqual({ ok: false, problem: "moved" });
+    expect(tabStrip()).toEqual(before);
+    expect(await openRecord(BIRCH)).toMatchObject({ movedByHand: true, moving: false });
+  });
+
   test("makes its group again when it was the only tab in it", async () => {
     await begin([ACME, { url: BIRCH, group: TREES }, CEDAR]);
     const { key } = await openRecord(BIRCH);

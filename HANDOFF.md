@@ -26,7 +26,6 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 
 Left for after version 1:
 
-- Undoing a pin after you have since put that tab in your own group.
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 

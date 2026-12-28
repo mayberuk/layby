@@ -127,7 +127,7 @@ Closing is only safe if finding is easy.
 - **(new)** The reopened page loads behind the current tab, at the end of the current window. It loads the address afresh, without restoring scroll position or back history.
 - Layby keeps the latest 10,000 closed tabs, which keeps search quick.
 - The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first.
-- **(new)** Reopening, removing and clearing each show a message with **Undo**. Undo stays with the message, for up to ten minutes, and goes when the popup closes or you search. It applies only to the latest action that offers it.
+- **(new)** Reopening, removing and clearing each show a message with **Undo**. Undo stays with the message, for up to ten minutes, and goes when the popup closes or you search. It applies only to the latest action that offers it, and does nothing to a tab you have since put in a group of your own.
 
 **Done when**
 - Any tab Layby closed can be found by a word from its title or address, and reopened.

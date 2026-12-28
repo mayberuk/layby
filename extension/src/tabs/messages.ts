@@ -16,6 +16,6 @@ export type Ask =
   | { do: "seen" }
   | { do: "undo"; id: string };
 
-export type Problem = "gone" | "dragging" | "cannot-open" | "not-saved" | "failed";
+export type Problem = "gone" | "moved" | "dragging" | "cannot-open" | "not-saved" | "failed";
 
 export type Answer = { ok: true; undo: string | null } | { ok: false; problem: Problem };

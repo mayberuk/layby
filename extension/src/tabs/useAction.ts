@@ -6,6 +6,7 @@ import type { Answer, Ask, Problem } from "./messages";
 
 const PROBLEMS: Record<Problem, string> = {
   gone: "That tab is no longer there.",
+  moved: "You’ve grouped that tab since, so it stays there.",
   dragging: "Chrome is busy while a tab is dragged. Try again.",
   "cannot-open": "Chrome won’t open this address.",
   "not-saved": "That couldn’t be saved, so nothing changed.",
@@ -69,7 +70,8 @@ export function useAction() {
     if (!answer.ok) {
       // A failed undo is kept by the background code, so it has to stay on offer.
       const sent = asked as Ask | null;
-      const retry = sent?.do === "undo" && answer.problem !== "gone" ? sent.id : null;
+      const isFinal = answer.problem === "gone" || answer.problem === "moved";
+      const retry = sent?.do === "undo" && !isFinal ? sent.id : null;
       next = { text: PROBLEMS[answer.problem], undo: retry };
     } else if (answer.undo !== null) next = { text: done, undo: answer.undo, extra };
     // An edit that changed nothing leaves the last change's Undo on offer.

@@ -57,6 +57,13 @@ export function undoFor(before: SavedTab[], now: number): Undo {
   return { id: crypto.randomUUID(), madeAt: now, before };
 }
 
+/** Whether undoing would take a tab out of a group the person has put it in since. */
+const isRegrouped = (tab: OpenTab, before: OpenTab) =>
+  tab.group !== null &&
+  tab.group.id !== before.group?.id &&
+  !tab.putIn &&
+  tab.parkedIn === undefined;
+
 const isOver = (undo: Undo) => now() - undo.madeAt >= UNDO_LASTS;
 
 /** Forgets an undo that is too old. Otherwise gives the time to call this again. */
@@ -266,6 +273,8 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
         // A tab that moved on and was closed has this key now, and stays listed.
         else if (tab && tab.url !== before.url) put.push({ ...before, key: `${before.key}:${id}` });
         else put.push(before);
+      } else if (tab?.state === "open" && isRegrouped(tab, before)) {
+        return { ok: false, problem: "moved" };
       } else if (tab?.state === "open") toPlace.push({ before, tab });
       else if (tab) toOpen.push({ before, tab });
       else return { ok: false, problem: "gone" };
