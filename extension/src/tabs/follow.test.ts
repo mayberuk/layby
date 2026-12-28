@@ -652,6 +652,11 @@ describe("telling the person's moves from Layby's", () => {
     expect(compareAll(seen).draggedGroups).toEqual([]);
   });
 
+  test("a move the records already show isn't a drag", () => {
+    const seen = { saved, live: strip(0, 1, 2, 3), moved: new Set([3]) };
+    expect(compareAll(seen).draggedGroups).toEqual([]);
+  });
+
   test("only the group that was dragged is reported", () => {
     const tree = openTab("tree", 4, { index: 3, group: TREES });
     const seen = {

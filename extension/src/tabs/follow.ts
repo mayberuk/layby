@@ -134,7 +134,10 @@ function readMoves(pairs: Map<LiveTab, OpenTab>, moved: ReadonlySet<number>) {
     const after = members.toSorted(([a], [b]) => byPlace(a, b));
     const changed = after.filter(([, record], place) => record !== before[place]?.[1]);
     for (const [tab] of changed) reordered.add(tab);
-    const isMoved = members.some(([tab, record]) => moved.has(tab.tabId) && !record.moving);
+    // Chrome's event for a move already recorded can still be waiting, so the place must differ too.
+    const isMoved = members.some(
+      ([tab, record]) => moved.has(tab.tabId) && !record.moving && byPlace(tab, record) !== 0,
+    );
     if (groupId !== undefined && isMoved && changed.length === 0) draggedGroups.push(groupId);
   }
 

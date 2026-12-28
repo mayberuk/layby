@@ -39,6 +39,13 @@ function placeFor(index: number, size: number, windowId: number, live: LiveTab[]
   return index < 0 ? last : Math.min(index, last);
 }
 
+/** Chrome also keeps each tab on its own side of where the pinned tabs end. */
+function placeForTab(index: number, { windowId, pinned }: LiveTab, live: LiveTab[]): number {
+  const pins = live.filter((tab) => tab.windowId === windowId && tab.pinned).length;
+  const place = placeFor(index, 1, windowId, live);
+  return pinned ? Math.min(place, pins - 1) : Math.max(place, pins);
+}
+
 /** The part of a step that would still change something. `free` holds the tabs it may touch. */
 function remaining(step: Step, live: LiveTab[], free: LiveTab[]): Step | null {
   switch (step.do) {
@@ -69,7 +76,7 @@ function remaining(step: Step, live: LiveTab[], free: LiveTab[]): Step | null {
     }
     case "move-tab": {
       const tab = free.find(({ tabId }) => tabId === step.tabId);
-      return tab && tab.index !== placeFor(step.index, 1, tab.windowId, live) ? step : null;
+      return tab && tab.index !== placeForTab(step.index, tab, live) ? step : null;
     }
     case "move-group": {
       const members = membersOf(step.groupId, live);
@@ -128,9 +135,12 @@ async function take(step: Step): Promise<void> {
 export async function arrange(keeper: Keeper, steps: Step[]): Promise<boolean> {
   if (steps.length === 0) return false;
   const { store } = keeper;
-  const marked = (await store.open()).filter((tab) => tab.movedByHand).map((tab) => tab.key);
+  const before = await store.open();
+  const marked = before.filter((tab) => tab.movedByHand).map((tab) => tab.key);
+  const pinned = new Set(before.filter((tab) => tab.pinned).map((tab) => tab.tabId));
+  for (const step of steps) if (step.do === "pin" && step.pinned) pinned.add(step.tabId);
   const { saved, live, draggedGroups } = await keeper.sync();
-  // What the person moved after these steps were worked out stays where they put it.
+  // What the person moved or pinned after these steps were worked out stays where they put it.
   const theirs = new Set(
     saved.filter((tab) => tab.movedByHand && !marked.includes(tab.key)).map((tab) => tab.tabId),
   );
@@ -141,7 +151,8 @@ export async function arrange(keeper: Keeper, steps: Step[]): Promise<boolean> {
     remaining(
       step,
       tabs,
-      tabs.filter(({ tabId }) => !theirs.has(tabId)),
+      // A pin makes no mark, and grouping the tab would undo it.
+      tabs.filter((tab) => !theirs.has(tab.tabId) && (!tab.pinned || pinned.has(tab.tabId))),
     );
 
   const first = wanted.findIndex((step) => rest(step, live));

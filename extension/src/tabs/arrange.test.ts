@@ -9,6 +9,7 @@ import {
 } from "vite-plus/test";
 import { ask } from "../chrome/messages";
 import { openStore } from "../chrome/store";
+import * as chromeTabs from "../chrome/tabs";
 import { type LiveTab, liveTabs } from "../chrome/tabs";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import { arrange, isDormantGroup, type Step } from "./arrange";
@@ -34,10 +35,13 @@ let answers: (boolean | string)[] = [];
 /** Pages still marked as moving once Layby had finished, which must be none. */
 let leftMoving: string[] = [];
 let beforeSteps: () => Promise<unknown> = async () => {};
+/** Every group the rounds were told the person had dragged. */
+let toldDragged: number[] = [];
 
 const arranger: Feature = {
   name: "arranger",
-  async round({ keeper }) {
+  async round({ keeper, draggedGroups }) {
+    toldDragged.push(...draggedGroups);
     const wanted = steps.splice(0);
     if (wanted.length === 0) return false;
     await beforeSteps();
@@ -60,6 +64,7 @@ beforeEach(() => {
   answers = [];
   leftMoving = [];
   beforeSteps = async () => {};
+  toldDragged = [];
 });
 afterEach(() => {
   pretend.remove();
@@ -316,6 +321,22 @@ describe("what isn't a move by the person", () => {
   });
 });
 
+test("a tab put in a group while Chrome is being asked isn't told as a dragged group", async () => {
+  await begin();
+  const dogwood = await idOf(DOGWOOD);
+  const realLiveTabs = chromeTabs.liveTabs;
+  const spy = vi.spyOn(chromeTabs, "liveTabs").mockImplementationOnce(() => {
+    // Not awaited, because settling would wait for this comparison.
+    void pretend.person.group([dogwood], "Trees");
+    return realLiveTabs();
+  });
+  await layby();
+  spy.mockRestore();
+  expect(strip()[4]).toEqual(["dogwood", "Trees"]);
+  expect(await marked()).toEqual([DOGWOOD]);
+  expect(toldDragged).toEqual([]);
+});
+
 test("ungrouping a whole group marks all its tabs", async () => {
   await begin();
   for (const url of [ACME, BIRCH, CEDAR]) await pretend.person.ungroup(await idOf(url));
@@ -336,6 +357,10 @@ describe("taking several steps", () => {
       { do: "move-tab", tabId: await idOf(BIRCH), index: 2 },
       { do: "move-tab", tabId: await idOf(ELM), index: -1 },
       { do: "move-tab", tabId: await idOf(ELM), index: 40 },
+      // Chrome keeps each tab on its own side of where the pinned tabs end.
+      { do: "move-tab", tabId: await idOf(ACME), index: 0 },
+      { do: "move-tab", tabId: await idOf(MAIL), index: 4 },
+      { do: "move-tab", tabId: await idOf(MAIL), index: -1 },
       { do: "move-group", groupId, index: 1 },
       { do: "set-group", groupId, title: "Trees", collapsed: false },
       { do: "set-group", groupId },
@@ -485,6 +510,38 @@ describe("what the person moved while the steps were worked out", () => {
     await layby({ do: "group", tabIds: [dogwood, elm], into });
     expect(strip()).toEqual([...asStarted.slice(0, 4), ["dogwood", "Trees"], ["elm", null]]);
     expect(await marked()).toEqual([ELM]);
+  });
+
+  test("a tab they pinned stays pinned, and isn't moved", async () => {
+    await begin();
+    const [dogwood, elm, into] = [await idOf(DOGWOOD), await idOf(ELM), await groupOf(ACME)];
+    beforeSteps = async () => void pretend.person.pin(dogwood, true);
+    await layby(
+      { do: "move-tab", tabId: dogwood, index: 4 },
+      { do: "group", tabIds: [dogwood, elm], into },
+    );
+    expect(strip()).toEqual([
+      ["mail", "pinned"],
+      ["dogwood", "pinned"],
+      ...asStarted.slice(1, 4),
+      ["elm", "Trees"],
+    ]);
+  });
+
+  test("a tab they pin while an earlier step is taken stays pinned", async () => {
+    await begin();
+    const [dogwood, elm, into] = [await idOf(DOGWOOD), await idOf(ELM), await groupOf(ACME)];
+    const take = chromeTabs.ungroupTabs;
+    vi.spyOn(chromeTabs, "ungroupTabs").mockImplementationOnce((ids) => {
+      void pretend.person.pin(dogwood, true);
+      return take(ids);
+    });
+    await layby(
+      { do: "ungroup", tabIds: [await idOf(CEDAR)] },
+      { do: "group", tabIds: [dogwood, elm], into },
+    );
+    expect((await live(DOGWOOD)).pinned).toBe(true);
+    expect((await live(ELM)).group?.id).toBe(into);
   });
 
   test("a group stays where they put it", async () => {
