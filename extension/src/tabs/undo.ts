@@ -28,6 +28,13 @@ type AwayTab = ClosedTab | SnoozedTab;
 type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "movedByHand" | "dormant">;
 
 const NO_MARKS: Marks = { kept: false, pinnedBy: null, movedByHand: false, dormant: false };
+/** Only these four. A whole record would also bring its state and tab id. */
+const marksOf = ({ kept, pinnedBy, movedByHand, dormant }: OpenTab): Marks => ({
+  kept,
+  pinnedBy,
+  movedByHand,
+  dormant,
+});
 
 export function undoFor(before: SavedTab[], now: number): Undo {
   return { id: crypto.randomUUID(), madeAt: now, before };
@@ -224,6 +231,8 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const tab = latest.get(before.key);
       if (before.state !== "open") {
         if (tab?.state === "open") toSendBack.push({ before, tab });
+        // A tab that moved on and was closed has this key now, and stays listed.
+        else if (tab && tab.url !== before.url) put.push({ ...before, key: `${before.key}:${id}` });
         else put.push(before);
       } else if (tab?.state === "open") toPlace.push({ before, tab });
       else if (tab) toOpen.push({ before, tab });
@@ -234,7 +243,7 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const problem = await sendBack(keeper, toSendBack, id);
       if (problem) return { ok: false, problem };
     }
-    for (const { before, tab } of toOpen) await openAgain(keeper, tab, before, before);
+    for (const { before, tab } of toOpen) await openAgain(keeper, tab, before, marksOf(before));
 
     try {
       for (const { before, tab } of toPlace) {

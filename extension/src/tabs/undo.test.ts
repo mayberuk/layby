@@ -249,6 +249,18 @@ describe("undoing a reopen", () => {
     expect(earlier?.key).not.toBe(moved?.key);
   });
 
+  test("lists both addresses when the person moved the tab and then closed it", async () => {
+    await begin([ACME]);
+    await put(birch);
+    const id = await reopened(birch);
+    await pretend.person.navigate(await idOf(BIRCH), DOGWOOD);
+    await pretend.tick(MINUTE);
+    await pretend.person.close(await idOf(DOGWOOD));
+
+    expect(await undo(id)).toEqual(done);
+    expect((await closedList()).map((tab) => tab.url)).toEqual([DOGWOOD, BIRCH]);
+  });
+
   test("puts the old reason back when the person has closed the tab since", async () => {
     await begin([ACME]);
     await put(birch);
@@ -479,6 +491,32 @@ describe("undoing a close", () => {
     expect((await live(BIRCH)).group?.id).toBe((await live(CEDAR)).group?.id);
     expect(await closedList()).toEqual([]);
     expect(await savedUndo()).toBeNull();
+  });
+
+  test("that stops once the tab is open lists it once, as open", async () => {
+    await begin([ACME, BIRCH, CEDAR]);
+    const before = await closeBirch();
+    const id = await saveUndo(before);
+    pretend.stopAt("tabs.create", "after");
+    await ask({ do: "undo", id });
+    await startAgain();
+
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`, `${CEDAR} open`]);
+    expect(await openRecord(BIRCH)).toMatchObject({ key: before.key, ...marks });
+  });
+
+  test("that stops before the tab is open keeps why and when it closed", async () => {
+    await begin([ACME, BIRCH]);
+    const before = await closeBirch();
+    const entry = closedTab(before.key, BIRCH);
+    await put(entry);
+    const id = await saveUndo(before);
+    pretend.stopAt("tabs.create", "before");
+    await ask({ do: "undo", id });
+    await startAgain();
+
+    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`]);
+    expect(await find(before.key)).toMatchObject({ why: entry.why, closedAt: entry.closedAt });
   });
 
   test("opens a snoozed tab again in its place", async () => {
