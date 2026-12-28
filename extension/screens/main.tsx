@@ -1,0 +1,99 @@
+import { createRoot } from "react-dom/client";
+import { openStore } from "../src/chrome/store";
+import { Popup } from "../src/entrypoints/popup/Popup";
+import { startBackground } from "../src/tabs/start";
+import { pretendChrome } from "../src/testing/pretend-chrome";
+import "../src/ui/base.css";
+import { NOW, type Scene, scenes } from "./scenes";
+
+const root = createRoot(document.getElementById("root")!);
+const [name = "", theme] = location.pathname.split("/").filter(Boolean);
+
+function setTheme(isDark: boolean): void {
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  // Rules found inside others are added to the end, so they're visited too.
+  for (const rule of rules) {
+    if (rule instanceof CSSGroupingRule) rules.push(...rule.cssRules);
+    if (
+      rule instanceof CSSMediaRule &&
+      rule.media.mediaText.includes("prefers-color-scheme: dark")
+    ) {
+      rule.media.mediaText = isDark ? "all" : "not all";
+    }
+  }
+}
+
+function until<T>(found: () => T | null | undefined | false): Promise<T> {
+  return new Promise((resolve) => {
+    const look = () => {
+      const result = found();
+      if (!result) return;
+      watcher.disconnect();
+      resolve(result);
+    };
+    const watcher = new MutationObserver(look);
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+    look();
+  });
+}
+
+// React ignores a value set the ordinary way.
+function typeInto(input: HTMLInputElement, text: string): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function play(scene: Scene): Promise<void> {
+  // Frames on "/" share an origin, so each scene needs channel names of its own.
+  const Channel = BroadcastChannel;
+  globalThis.BroadcastChannel = class extends Channel {
+    constructor(channel: string) {
+      super(`${location.pathname}:${channel}`);
+    }
+  };
+  const pretend = pretendChrome({ now: NOW, windows: scene.windows });
+  await pretend.start(startBackground);
+  await (await openStore()).write({ put: scene.closed });
+  await pretend.settle();
+  if (scene.unreadable) pretend.fail("database.open");
+
+  setTheme(theme === "dark");
+  document.body.style.cssText =
+    "background: var(--page); padding: 24px; min-height: 100vh; box-sizing: border-box";
+  root.render(
+    <div
+      style={{
+        width: 372,
+        margin: "0 auto",
+        overflow: "hidden",
+        borderRadius: 12,
+        boxShadow:
+          "0 14px 36px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 1px var(--line)",
+      }}
+    >
+      <Popup />
+    </div>,
+  );
+  if (scene.type) typeInto(await until(() => document.querySelector("input")), scene.type);
+  await until(() => document.querySelector("[data-popup]")?.textContent?.includes(scene.shows));
+  await document.fonts.ready;
+  document.documentElement.dataset.scene = name;
+}
+
+const scene = scenes[name];
+if (scene) {
+  void play(scene);
+} else if (name) {
+  root.render(<p>No scene at {location.pathname}.</p>);
+} else {
+  root.render(
+    Object.keys(scenes).map((each) => (
+      <section key={each} style={{ display: "flex", flexWrap: "wrap", gap: 16, padding: 16 }}>
+        {[`/${each}`, `/${each}/dark`].map((path) => (
+          <iframe key={path} src={path} title={path} width={430} height={620} />
+        ))}
+      </section>
+    )),
+  );
+}

@@ -1,0 +1,79 @@
+import { now } from "../chrome/clock";
+import { faviconUrl } from "../chrome/favicon";
+import { rememberSession, sessionKnown } from "../chrome/session";
+import { openStore, type Store } from "../chrome/store";
+import { type LiveTab, liveTabs } from "../chrome/tabs";
+import { follow } from "./follow";
+import type { ClosedTab, OpenTab, SnoozedTab } from "./saved-tab";
+
+export type Keeper = {
+  store: Store;
+  /** Keys being closed by this run of the background code. */
+  closing: Set<string>;
+  /** Runs one job at a time, in the order they were asked for. */
+  inTurn<T>(job: () => Promise<T>): Promise<T>;
+  /** Compares the records with Chrome. Only inside `inTurn`. */
+  sync(): Promise<{ saved: OpenTab[]; live: LiveTab[] }>;
+};
+
+function withoutReopening(tab: ClosedTab | SnoozedTab): ClosedTab | SnoozedTab {
+  const { reopening: _, ...rest } = tab;
+  return rest;
+}
+
+/** `restored` holds ids of tabs Chrome restored. Each is taken out once a comparison has used it. */
+export async function createKeeper(restored: Set<number> = new Set()): Promise<Keeper> {
+  const store = await openStore();
+  const closing = new Set<string>();
+  // The icon store is one of Layby's own addresses.
+  const ownPages = new URL("/", faviconUrl("")).href;
+  let isSessionKnown = await sessionKnown();
+  let isFirst = true;
+  let last: Promise<unknown> = Promise.resolve();
+
+  function inTurn<T>(job: () => Promise<T>): Promise<T> {
+    const result = last.then(job);
+    last = result.catch(() => {});
+    return result;
+  }
+
+  async function sync() {
+    const live = await liveTabs();
+    const saved = await store.open();
+    if (live.length === 0) return { saved, live };
+
+    const savedIds = new Set(saved.map((tab) => tab.tabId));
+    const unknown = live.filter((tab) => !savedIds.has(tab.tabId));
+    const away = await store.away(unknown.map((tab) => tab.url));
+    const used = live.map((tab) => tab.tabId).filter((id) => restored.has(id));
+    const { put, remove } = follow({
+      saved,
+      live,
+      away,
+      restored: new Set(used),
+      // Reloading Layby also forgets the session, but the tabs keep their ids.
+      newSession: !isSessionKnown && unknown.length === live.length,
+      closing,
+      now: now(),
+      newKey: () => crypto.randomUUID(),
+      ownPages,
+    });
+
+    if (isFirst) {
+      const back = new Set(put.map((tab) => tab.key));
+      const waiting = await store.reopening();
+      put.push(...waiting.filter((tab) => !back.has(tab.key)).map(withoutReopening));
+    }
+    const isChanged = put.length > 0 || remove.length > 0;
+    if (isChanged) await store.write({ put, remove });
+    isFirst = false;
+    for (const id of used) restored.delete(id);
+    if (!isSessionKnown) {
+      await rememberSession();
+      isSessionKnown = true;
+    }
+    return { saved: isChanged ? await store.open() : saved, live };
+  }
+
+  return { store, closing, inTurn, sync };
+}

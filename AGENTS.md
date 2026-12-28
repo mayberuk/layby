@@ -1,6 +1,6 @@
 # Layby
 
-A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md](HANDOFF.md) first. The owner approved building version 1 on 27 December 2026.
+A Chrome extension that finds and reopens tabs. Read [HANDOFF.md](HANDOFF.md) first for what's built and what's next. The owner approved building version 1 on 27 December 2026.
 
 ## Commands
 
@@ -15,6 +15,7 @@ A Chrome extension that closes, snoozes, sorts and finds tabs. Read [HANDOFF.md]
 | `vp run e2e:smoke` | The same, with only the quickest test for each feature |
 | `vp run helper` | Compiles the helper into `helper/dist` |
 | `vp run mocks` | Runs the prototype's checks, then redraws `docs/mocks` |
+| `vp run screens` | Serves the popup review screens with made-up tabs |
 
 Use `vp run dev` and `vp run build`, not `vp dev` and `vp build`. The extension framework, [WXT](https://wxt.dev), has its own build commands, and only the `run` versions call them.
 
@@ -23,20 +24,31 @@ Vite+ docs for the installed version are in `node_modules/vite-plus/docs`. Impor
 ## Where code goes
 
 ```text
-extension/src/
-  entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
-  features/      one folder per feature: closing, snooze, rules, order, links, closed-tabs
-  ui/            shared controls, and the colours in tokens.css
-  chrome/        the only code that calls Chrome
-helper/          the program that connects Chrome profiles
-shared/          rule matching, snooze times, message types
-docs/prototype/  source of the mocks. Not product code
+extension/
+  src/
+    entrypoints/            thin entry files for the background, popup/ and rules/
+    features/               closed-tabs/, open-tabs/ and search/
+    tabs/                   saved tab records, comparison with Chrome, actions and undo
+    ui/                     shared controls and the colours in tokens.css
+    chrome/                 calls to Chrome
+    testing/                the pretend Chrome and checks run against both browsers
+  e2e/                      browser tests and fixtures
+  public/icon/              bundled toolbar icons
+  screens/                  popup review screens
+helper/src/                 the program that connects Chrome profiles
+shared/src/                 settings and other code shared with the helper
+docs/                       spec, decisions and design
+  prototype/                source of the clickable prototype
+  mocks/                    generated prototype pages and images
+.claude/rules/              instructions for each kind of change
+.claude/docs/               testing guide
+.github/workflows/          checks run by GitHub
 ```
 
 `vp check` enforces these. The owner's earlier extensions became hard to follow, and this is what prevents it.
 
 - Only `extension/src/chrome/` and `entrypoints/background.ts` call Chrome, so features can be tested without a browser.
-- A feature never imports from another feature, so each can be changed or removed alone. Shared code goes in `ui/` or `shared/`.
+- A feature never imports from another feature, so each can be changed or removed alone. Shared tab code lives in `tabs/`, shared controls in `ui/`, and code used by both the extension and helper in `shared/`.
 - `shared/` is plain TypeScript with no Chrome, React or Bun, because the extension and the helper both run it.
 
 ## Rules
@@ -46,7 +58,7 @@ Read the one that covers what you're changing. Claude Code loads them by itself.
 | Changing | Read |
 | --- | --- |
 | `extension/src/chrome/`, the background file or the manifest | [chrome-api.md](.claude/rules/chrome-api.md) |
-| `extension/src/features/` or `shared/` | [logic.md](.claude/rules/logic.md) |
+| `extension/src/features/`, `extension/src/tabs/` or `shared/` | [logic.md](.claude/rules/logic.md) |
 | A screen, style or label | [interface.md](.claude/rules/interface.md) |
 | Any test | [testing.md](.claude/rules/testing.md), and [TESTING.md](.claude/docs/TESTING.md) for which kind and when |
 | `helper/` | [helper.md](.claude/rules/helper.md) |

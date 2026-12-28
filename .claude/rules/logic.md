@@ -1,6 +1,7 @@
 ---
 paths:
   - "extension/src/features/**"
+  - "extension/src/tabs/**"
   - "shared/src/**"
 ---
 
@@ -11,7 +12,7 @@ Closing the wrong tab is the worst thing Layby can do. Decisions stay plain func
 ## Always
 
 - Write each decision as a function from data to a result, and pass `now` in. The caller does the work in Chrome.
-- Save a tab to Closed tabs, and wait for that to finish, before closing it. If saving fails, leave the tab open.
+- Close tabs only through `closeTabs`, which saves why a tab is leaving before it closes. If saving fails, leave the tab open.
 - Check that a tab may close at the moment of closing, not only when its timer was set. [The spec](../../docs/SPEC.md#2-automatic-closing) lists the tabs that never close.
 - Check stored data and helper messages with Valibot's `safeParse`. An older version may have written them, so on failure keep the raw value and carry on with defaults.
 - Settle each action on its own when rules overlap: the highest matching rule that sets that action wins.

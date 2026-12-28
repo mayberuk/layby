@@ -2,7 +2,7 @@
 
 <img src="logo.svg" alt="Layby logo" width="64">
 
-Status: draft for version 1, written 27 December 2026. Building was approved the same day. No features are built yet. The mocks are a clickable prototype with made-up tabs.
+This draft covers version 1, approved for building on 27 December 2026. The mocks are a clickable prototype with made-up tabs. [What works now](../HANDOFF.md#what-works-now)
 
 **Try it first:** [open the full prototype](mocks/index.html). It has three screens (Tabs, Links, Rules), a dark mode switch, and a demo clock for skipping ahead. GitHub shows these pages as code, so clone the repo and open them in a browser.
 
@@ -51,7 +51,17 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 
 [Open this mock](mocks/index.html) · [Dark mode](mocks/dark.html) · [Move to another profile](mocks/move.html)
 
-Clicking the toolbar icon opens the popup. From top to bottom it shows:
+Clicking the toolbar icon opens the popup.
+
+**Before automatic closing ships**
+
+- The popup shows search, the current tab with a button to pin or unpin it, and **Closed tabs** with a count.
+- **(new)** Other open tabs from normal windows in this profile appear under **Recently used**, newest first. Each row shows how long ago the tab was used, or **Pinned**. Clicking a row switches to that tab.
+- Pinning and unpinning show a short message with **Undo**. If Layby can't read the tabs, the popup offers **Try again**. [Finding closed tabs and Undo](#3-finding-closed-tabs)
+
+**With automatic closing and the other version 1 features**
+
+From top to bottom, the popup shows the following.
 
 1. **Search**, for any tab, open or closed.
 2. **The current tab**, its group, when it closes, and a link to **Edit rule** or **Make a rule**.
@@ -68,11 +78,11 @@ Clicking the toolbar icon opens the popup. From top to bottom it shows:
 
 Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. Clicking a row goes to that tab.
 
-Pinning, snoozing, moving and reopening each show a short message with **Undo**.
+Snoozing and moving also show a short message with **Undo**.
 
 Move needs the helper. Without it, Move says so and links to the Links section of the Rules page.
 
-**Keyboard:** Alt+S opens Snooze. In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back.
+In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back. Once Snooze ships, Alt+S will open it.
 
 **Done when**
 - Opening the popup shows every open tab in this profile once, in the right section.
@@ -93,7 +103,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - Pinned and kept tabs never close. Neither does the tab you're on, or your last open tab.
 - If a rule change makes a tab overdue, it still gets 15 minutes.
 - Time counts by the clock, including nights and weekends. After Chrome starts or the computer wakes, overdue tabs get **2 hours**, so you never return to tabs vanishing at once.
-- Tabs playing sound are left alone. **(new)** So are incognito windows.
+- Tabs playing sound are left alone.
 
 **Done when**
 - A tab past its limit closes within a minute and appears in Closed tabs with the reason.
@@ -110,13 +120,16 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 
 Closing is only safe if finding is easy, so this ships before automatic closing does.
 
-- Search covers the title, address and group of open, dormant, snoozed and closed tabs. Each result says which it is, and the matching text is highlighted.
-- The Closed tabs list shows the newest first and says why each one closed, such as "Unused for 3 days" or "Same address as another tab".
-- Clicking a closed tab opens it again, and rules then apply as usual.
-- Tabs you close yourself are listed too.
+- Search covers the title, address and group name of open and closed tabs. Open results come first. Each result says whether it is open or closed, and matches in the title and address are highlighted. Dormant and snoozed tabs join search when those features ship.
+- **(new)** When you type several words, all must match. They can appear in any order and in different fields.
+- The Closed tabs list shows the newest first. Tabs you close yourself say "Closed by you". When automatic closing ships, the list will also show reasons such as "Unused for 3 days" or "Same address as another tab".
+- **(new)** Tabs that were open when Chrome quit and didn't come back say "Open when Chrome quit".
+- **(new)** Blank pages, new-tab pages and Layby's own pages stay out of the closed list.
+- Clicking a closed tab opens it again. Once rules ship, they apply to the reopened tab.
+- **(new)** The reopened page loads behind the current tab, at the end of the current window. It loads the address afresh, without restoring scroll position or back history.
 - Layby keeps the latest 10,000 closed tabs, which keeps search quick.
-- The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first, and both can be undone.
-- **(new)** Reopening loads the address again. It doesn't restore scroll position or back history.
+- The cross on a row removes that tab from the list, and **Clear all** empties it. Neither asks first.
+- **(new)** Reopening, removing and clearing each show a message with **Undo**. Undo stays with the message, for up to ten minutes, and goes when the popup closes or you search. It applies only to the latest action that offers it.
 
 **Done when**
 - Any tab Layby closed can be found by a word from its title or address, and reopened.
@@ -386,7 +399,7 @@ An open-source extension, [Tabstack](https://github.com/Ruyven/tabstack), descri
 
 | Data | Where |
 | --- | --- |
-| Open, snoozed and closed tabs | In that profile only |
+| Open, snoozed and closed tabs | In IndexedDB through `idb`, in that profile only |
 | Rules, groups, order and time limits | Shared by all profiles through the helper. Each keeps its own copy, so it works without the helper |
 
 macOS and Linux come first.
@@ -401,9 +414,8 @@ macOS and Linux come first.
 | Interface | React with React Compiler |
 | Controls | Base UI, styled with CSS Modules from the mocks' colours and sizes |
 | Icons and font | `lucide-react` and Hanken Grotesk, bundled in |
-| Live tab data | A small store on React's `useSyncExternalStore`, fed by Chrome's tab events |
+| Live tab data | A small store on React's `useSyncExternalStore`, refreshed when saved records change |
 | Rules and settings | Chrome's extension storage, checked with Valibot |
-| Closed tabs | IndexedDB through `idb`, so adding one doesn't rewrite the whole list |
 | Search, snooze times and dragging | Our own code, starting from the prototype |
 | Tests in a real browser | Playwright with Chromium |
 | Helper | Runs on Bun, compiled to a single file and installed with Homebrew |
@@ -423,7 +435,8 @@ layby/
   extension/
     src/
       entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
-      features/      one folder per feature: closing, snooze, rules, order, links, closed-tabs
+      features/      open tabs, closed tabs and search
+      tabs/          saved tab records, comparison with Chrome, actions and undo
       ui/            shared buttons, dropdowns and colours
       chrome/        the only code that calls Chrome
   helper/            the program that connects profiles
@@ -432,33 +445,41 @@ layby/
 
 Three rules keep it tidy, and `vp check` enforces them:
 - Only `chrome/` calls Chrome. The background file in `entrypoints/` is the one exception.
-- A feature never imports from another feature. Shared code moves to `shared/` or `ui/`.
+- A feature never imports from another feature. Shared code moves to `shared/`, `ui/` or `tabs/`.
 - `shared/` stays plain TypeScript, so it can be tested without a browser.
 
 ### What Chrome allows
 
 | Fact | What it means for Layby |
 | --- | --- |
-| Chrome records when each tab was last active, from Chrome 121 | Used to work out how long a tab has been unused. That makes Chrome 121 the minimum |
+| Chrome 121 added `lastAccessed`. It records when you switched to a tab. A restart resets it for tabs you opened in the background and never visited | Chrome 121 is the minimum. Layby uses Chrome's time for new records and saves its own last-used time from then on |
 | An extension's background code stops after about 30 seconds idle | Everything must be saved straight away, never held in memory |
 | Timers can be lost when Chrome restarts | Layby sets them again on every start |
 | Timers can run every 30 seconds at most | Closing and snoozing are accurate to about a minute |
-| Changes to tabs fail while you're dragging one | Layby tries again once the drag ends |
+| Changes to tabs fail while you're dragging one | The popup says to try again once the drag ends |
+| Closing a page with unsaved text can make Chrome switch to it and ask "Leave site?" | The close stays pending until you answer |
 
-These come from Chrome's documentation, apart from the consequences on the right.
+See [what the restart experiment showed](DECISIONS.md#what-the-restart-experiment-showed).
 
 **Why the card is inside the page:** both ways were tested in Chromium 161 on Linux. When an extension opens its own toolbar popup, the popup takes the keyboard, and it closes as soon as you click the page. A card inside the page did neither.
 
 ### Permissions and privacy
 
-- Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to the helper.
-- **Access to web pages is asked for only when you turn on link handling.** The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
+- Layby asks to see tab titles and addresses, manage tab groups, store data and set timers.
+- **(new)** The `favicon` permission lets Layby show page icons from Chrome's own store without making network requests.
+- **(new)** Layby is off in incognito windows. It only records tabs in normal windows.
+- Nothing leaves your computer. There's no account, server or usage tracking.
+
+When the helper and link handling ship, the following will apply.
+
+- Layby will need permission to talk to the helper.
+- **Layby will ask for access to web pages only when you turn on link handling.** The card needs it. Chrome will describe it as being able to read and change your data on all websites, so the screen that asks should say plainly what it's for.
 - Layby adds the card to a page only when it has something to ask. Nothing runs on other pages.
 - If you say no, tab rules, snoozing and closing all still work. Link rules still work too, and questions appear as a mark on the toolbar icon.
-- Nothing leaves your computer. There's no account, server or usage tracking.
 
 ## Differences from the mocks
 
+- The [popup before automatic closing](#1-the-popup) shows what you used recently. The mock shows when tabs will close.
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The name typed on the first-run page** isn't used in the rest of the prototype.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.

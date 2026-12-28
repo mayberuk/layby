@@ -1,8 +1,8 @@
 # Decisions
 
-What was chosen, why, and what was turned down. All of it dates from 27 December 2026, when the design was worked out with the owner through prototypes.
+What was chosen, why, and what was turned down. The product design was worked out with the owner through prototypes on 27 December 2026.
 
-**Who decided** matters. "Owner" means settled, so don't reopen it without a new reason. "Suggested" means the design agent chose it and the owner hasn't objected, so it can change more freely. An empty "Turned down" means no real alternative was weighed up.
+**Who decided** matters. "Owner" means the owner settled it. "Suggested" means the owner hasn't confirmed it. An empty "Turned down" means no real alternative was weighed up.
 
 ## Product
 
@@ -63,9 +63,12 @@ What was chosen, why, and what was turned down. All of it dates from 27 December
 | The linter refuses network calls such as `fetch` | Layby promises that nothing leaves the computer | | Suggested |
 | **React** with React Compiler | It removes most hand-written performance code. It built and ran in the trial | | Owner |
 | **Base UI** with CSS Modules | It handles the hard parts of dropdowns and focus, and has no look of its own to fight | Writing every control ourselves | Suggested |
-| A small store for live tabs | Chrome already sends an event for every change | TanStack Query, which is built for fetching from servers | Suggested |
+| A small store for the popup | It can read saved tabs and refresh the view when the records change | TanStack Query, which is built for fetching from servers | Suggested |
 | **Valibot** for stored data and messages | It checks data that the helper or an older version wrote | | Suggested |
-| **IndexedDB** through `idb` for closed tabs | Adding one doesn't rewrite a list of 10,000 | Chrome's extension storage, which still holds rules and settings | Suggested |
+| **One IndexedDB record per tab** with a state of open, closed or snoozed | One stable key follows the tab. A state change keeps it in one list, and a database change and its undo can share a transaction | Separate lists for each state | Suggested |
+| Compare saved tabs with Chrome after tab events and on startup | One comparison handles usual changes, missed events and restarts. An empty or failed query leaves the records alone | Update each record from the event alone. Quit events are incomplete | Suggested |
+| Save Layby's own last-used time | The elapsed time survives a restart | Use Chrome's `lastAccessed` for every update. See [what Chrome allows](SPEC.md#what-chrome-allows) | Suggested |
+| Use Chrome's own icon store | The popup gets an icon locally, including a default for unknown pages | Load each site's icon over the network | Suggested |
 | Our own search, snooze parsing and dragging | Small, and already working in the prototype | dnd-kit for dragging, which was tried | Suggested |
 | **Playwright** with Chromium | It can load an extension | | Suggested |
 
@@ -82,6 +85,19 @@ Throwaway code, run on Linux in Chromium 161.
 | Card inside the page | Typing stayed in the page, and the card survived clicks |
 
 **Not tried:** macOS, Windows, asking for page access while running, and the helper with more than one real profile.
+
+### What the restart experiment showed
+
+A throwaway extension ran in clean profiles in Chromium 161.0.8219.4 on Linux on 27 December 2026.
+
+| Tried | What Chrome did |
+| --- | --- |
+| Close the last window | Removal events arrived, but a tab query was already empty |
+| Quit normally or kill the browser process | A normal quit gave incomplete removal events and tab calls failed during shutdown. Killing the process gave no events. Saved rows survived both counted forced-quit runs |
+| Restart with session restore | Tabs were back on the first query with new IDs. Groups and pins stayed. [Last-used times](SPEC.md#what-chrome-allows) could change |
+| Restart without session restore | Pinned tabs still came back after a normal quit. None came back after a forced quit |
+
+The trial didn't cover macOS, a real tab drag or Chrome's "Restore pages?" prompt.
 
 ### What the link experiment showed
 

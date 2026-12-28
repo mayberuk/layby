@@ -1,0 +1,46 @@
+.message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 8px 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13.5px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* A title can be a whole address, which would push Undo out of the popup. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.undo {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  /* The padding keeps the focus ring off the letters; the margin keeps the text in place. */
+  margin: -2px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The usual outline colour is too faint on the dark bar. */
+.undo:focus-visible {
+  outline-color: currentColor;
+}

@@ -2,11 +2,11 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-A Chrome extension that looks after your tabs so you don't have to. Tabs you stop using close by themselves and can be found again. Snoozed tabs come back when you need them. Rules sort the rest, and links from other apps open in the right Chrome profile.
+Layby is a Chrome extension that shows your open tabs, remembers closed tabs and lets you find and reopen them. Automatic closing, snooze, rules and link handling are planned for version 1.
 
 ![The Layby popup, listing tabs by when they close](docs/mocks/tabs.png)
 
-**Status:** designed, not built. The extension loads and shows its name, and nothing more. The picture is from a clickable prototype.
+The picture is from the clickable prototype.
 
 | Read | For |
 | --- | --- |

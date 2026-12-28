@@ -1,0 +1,136 @@
+import { type Changed, onChanged } from "../chrome/changes";
+import { ask } from "../chrome/messages";
+import { openStore, type Store } from "../chrome/store";
+import { currentTabId } from "../chrome/tabs";
+import type { ClosedTab } from "./saved-tab";
+import type { TabsView } from "./useTabs";
+
+export type LiveTabs = {
+  subscribe: (listener: () => void) => () => void;
+  /** As `subscribe`, and keeps the closed list read for as long as it lasts. */
+  subscribeClosed: (listener: () => void) => () => void;
+  view: () => TabsView;
+  closed: () => ClosedTab[] | null;
+};
+
+// Chrome can leave a call unanswered, which would leave the popup loading for good.
+const GIVE_UP_MS = 5_000;
+
+function answered<T>(call: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Chrome gave no answer.")), GIVE_UP_MS);
+    void call.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+export function createLiveTabs(): LiveTabs {
+  const listeners = new Set<() => void>();
+  const stale = new Set<Changed>();
+  let view: TabsView = { status: "loading" };
+  let closed: ClosedTab[] | null = null;
+  let wanting = 0;
+  let isReading = false;
+  let hasRetried = false;
+  let store: Store | null = null;
+  let looked = Promise.resolve(true);
+  let stopListening: (() => void) | null = null;
+
+  function publish(): void {
+    for (const listener of listeners) listener();
+  }
+
+  function reread(...changed: Changed[]): void {
+    for (const each of changed) stale.add(each);
+    void read();
+  }
+
+  // Asks the background code to record the tabs Chrome has now.
+  function look(): void {
+    looked = ask({ do: "look" }).then((answer) => answer.ok);
+  }
+
+  function retry(): void {
+    view = { status: "loading" };
+    publish();
+    look();
+    reread("open", "closed");
+  }
+
+  // Returns what it read, so that a read already given up on changes nothing.
+  async function readOnce(changed: ReadonlySet<Changed>) {
+    const records = (store ??= await openStore());
+    const known = view.status === "ready" ? view : null;
+    // Older records would otherwise pass for the tabs Chrome has now.
+    if (!known && !(await looked)) throw new Error("Chrome's tabs couldn't be recorded.");
+    const [open, current] =
+      !known || changed.has("open")
+        ? await Promise.all([records.open(), currentTabId()])
+        : [known.open, known.currentTabId];
+    let closedCount = known?.closedCount ?? 0;
+    let list: ClosedTab[] | null = null;
+    if (!known || changed.has("closed")) {
+      if (wanting > 0) list = await records.closed();
+      closedCount = list?.length ?? (await records.closedCount());
+    }
+    const next: TabsView = { status: "ready", open, closedCount, currentTabId: current };
+    return { next, list };
+  }
+
+  // One read at a time, so an older answer can't replace a newer one.
+  async function read(): Promise<void> {
+    if (isReading) return;
+    isReading = true;
+    while (stale.size > 0) {
+      const changed = new Set(stale);
+      stale.clear();
+      try {
+        const { next, list } = await answered(readOnce(changed));
+        view = next;
+        hasRetried = false;
+        if (list && wanting > 0) closed = list;
+      } catch (error) {
+        console.warn("Layby couldn't read its records.", error);
+        // The connection may have closed for good, so the next read opens a new one.
+        store = null;
+        // A failed refresh keeps what's on screen, and is tried once more so its change isn't lost.
+        if (view.status === "ready" && (wanting === 0 || closed)) {
+          if (!hasRetried) for (const each of changed) stale.add(each);
+          hasRetried = !hasRetried;
+          continue;
+        }
+        view = { status: "failed", retry };
+      }
+      publish();
+    }
+    isReading = false;
+  }
+
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    if (!stopListening) {
+      stopListening = onChanged((changed) => reread(changed));
+      look();
+      reread("open", "closed");
+    }
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size > 0) return;
+      stopListening?.();
+      stopListening = null;
+    };
+  }
+
+  function subscribeClosed(listener: () => void): () => void {
+    const wasListening = stopListening !== null;
+    wanting++;
+    const unsubscribe = subscribe(listener);
+    if (wasListening) reread("closed");
+    return () => {
+      unsubscribe();
+      wanting--;
+      if (wanting === 0) closed = null;
+    };
+  }
+
+  return { subscribe, subscribeClosed, view: () => view, closed: () => closed };
+}
