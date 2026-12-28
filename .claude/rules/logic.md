@@ -1,6 +1,7 @@
 ---
 paths:
   - "extension/src/features/**"
+  - "extension/src/profiles/**"
   - "extension/src/tabs/**"
   - "shared/src/**"
 ---
@@ -17,6 +18,7 @@ Closing the wrong tab is the worst thing Layby can do. Decisions stay plain func
 - Check stored data and helper messages with Valibot's `safeParse`. An older version may have written them, so on failure keep the raw value and carry on with defaults.
 - Settle each action on its own when rules overlap: the highest matching rule that sets that action wins.
 - Give every action that changes tabs, rules or closed tabs a way to undo it.
+- Save shared settings inside `keeper.inTurn`, through `saveShared` for a change made here, which also sends it, or `saveArrived` for another profile's.
 
 ## Never
 

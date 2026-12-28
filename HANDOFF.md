@@ -1,6 +1,6 @@
 # Handoff
 
-The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs and snooze are built. The helper and links are next. The owner approved building all of version 1 on 27 December 2026.
+The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs and snooze are built, and the helper shares rules between profiles. Move and links are next. The owner approved building all of version 1 on 27 December 2026.
 
 ## Read in this order
 
@@ -19,7 +19,8 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 - The Rules page writes rules that group, pin, place and time tabs, and sets the tab order. [Rules](docs/SPEC.md#5-rules)
 - Unused tabs go dormant and then close. Closing an overdue page doesn't ask first, so **text typed in it is lost**. [Automatic closing](docs/SPEC.md#2-automatic-closing)
 - Snooze takes typed times or the week grid, and Alt+S opens it. [Snooze](docs/SPEC.md#4-snooze)
-- **Not built:** Move, link rules, "Wrong profile?", duplicates, first run, suggestions and snoozing until a pipeline finishes. Rules aren't shared between profiles yet, and the helper is a stub.
+- Rules are shared between profiles once the helper is installed, and one line on the Rules page says whether they are. [Sharing](docs/SPEC.md#sharing-between-profiles) and [how to set it up](README.md#share-rules-between-profiles)
+- **Not built:** Move, link rules, "Wrong profile?", duplicates, first run, suggestions and snoozing until a pipeline finishes.
 - GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
 
 ### What wasn't done
@@ -32,16 +33,19 @@ Left for after version 1:
 
 ### Review the screens
 
-Run `vp run screens` to see each scene in light and dark. Open one on its own, such as `/tabs`, `/snooze`, `/back`, `/first-week`, `/search`, `/closed`, `/rules`, `/rule-editor`, `/rule-new`, `/rule-pin`, `/rules-empty` or `/rules-long`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
+Run `vp run screens` to see each scene in light and dark. Open one on its own, such as `/tabs`, `/snooze`, `/back`, `/first-week`, `/search`, `/closed`, `/rules`, `/rules-shared`, `/rules-alone`, `/rules-not-answering`, `/rule-editor`, `/rule-new`, `/rule-pin`, `/rules-empty` or `/rules-long`. Add `/dark` for dark mode. [Review page](http://127.0.0.1:5178/)
 
 ### What's covered
 
 Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, and closing a page with typed text without a question. [Browser tests](extension/e2e)
 
+One [two-profile test](extension/e2e/profiles.spec.ts) runs the real helper: two profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. It runs in Chromium on Linux. GitHub's Mac job tests the helper, not the extension.
+
 ### What wasn't tested
 
 - A real sleep and wake. A person has to: set "Any other tab" to close after 20 minutes, leave two tabs, sleep the computer for half an hour, and check neither closes in the first few minutes after waking. Use a copy whose install date is set back, or the first week hides it.
 - macOS and Windows.
+- Sharing in Google's own Chrome, or in the extension on macOS. Before relying on it, install the helper, change a rule in one of your profiles and check another.
 - Pressing Alt+S. Tests can't press a browser shortcut.
 - Pressing a tab in an open Dormant group with a real pointer. Chrome should refuse changes while the button is down, and the tab should leave about a second later.
 - A real tab drag against the built extension. The [throwaway experiment](docs/DECISIONS.md#what-the-closing-and-moving-experiment-showed) used a real pointer, and the flow tests simulate the refusal.
@@ -65,7 +69,7 @@ It does now, and loses any text typed in it. The owner hasn't confirmed this. Th
 
 ### 3. Draw one more screen
 
-Renaming a profile after the first run isn't drawn. The first week's list was built without a mock, so the owner hasn't seen it.
+Renaming a profile after the first run isn't drawn. The first week's list and the Rules page's sharing line were built without a mock, so the owner hasn't seen them.
 
 To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its state to the list in [docs/prototype/build.ts](docs/prototype/build.ts), and run `vp run mocks`. Then link it from the spec. Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
 
@@ -77,15 +81,16 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 
 ## Building the rest
 
-Next are the helper, then Move, link rules, "Wrong profile?" and already-open links. [Build order](docs/SPEC.md#build-order)
+Next are Move, link rules, "Wrong profile?" and already-open links. [Build order](docs/SPEC.md#build-order). The helper already takes `open`, `expect` and `rename` [messages](shared/src/protocol/messages.ts), which the extension doesn't send or act on yet.
 
 **Sharing rules** ([settings](shared/src/settings.ts)):
 
-- The whole value with the later `changedAt` wins. Send `{ changedAt, value }` through the helper, or nothing while `changedAt` is 0.
-- On arrival, check `value` with `SharedSchema` and ignore one that can't be read.
+- [profiles.ts](extension/src/profiles/profiles.ts) talks to the helper. [sharing.ts](extension/src/profiles/sharing.ts) decides what to send and what to keep.
+- The whole value with the later `changedAt` wins. Nothing is sent while `changedAt` is 0, and an arriving value that fails `SharedSchema` is ignored.
+- `members` lists the profiles whose rules are in a value. If an arriving one misses any of this profile's, [`joinShared`](shared/src/rules/join.ts) joins the two and the result is sent back.
 - The install date, a profile's name, tabs, when the computer woke and whether link handling is on stay in their profile.
 - Add a field with `v.optional(schema, default)`.
-- Pages change settings with an `Edit` through [`applyEdit`](shared/src/rules/edit.ts). Everything is saved through [`saveShared`](extension/src/tabs/shared.ts), inside `keeper.inTurn`. For another profile's value, pass `null` for undo, then run the rounds. It counts as an edit, so nothing closes for 15 minutes.
+- Pages change settings with an `Edit` through [`applyEdit`](shared/src/rules/edit.ts). Edits made here are saved and sent through [`saveShared`](extension/src/tabs/shared.ts), and another profile's value through `saveArrived`, both inside `keeper.inTurn`. Either counts as an edit, so nothing closes for 15 minutes.
 - `settle(page, ["link", "tab"])` checks link rules first.
 
 **Snooze:** `until` is always a time. [`bringBack`](extension/src/features/snooze/bring-back.ts) is the one way a snoozed tab returns. To end a snooze some other way, add an optional `waitsFor` to `SnoozedTabSchema` and to the snoozed half of `LeavingSchema`. `until` is then the latest time it comes back.
@@ -98,7 +103,6 @@ Also:
 
 - Save state as you go and set timers again on startup. Chrome can stop the background code when it's idle. [Chrome rules](.claude/rules/chrome-api.md)
 - The prototype keeps everything in memory and uses a pretend clock. Use its behaviour and wording as a guide.
-- Plan a helper test with more than one real profile. The trial used one. [Trial results](docs/DECISIONS.md#what-the-trial-builds-showed)
 
 [Testing guide](.claude/docs/TESTING.md)
 

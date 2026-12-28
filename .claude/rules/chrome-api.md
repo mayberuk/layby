@@ -18,6 +18,8 @@ Chrome stops the background code after about 30 seconds idle and starts it again
 - Draw no conclusion from an empty or refused tab query.
 - Expect a tab or window to be gone by the time you act on it. Treat that as normal, not as an error.
 - When Chrome refuses a tab change because someone is dragging, try again after the drag. Don't drop the change.
+- Expect the helper to be missing, stopped or silent. Everything but sharing has to work without it.
+- Read the helper's messages with `readFromHelper`, and never log one. It can hold addresses, titles and rules.
 - To spot a link from another app, check for `transitionType` `start_page` without the `forward_back` qualifier. [The experiment](../../docs/DECISIONS.md#what-the-link-experiment-showed) shows why `openerTabId` and history don't work.
 
 ## Never
