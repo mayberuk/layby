@@ -88,6 +88,8 @@ In the popup, the arrow keys move through the list, Enter opens the first search
 
 A tab closes when it hasn't been used for its time limit. "Used" means you were looking at it, or **(new)** it was playing sound.
 
+- **(new)** Bringing a closed tab or window back counts as using its tabs. Tabs back within 2 minutes keep their time, so that restoring pages as Chrome starts doesn't reset it.
+- **(new)** A tab in front when Chrome quit was in use until then, even if another is in front after the restart.
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.

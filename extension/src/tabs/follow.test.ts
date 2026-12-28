@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { LiveTab } from "../chrome/tabs";
 import { follow, type Seen } from "./follow";
-import type { ClosedTab, Leaving, OpenTab, SnoozedTab } from "./saved-tab";
+import type { ClosedTab, Leaving, OpenTab, SavedTab, SnoozedTab } from "./saved-tab";
 
 const NOW = 50_000;
 const OWN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
@@ -190,10 +190,18 @@ describe("matching records with tabs in a new session", () => {
     });
   });
 
-  test("a tab in front at quit that comes back behind keeps when it was last used", () => {
+  test("a tab in front at quit that comes back behind counts as used until then", () => {
     const saved = [openTab("a", 1, { active: true })];
     expect(compare({ saved, live: [liveTab(11)], newSession })).toStrictEqual({
-      put: [openTab("a", 11)],
+      put: [openTab("a", 11, { lastUsed: NOW })],
+      remove: [],
+    });
+  });
+
+  test("a tab that Chrome puts in front keeps when it was last used", () => {
+    const live = [liveTab(11, { active: true })];
+    expect(compare({ saved: [openTab("a", 1)], live, newSession })).toStrictEqual({
+      put: [openTab("a", 11, { active: true })],
       remove: [],
     });
   });
@@ -313,11 +321,32 @@ describe("taking back a tab that was away", () => {
     ]);
   });
 
-  test("a tab closed and restored between two comparisons was never away", () => {
+  const MINUTES = 60_000;
+
+  test.each<[string, SavedTab, number]>([
+    ["closed for 2 minutes keeps", closedTab("a"), 2000],
+    ["closed for longer has a new", closedTab("a", { closedAt: 2999 }), 3000 + 2 * MINUTES],
+    ["snoozed for 2 minutes keeps", snoozedTab("a"), 2000],
+    ["snoozed for longer has a new", snoozedTab("a", { snoozedAt: 2999 }), 3000 + 2 * MINUTES],
+  ])("a tab %s last use", (_, away, lastUsed) => {
+    const now = 3000 + 2 * MINUTES;
+    const { put } = compare({ away: [away as ClosedTab], live, now, restored: new Set([5]) });
+    expect(put).toStrictEqual([openTab("a", 5, { lastUsed })]);
+  });
+
+  test("a restart doesn't count as use for a tab closed long before it", () => {
+    const now = 3000 + 60 * MINUTES;
+    expect(compare({ away: [closedTab("a")], live, now, newSession: true }).put).toStrictEqual([
+      openTab("a", 5),
+    ]);
+  });
+
+  // Nothing is recorded while Chrome has no window, so it may have been away for days.
+  test("a tab gone and restored between two comparisons keeps its record, and was used now", () => {
     const back = liveTab(5, { windowId: 2 });
     const seen = { saved: [openTab("a", 1)], live: [back], restored: new Set([5]) };
     expect(compare({ ...seen, away: [closedTab("older")] })).toStrictEqual({
-      put: [openTab("a", 5, { windowId: 2 })],
+      put: [openTab("a", 5, { windowId: 2, lastUsed: NOW })],
       remove: [],
     });
   });

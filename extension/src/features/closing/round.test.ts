@@ -208,7 +208,47 @@ describe("a tab past its limit", () => {
   });
 });
 
+describe("tabs the person brings back with their window", () => {
+  test.each([
+    [
+      "while another window is open",
+      [[DELL], [ACME, BIRCH, { url: CEDAR, group: { title: "Trip" } }]],
+    ],
+    ["when it was the last one", [[ACME, BIRCH, { url: CEDAR, group: { title: "Trip" } }]]],
+  ] as [string, (string | PretendTab)[][]][])(
+    "count as used then, so none closes for another 3 days (%s)",
+    async (_, windows) => {
+      await begin(windows);
+      const closing = pretend.tabs().find(({ url }) => url === BIRCH)!.windowId;
+      await pretend.person.closeWindow(closing);
+      await pretend.tick(4 * DAY);
+      await pretend.person.reopenLast();
+      const here = urls();
+      expect(here).toEqual(expect.arrayContaining([ACME, BIRCH, CEDAR]));
+      await pretend.tick(3 * DAY - 1);
+      expect(urls().toSorted()).toEqual(here.toSorted());
+      await pretend.tick(1);
+      expect(urls()).not.toContain(BIRCH);
+      expect(urls()).not.toContain(CEDAR);
+    },
+  );
+});
+
 describe("after Chrome starts", () => {
+  test("a tab in front until Chrome quit has its whole time from then", async () => {
+    await begin([[ACME, BIRCH]]);
+    await pretend.tick(4 * DAY);
+    pretend.quit();
+    await pretend.restart({ restore: true });
+    // Something else is in front by the time Layby looks, such as a link that started Chrome.
+    void pretend.person.open(CEDAR);
+    await start();
+    await pretend.tick(3 * DAY - 1);
+    expect(urls()).toEqual(expect.arrayContaining([ACME, CEDAR]));
+    await pretend.tick(1);
+    expect(urls()).toEqual([CEDAR]);
+  });
+
   test("unused time isn't reset, but what is overdue waits 2 hours", async () => {
     // Birch is overdue after a day, and Cedar an hour after the start.
     const shared = {

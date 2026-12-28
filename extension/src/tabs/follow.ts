@@ -79,12 +79,33 @@ function putInOf(record: SavedTab, { group }: LiveTab, newSession: boolean): str
   return isUnchanged || group.title === putIn ? group.title : undefined;
 }
 
-function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Seen): OpenTab {
-  const { tabId, windowId, index, url, pinned, active, audible, group } = tab;
+/** Chrome offers to restore pages just after it starts, and a restart isn't use. */
+const RESTORING = 2 * 60_000;
+
+/** Null when nothing says, as after the last window closed. */
+function awaySince(record: SavedTab): number | null {
+  if (record.state === "open") return null;
+  return record.state === "closed" ? record.closedAt : record.snoozedAt;
+}
+
+// Not Chrome's lastAccessed, which a restart resets.
+function lastUsedOf(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): number {
+  const { newSession, now } = seen;
   const wasActive = record.state === "open" && record.active;
-  const wasAudible = record.state === "open" && record.audible;
   // Sound counts as use, so a time limit starts when it stops.
-  const isUsed = active !== wasActive || audible !== wasAudible;
+  const wasAudible = record.state === "open" && record.audible;
+  const isChanged = tab.active !== wasActive || tab.audible !== wasAudible;
+  // What was in front or playing when Chrome quit was in use until then. Chrome chooses what is in
+  // front after a restart, so nobody arrived there.
+  const isLeft = wasAudible || (wasActive && !tab.active);
+  const since = awaySince(record);
+  const isBroughtBack = isBack && (since === null || now - since > RESTORING);
+  return (newSession ? isLeft : isChanged || isBroughtBack) ? now : record.lastUsed;
+}
+
+function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): OpenTab {
+  const { closing, newSession } = seen;
+  const { tabId, windowId, index, url, pinned, active, audible, group } = tab;
   const latest = {
     ...record,
     state: "open" as const,
@@ -98,10 +119,7 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     audible,
     group,
     title: tab.loaded && tab.title ? tab.title : record.title,
-    // Not Chrome's lastAccessed, which a restart resets.
-    // Across a restart Chrome chooses the front tab, so nobody arrived at it or left it.
-    // Sound that was playing when Chrome quit stopped then, which counts as use.
-    lastUsed: (newSession ? wasAudible : isUsed) ? now : record.lastUsed,
+    lastUsed: lastUsedOf(record, tab, isBack, seen),
     backAt: active ? null : record.backAt,
     pinnedBy: pinned ? record.pinnedBy : null,
     moving: false,
@@ -238,7 +256,7 @@ export function follow(seen: Seen): {
 
   const latestById = new Map<number, OpenTab>();
   for (const [tab, record] of pairs) {
-    const latest = { ...asOpen(record, tab, seen), ...moves?.marksFor(tab, record) };
+    const latest = { ...asOpen(record, tab, false, seen), ...moves?.marksFor(tab, record) };
     latestById.set(tab.tabId, latest);
     if (!isSame(record, latest)) put.push(latest);
   }
@@ -247,7 +265,7 @@ export function follow(seen: Seen): {
     if (pairs.has(tab)) continue;
     const back = takeBack(tab);
     const opener = latestById.get(tab.opener ?? -1);
-    const latest = back ? asOpen(back, tab, seen) : asNew(tab, opener, seen);
+    const latest = back ? asOpen(back, tab, true, seen) : asNew(tab, opener, seen);
     latestById.set(tab.tabId, latest);
     added.push(latest);
   }
