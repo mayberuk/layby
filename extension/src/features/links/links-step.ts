@@ -8,3 +8,24 @@ export function linksStep(linksOn: boolean, helper: HelperState, isPressed: bool
   if (linksOn) return isMissing ? "lost" : "on";
   return isPressed && isMissing ? "helper" : "off";
 }
+
+/**
+ * The page drops an action asked for while a save waits. `after` holds one back instead, for what
+ * nobody will press again. Every save has to be `add`ed for it to be waited for.
+ */
+export function saveQueue() {
+  let last: Promise<unknown> = Promise.resolve();
+  function add<T>(saving: Promise<T>): Promise<T> {
+    last = Promise.allSettled([last, saving]);
+    return saving;
+  }
+  async function after<T>(save: () => Promise<T>): Promise<T> {
+    let seen;
+    do {
+      seen = last;
+      await seen;
+    } while (seen !== last);
+    return add(save());
+  }
+  return { add, after };
+}

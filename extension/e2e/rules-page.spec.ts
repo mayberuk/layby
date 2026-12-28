@@ -549,6 +549,88 @@ test("links turn on by themselves once the helper answers", async ({ context, or
   await expect(button(page, "New link rule")).toBeVisible();
 });
 
+test("the install command checks for the helper every 3 seconds, and on Check now", async ({
+  context,
+  origin,
+}) => {
+  await context.addInitScript(() => {
+    const state = globalThis as unknown as { connects: number };
+    state.connects = 0;
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime) as (
+      m: unknown,
+    ) => Promise<unknown>;
+    chrome.runtime.sendMessage = ((message: { do: string }) => {
+      if (message.do === "connect") state.connects++;
+      return real(message);
+    }) as typeof chrome.runtime.sendMessage;
+  });
+  const page = await openRules(context, origin);
+  const connects = () =>
+    page.evaluate(() => (globalThis as unknown as { connects: number }).connects);
+
+  await page.clock.install();
+  await button(page, "Turn on").click();
+  await expect(button(page, "Check now")).toBeVisible();
+  await page.clock.pauseAt(Date.now() + 10_000);
+
+  let before = await connects();
+  await page.clock.runFor(3_000);
+  expect(await connects()).toBe(before + 1);
+  await page.clock.runFor(3_000);
+  expect(await connects()).toBe(before + 2);
+
+  await button(page, "Check now").click();
+  expect(await connects()).toBe(before + 3);
+
+  await button(page, "Cancel").click();
+  await expect(button(page, "Turn on")).toBeVisible();
+  before = await connects();
+  await page.clock.runFor(9_000);
+  expect(await connects()).toBe(before);
+});
+
+test("links turn on when the helper answers while an edit is still being saved", async ({
+  context,
+  origin,
+}) => {
+  await controlEdits(context);
+  const page = await openRules(context, origin);
+  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
+  await button(page, "Turn on").click();
+  await expect(button(page, "Check now")).toBeVisible();
+
+  await page.evaluate(() => {
+    (globalThis as unknown as Edits).held = true;
+  });
+  await page.getByRole("checkbox").click();
+  await page.evaluate(async () => {
+    await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
+    new BroadcastChannel("layby").postMessage("profiles");
+  });
+  // The command goes once the page has heard the helper, with the edit still unanswered.
+  await expect(button(page, "Check now")).toHaveCount(0);
+  await page.evaluate(() => {
+    const state = globalThis as unknown as Edits;
+    state.held = false;
+    for (const send of state.waiting.splice(0)) send();
+  });
+
+  await expect.poll(() => linksOn(page)).toBe(true);
+  await expect(button(page, "New link rule")).toBeVisible();
+  expect((await stored(page)).linksJoinGroup).toBe(true);
+});
+
+test("rules.html#links puts the focus on the links section, and is then cleared", async ({
+  context,
+  origin,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${origin}/rules.html#links`);
+
+  await expect(page.locator("[data-links]")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+});
+
 test("with links on and no helper, the page says so and keeps the link rules", async ({
   context,
   origin,

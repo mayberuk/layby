@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ask } from "../../chrome/messages";
 import { LinksSection } from "../../features/links/LinksSection";
+import { saveQueue } from "../../features/links/links-step";
 import { OrderChips } from "../../features/order/OrderChips";
 import { AnyOtherTab } from "../../features/rules/AnyOtherTab";
 import { type Editing, RuleList } from "../../features/rules/RuleList";
@@ -72,6 +73,7 @@ export function RulesPage() {
   const editingIn = (kind: Rule["when"]) => (open.kind === kind ? open.at : null);
   const closed = useClosedTabs(isEditor(editing), { optional: true });
   const { shown, run, edit } = useAction();
+  const [saves] = useState(saveQueue);
   const address = useSyncExternalStore(onHashChange, () => location.hash);
 
   const page = useRef<HTMLElement>(null);
@@ -104,7 +106,7 @@ export function RulesPage() {
 
   async function send(change: Edit): Promise<boolean> {
     const place = shared ? placeOf(change, shared) : NEW_RULE;
-    const isDone = await edit(change);
+    const isDone = await saves.add(edit(change));
     if (isDone) undoPlace.current = place;
     return isDone;
   }
@@ -143,7 +145,13 @@ export function RulesPage() {
     (target ?? find(place === NEW_LINK_RULE ? NEW_LINK_RULE : NEW_RULE))?.focus();
     // The row an undo brings back isn't there yet.
     returnTo.current = target ? null : place;
-    void run(() => ({ do: "undo", id }), "");
+    void saves.add(run(() => ({ do: "undo", id }), ""));
+  }
+
+  function turnLinks(on: boolean): Promise<boolean> {
+    const turn = () => run(() => ({ do: "links", on }), "");
+    // Links turn on by themselves once the helper answers, so that one can't be dropped.
+    return on ? saves.after(turn) : saves.add(turn());
   }
 
   function retry() {
@@ -200,7 +208,7 @@ export function RulesPage() {
             <LinksSection
               linksOn={linksOn}
               helper={known.helper}
-              onLinks={(on) => run(() => ({ do: "links", on }), "")}
+              onLinks={turnLinks}
               onNewRule={named && (() => onEditing({ from: "" }, "link"))}
             >
               <RuleList

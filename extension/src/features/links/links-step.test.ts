@@ -5,7 +5,7 @@ import { loadSettings, saveSettings } from "../../chrome/settings";
 import { type PretendChrome, pretendChrome } from "../../testing/pretend-chrome";
 import { startBackground } from "../../tabs/start";
 import { linksFeature } from "./feature";
-import { linksStep } from "./links-step";
+import { linksStep, saveQueue } from "./links-step";
 
 test.each([
   [false, "connecting", false, "off"],
@@ -27,6 +27,32 @@ test.each([
   [true, "old-layby", false, "lost"],
 ] as const)("links on %s, helper %s, Turn on pressed %s: %s", (linksOn, helper, pressed, step) => {
   expect(linksStep(linksOn, helper, pressed)).toBe(step);
+});
+
+test("turning links on waits for every save still unanswered, and isn't dropped", async () => {
+  const saves = saveQueue();
+  const unanswered = () => {
+    let answer!: () => void;
+    void saves.add(new Promise<boolean>((resolve) => (answer = () => resolve(true))));
+    return answer;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  let sent = 0;
+
+  const first = unanswered();
+  const turnedOn = saves.after(() => Promise.resolve(++sent > 0));
+  const second = unanswered();
+  // A press the page dropped is answered at once, and mustn't end the wait.
+  void saves.add(Promise.resolve(false));
+  await settle();
+  expect(sent).toBe(0);
+  first();
+  await settle();
+  expect(sent).toBe(0);
+  second();
+
+  expect(await turnedOn).toBe(true);
+  expect(sent).toBe(1);
 });
 
 let pretend: PretendChrome | undefined;
