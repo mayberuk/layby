@@ -1,6 +1,6 @@
 import { now } from "../chrome/clock";
 import { faviconUrl } from "../chrome/favicon";
-import { rememberSession, sessionKnown } from "../chrome/session";
+import { rememberDrag, rememberSession, sessionKnown } from "../chrome/session";
 import { openStore, type Store } from "../chrome/store";
 import { type LiveTab, liveTabs } from "../chrome/tabs";
 import { follow } from "./follow";
@@ -91,6 +91,8 @@ export async function createKeeper(
       const waiting = await store.reopening();
       put.push(...waiting.filter((tab) => !back.has(tab.key)).map(withoutReopening));
     }
+    // Before the new places: once they're saved, nothing else shows that a group was dragged.
+    if (dragged.length > 0) await rememberDrag(dragged);
     const isChanged = put.length > 0 || remove.length > 0;
     if (isChanged) await store.write({ put, remove });
     isFirst = false;

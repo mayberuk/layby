@@ -345,16 +345,56 @@ describe("when something goes wrong", () => {
   test("an order that can't be saved leaves the drag alone, and is saved a minute later", async () => {
     await begin(["Work(w) Trees(t)", "Work(v) Trees(u)"]);
     // Chrome tells of the tab and then of its group, and each starts a round.
-    pretend.fail("storage.set", "The disk is full.");
+    // The first save notes the drag, and the next two would save the order.
+    pretend.fail("storage.set", "The disk is full.", 1);
     pretend.fail("storage.set", "The disk is full.");
     await pretend.person.moveGroup("Trees", 0);
     expectLogged(2);
     expect(await order()).toEqual(orderOf("Work Trees other dormant"));
     expect(bars()).toEqual(["Trees(t) Work(w)", "Work(v) Trees(u)"]);
 
+    // Chrome stops idle background code long before the retry is due.
+    pretend.stop();
     await pretend.tick(MINUTE);
+    await start();
     expect(await order()).toEqual(orderOf("Trees Work other dormant"));
     expect(bars()).toEqual(["Trees(t) Work(w)", "Trees(u) Work(v)"]);
+  });
+
+  test.each(["before", "after"] as const)(
+    "a stop %s a drag's new places are saved still changes the order",
+    async (when) => {
+      await begin(["Work(w) Trees(t)", "Work(v) Trees(u)"]);
+      pretend.stopAt("save", when);
+      await pretend.person.moveGroup("Trees", 0);
+      await start();
+      expect(await order()).toEqual(orderOf("Trees Work other dormant"));
+      expect(bars()).toEqual(["Trees(t) Work(w)", "Trees(u) Work(v)"]);
+    },
+  );
+
+  test("a drag is followed once, though its left neighbour closes after another feature failed", async () => {
+    let isBroken = false;
+    const broken: Feature = {
+      name: "broken",
+      round: async () => {
+        if (isBroken) throw new Error("It broke.");
+        return false;
+      },
+    };
+    pretend = pretendChrome({ now: NOON, windows: [windowOf("Ash(a) Birch(b) Cedar(c)")] });
+    await start(broken);
+    await edit(...["Ash", "Birch", "Cedar"].map(making));
+    isBroken = true;
+    await pretend.person.moveGroup("Ash", 2);
+    expect(await order()).toEqual(orderOf("Birch Cedar Ash other dormant"));
+    expect(logged).toHaveBeenCalled();
+    logged.mockClear();
+
+    isBroken = false;
+    await pretend.person.close(idOf("c"));
+    expect(await order()).toEqual(orderOf("Birch Cedar Ash other dormant"));
+    expect(bars()).toEqual(["Birch(b) Ash(a)"]);
   });
 
   test("an edit after a drag wins, though another feature failed in between", async () => {

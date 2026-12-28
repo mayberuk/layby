@@ -105,7 +105,6 @@ async function runRounds(keeper: Keeper, features: Feature[]): Promise<void> {
     isFailed = true;
     throw error;
   } finally {
-    // Kept for the next try. Otherwise the order would undo what the person dragged.
     for (const id of isFailed || isRefused ? dragged : late) draggedGroups.add(id);
   }
   if (isRefused) soon(AFTER_DRAG);
