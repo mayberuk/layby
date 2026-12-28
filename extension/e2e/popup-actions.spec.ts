@@ -18,7 +18,7 @@ const rows = (popup: Page) => popup.locator("[data-row]");
 const message = (popup: Page) => popup.getByRole("status");
 const footer = (popup: Page) => popup.getByRole("button", { name: /^Closed tabs/ });
 const cross = (popup: Page, title: string) => button(popup, `Remove ${title} from this list`);
-const empty = (popup: Page) => popup.getByText("Tabs you close are kept here.");
+const empty = (popup: Page) => popup.getByText("Tabs you or the timer close are kept here.");
 const search = (popup: Page) =>
   popup.getByRole("textbox", { name: "Find any tab, open or closed" });
 

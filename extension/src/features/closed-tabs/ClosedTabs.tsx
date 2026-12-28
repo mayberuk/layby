@@ -69,7 +69,7 @@ export function ClosedTabs(props: {
           </button>
         )}
       </div>
-      {tabs?.length === 0 && <p className={css.none}>Tabs you close are kept here.</p>}
+      {tabs?.length === 0 && <p className={css.none}>Tabs you or the timer close are kept here.</p>}
       {tabs !== null && tabs.length > 0 && (
         <div ref={list} className={css.scroll}>
           <RowList

@@ -1,3 +1,4 @@
+import { newShared } from "@layby/shared";
 import { createRoot } from "react-dom/client";
 import { saveSettings } from "../src/chrome/settings";
 import { openStore } from "../src/chrome/store";
@@ -58,9 +59,19 @@ async function play(scene: Scene): Promise<void> {
   const pretend = pretendChrome({ now: NOW, windows: scene.windows });
   if (scene.rules) {
     await saveSettings({ version: 1, installedAt: NOW, shared: scene.rules });
+  } else {
+    const installedAt = scene.installedAt ?? NOW - 30 * 24 * 60 * 60_000;
+    await saveSettings({ version: 1, installedAt, shared: scene.shared ?? newShared() });
   }
   await pretend.start(() => startBackground(features));
-  await (await openStore()).write({ put: scene.closed });
+  const store = await openStore();
+  await store.write({ put: [...scene.closed, ...(scene.snoozed ?? [])] });
+  await pretend.settle();
+  const marked = (await store.open()).flatMap((tab) => {
+    const mark = scene.marks?.[tab.title];
+    return mark ? [{ ...tab, ...mark }] : [];
+  });
+  await store.write({ put: marked });
   await pretend.settle();
   if (scene.unreadable) pretend.fail("database.open");
 

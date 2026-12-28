@@ -22,7 +22,7 @@
   overflow: hidden;
 }
 
-.undo {
+.action {
   flex: none;
   min-width: 24px;
   min-height: 24px;
@@ -41,6 +41,6 @@
 }
 
 /* The usual outline colour is too faint on the dark bar. */
-.undo:focus-visible {
+.action:focus-visible {
   outline-color: currentColor;
 }

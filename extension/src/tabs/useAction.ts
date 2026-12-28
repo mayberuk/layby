@@ -29,12 +29,16 @@ function editDone(edit: Edit): string {
       return edit.edits.some(({ type }) => type === "delete-rule")
         ? "Rule deleted."
         : "Rule saved.";
-    case "save-rule":
     case "pin-site":
+      return "This site is always pinned now.";
+    case "save-rule":
     case "rename-group":
       return "Rule saved.";
   }
 }
+
+type Extra = { label: string; onPress: () => void };
+type Shown = { text: string; undo: string | null; extra?: Extra };
 
 const failed: Answer = { ok: false, problem: "failed" };
 // A Chrome call can hang for good, and every later press waits on this one.
@@ -47,23 +51,27 @@ const answerTo = (message: Ask) =>
   ]);
 
 export function useAction() {
-  const [shown, setShown] = useState<{ text: string; undo: string | null } | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   /** The last action asked for, until it's answered. */
   const waiting = useRef<Promise<boolean> | null>(null);
 
-  async function send(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
+  async function send(
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+  ): Promise<boolean> {
     let asked: Ask | null = null;
     const answer = await Promise.resolve()
       .then(message)
       .then((ready) => answerTo((asked = ready)))
       .catch(() => failed);
-    let next: typeof shown = null;
+    let next: Shown | null = null;
     if (!answer.ok) {
       // A failed undo is kept by the background code, so it has to stay on offer.
       const sent = asked as Ask | null;
       const retry = sent?.do === "undo" && answer.problem !== "gone" ? sent.id : null;
       next = { text: PROBLEMS[answer.problem], undo: retry };
-    } else if (answer.undo !== null) next = { text: done, undo: answer.undo };
+    } else if (answer.undo !== null) next = { text: done, undo: answer.undo, extra };
     // An edit that changed nothing leaves the last change's Undo on offer.
     const isUnchanged = answer.ok && answer.undo === null && (asked as Ask | null)?.do === "edit";
     // Rendered before returning, so that the caller can move the focus to Undo.
@@ -71,9 +79,15 @@ export function useAction() {
     return answer.ok;
   }
 
-  function inTurn(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
+  function inTurn(
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+  ): Promise<boolean> {
     const before = waiting.current;
-    const mine = before ? before.then(() => send(message, done)) : send(message, done);
+    const mine = before
+      ? before.then(() => send(message, done, extra))
+      : send(message, done, extra);
     waiting.current = mine;
     // Registered before the caller's own handler, so the caller can ask for the next one at once.
     void mine.finally(() => {
@@ -83,11 +97,14 @@ export function useAction() {
   }
 
   /** False when the action failed, or was dropped because another is still waiting. */
-  const run = (message: () => Ask | Promise<Ask>, done: string): Promise<boolean> =>
-    waiting.current ? Promise.resolve(false) : inTurn(message, done);
+  const run = (message: () => Ask | Promise<Ask>, done: string, extra?: Extra): Promise<boolean> =>
+    waiting.current ? Promise.resolve(false) : inTurn(message, done, extra);
 
   /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
   const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
 
-  return { shown, run, edit, hide: () => setShown(null) };
+  /** A message about something the popup decided itself, so there's nothing to undo. */
+  const say = (text: string) => setShown({ text, undo: null });
+
+  return { shown, run, edit, say, hide: () => setShown(null) };
 }
