@@ -111,7 +111,8 @@ export function RuleList(props: {
   }
 
   function remove(draft: Draft, from: Editing) {
-    if (rules.some(({ id }) => id === draft.rule.id)) {
+    // Not only this list's kind: the open rule's kind can change underneath its editor.
+    if (latest.current.shared.rules.some(({ id }) => id === draft.rule.id)) {
       latest.current.onEdit({ type: "delete-rule", id: draft.rule.id });
     }
     close(from, neighbour(draft.rule.id));
