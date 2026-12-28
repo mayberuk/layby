@@ -40,6 +40,35 @@ test("the background code can be stopped while a page stays open", async ({ pane
   expect(await isBackgroundRunning(panel)).toBe(false);
 });
 
+// The connection is made up, because a real restart can't be timed to fall between two polls.
+test("stopping the background code doesn't wait for one that started since", async () => {
+  const home = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+  const worker = (targetId: string) => ({
+    targetId,
+    type: "service_worker",
+    url: `${home}/background.js`,
+  });
+  let targetInfos = [worker("first")];
+  const closed: string[] = [];
+  const session = {
+    async send(method: string, wanted?: { targetId: string }) {
+      // Lets the test's own time limit end a wait that never finishes.
+      await new Promise((resolve) => setImmediate(resolve));
+      if (method === "Target.getTargets") return { targetInfos };
+      closed.push(wanted!.targetId);
+      targetInfos = [worker("second")];
+      return { success: true };
+    },
+    detach: async () => {},
+  };
+  const browser = { newBrowserCDPSession: async () => session };
+  const panel = { url: () => `${home}/rules.html`, context: () => ({ browser: () => browser }) };
+
+  test.setTimeout(5000);
+  await stopBackground(panel as unknown as Page);
+  expect(closed).toEqual(["first"]);
+});
+
 for (const how of ["normal", "kill"] as const) {
   test(`an installed copy keeps its profile after a ${how} quit`, async ({ installed }) => {
     const before = await installed.panel();

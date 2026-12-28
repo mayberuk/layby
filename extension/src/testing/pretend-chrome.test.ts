@@ -1,5 +1,6 @@
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { faviconUrl } from "../chrome/favicon";
 import { chromeChecks } from "./chrome-checks";
 import { type Call, type PretendChrome, type PretendTab, pretendChrome } from "./pretend-chrome";
 
@@ -485,6 +486,17 @@ describe("a page that asks before leaving", () => {
     expect(answers).toBe(2);
   });
 
+  test("can only be answered once each time it asks, as in Chrome", async () => {
+    const asking = await pretend.person.open("https://form.example/");
+    pretend.asksBeforeLeaving(asking);
+    await pretend.person.close(asking);
+    await pretend.answerLeaving(asking, false);
+    expect(await messageOf(pretend.answerLeaving(asking, true))).toBe(
+      `Tab ${asking} isn't asking "Leave site?".`,
+    );
+    expect(addresses()).toContain("https://form.example/");
+  });
+
   test("asks a person closing it too", async () => {
     const asking = await pretend.person.open("https://form.example/");
     pretend.asksBeforeLeaving(asking);
@@ -599,6 +611,14 @@ describe("quitting and starting Chrome", () => {
     expect(await chrome.tabGroups.query({})).toEqual([]);
   });
 
+  test("not even pinned tabs come back after a crash that isn't restored, as in Chrome", async () => {
+    setUp(windows);
+    await pretend.restart({ restore: false });
+    expect(pretend.tabs().map(({ url, pinned, active }) => [url, pinned, active])).toEqual([
+      ["chrome://newtab/", false, true],
+    ]);
+  });
+
   test("restored tabs have an address at once, and load when someone goes to them", async () => {
     setUp(windows);
     await pretend.restart({ restore: true });
@@ -666,6 +686,14 @@ describe("what a person does", () => {
       [false, true],
       [true, false],
     ]);
+  });
+
+  test("a javascript: address doesn't open, as in Chrome", async () => {
+    const before = pretend.tabs();
+    expect(await messageOf(chrome.tabs.create({ url: "javascript:alert(1)" }))).toMatch(
+      /^JavaScript URLs are not allowed/,
+    );
+    expect(pretend.tabs()).toEqual(before);
   });
 
   test("opening a tab is answered before the page arrives", async () => {
@@ -919,6 +947,20 @@ test("each address has its own icon, drawn without the network", () => {
   expect(icon("https://acme.example/")).toMatch(/^data:image\/svg\+xml,/);
   expect(icon("https://acme.example/")).toBe(icon("https://acme.example/"));
   expect(icon("https://acme.example/")).not.toBe(icon("https://orders.example/"));
+});
+
+test("an icon can be told its page after getURL, as in Chrome", () => {
+  const start = "data:image/svg+xml,";
+  const icons = ["https://acme.example/", "https://orders.example/"].map(faviconUrl);
+  for (const icon of icons) {
+    expect(icon.slice(0, start.length)).toBe(start);
+    expect(decodeURIComponent(icon.slice(start.length))).toMatch(/^<svg [^?]*<\/svg>$/);
+  }
+  expect(icons[0]).not.toBe(icons[1]);
+
+  const address = `${chrome.runtime.getURL("/_favicon/")}?pageUrl=x`;
+  pretend.remove();
+  expect(new URL(address).href).toBe(address);
 });
 
 describe("what isn't covered", () => {

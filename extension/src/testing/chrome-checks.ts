@@ -44,6 +44,19 @@ export const chromeChecks: ChromeCheck[] = [
     },
   },
   {
+    name: "a javascript: address is refused, and no tab opens",
+    run: async () => {
+      const before = await chrome.tabs.query({});
+      const refused = await chrome.tabs.create({ url: "javascript:void 0" }).then(
+        () => false,
+        () => true,
+      );
+      const after = await chrome.tabs.query({});
+      return { refused, opened: after.length - before.length };
+    },
+    expected: { refused: true, opened: 0 },
+  },
+  {
     name: "a tab opened behind goes last and leaves the current tab in front",
     run: async () => {
       const before = await chrome.tabs.query({ currentWindow: true });

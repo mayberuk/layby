@@ -1,7 +1,7 @@
 import { createAlarms } from "./alarms";
 import { covered } from "./covered";
 import { createDatabase } from "./database";
-import { createRuntime } from "./runtime";
+import { createRuntime, drawIcons } from "./runtime";
 import { createStorage } from "./storage";
 import { createTabs, type PretendTab } from "./tabs";
 import { type Call, createWire } from "./wire";
@@ -25,7 +25,7 @@ export type PretendChrome = {
   answerLeaving(tabId: number, leave: boolean): Promise<void>;
   /** Chrome begins to quit. The background code runs on until `restart`. */
   quit(): void;
-  /** Ends Chrome, first if it hasn't quit, and opens it again. Call `start` afterwards. */
+  /** Opens Chrome again, after a crash if it hadn't quit. Call `start` afterwards. */
   restart(how: { restore: boolean }): Promise<void>;
   tabs(): {
     tabId: number;
@@ -70,7 +70,7 @@ function replaceGlobals(replacements: Record<string, unknown>): () => void {
   };
 }
 
-/** Replaces `chrome`, `indexedDB` and `Date.now()` until `remove` is called. */
+/** Replaces `chrome`, `indexedDB`, `Date.now()` and the `href` of icons until `remove` is called. */
 export function pretendChrome(
   start: { now?: number; windows?: PretendTab[][] } = {},
 ): PretendChrome {
@@ -105,6 +105,7 @@ export function pretendChrome(
     ...createDatabase(wire),
   });
   Date.now = now;
+  const stopDrawingIcons = drawIcons();
 
   async function fireUntil(time: number): Promise<void> {
     for (;;) {
@@ -174,6 +175,7 @@ export function pretendChrome(
       wire.stop();
       restoreGlobals();
       Date.now = realNow;
+      stopDrawingIcons();
     },
   };
   current = chrome;

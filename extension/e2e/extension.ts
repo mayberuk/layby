@@ -1,4 +1,4 @@
-import { chromium, test as base, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -116,11 +116,13 @@ export async function stopBackground(panel: Page): Promise<void> {
     const { targetInfos } = await session.send("Target.getTargets");
     return targetInfos.filter(({ type, url }) => type === "service_worker" && url.startsWith(home));
   };
-  for (const { targetId } of await running())
-    await session.send("Target.closeTarget", { targetId });
-  // Playwright doesn't pass on Target.targetDestroyed, so ask until it's gone.
-  while ((await running()).length > 0);
+  const closed = (await running()).map(({ targetId }) => targetId);
+  for (const targetId of closed) await session.send("Target.closeTarget", { targetId });
+  // Playwright doesn't pass on Target.targetDestroyed, so ask until they're gone. An event may
+  // have started the code again by then, as a new target.
+  const left = async () => (await running()).filter(({ targetId }) => closed.includes(targetId));
+  await expect.poll(left, { intervals: [10] }).toEqual([]);
   await session.detach();
 }
 
-export { expect } from "@playwright/test";
+export { expect };

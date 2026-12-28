@@ -25,6 +25,8 @@ type Tab = {
   lastAccessed: number;
   visited: boolean;
   asksBeforeLeaving: boolean;
+  /** Whether "Leave site?" is showing. */
+  asking: boolean;
   /** Called when a tab that asks "Leave site?" finally goes. */
   asked: (() => void)[];
 };
@@ -61,6 +63,8 @@ const NEW_TAB = "chrome://newtab/";
 const DRAGGING = "Tabs cannot be edited right now (user may be dragging a tab).";
 const SPLITS_GROUP =
   "Tab operation is invalid as the specified input would disrupt group continuity in the tab strip.";
+const NO_SCRIPTS =
+  "JavaScript URLs are not allowed in API based extension navigations. Use chrome.scripting.executeScript instead.";
 const QUITTING = "The browser is shutting down.";
 
 export function createTabs(wire: Wire, now: () => number, start: PretendTab[][]) {
@@ -225,6 +229,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     lastAccessed: now(),
     visited: false,
     asksBeforeLeaving: false,
+    asking: false,
     asked: [],
   });
 
@@ -242,7 +247,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     const window = findWindow(where.windowId ?? CURRENT_WINDOW);
     const address = where.url ?? NEW_TAB;
     if (!URL.canParse(address, extensionOrigin)) throw new Error(`Invalid url: "${address}".`);
-    const url = new URL(address, extensionOrigin).href;
+    const { href: url, protocol } = new URL(address, extensionOrigin);
+    if (protocol === "javascript:") throw new Error(NO_SCRIPTS);
 
     const tab = newTab("", "");
     Object.assign(tab, { pendingUrl: url, status: "loading", pinned: where.pinned ?? false });
@@ -295,6 +301,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     const { window } = find(tab.id);
     activate(tab);
     focus(window.id);
+    tab.asking = true;
     return new Promise((resolve) => tab.asked.push(resolve));
   }
 
@@ -423,6 +430,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     url: tab.pendingUrl ?? tab.url,
     pendingUrl: undefined,
     asksBeforeLeaving: false,
+    asking: false,
     asked: [],
   });
 
@@ -677,7 +685,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     asksBeforeLeaving: (id: number) => void (find(id).tab.asksBeforeLeaving = true),
     answerLeaving(id: number, leave: boolean): void {
       const { tab } = find(id);
-      if (tab.asked.length === 0) throw new Error(`Tab ${id} isn't asking "Leave site?".`);
+      if (!tab.asking) throw new Error(`Tab ${id} isn't asking "Leave site?".`);
+      tab.asking = false;
       if (leave) remove(tab);
     },
     list: () =>
@@ -703,6 +712,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       dropEmptyGroups();
     },
     restart(restore: boolean): void {
+      const crashed = !beforeQuit;
       const saved = beforeQuit ?? savedWindows();
       beforeQuit = null;
       dragging = false;
@@ -711,7 +721,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       if (restore) {
         for (const window of saved) restoreWindow(window);
       } else {
-        const pinned = saved.flatMap(({ tabs }) => tabs.filter((tab) => tab.pinned));
+        // Real Chrome loses even the pinned tabs when it crashes.
+        const pinned = crashed ? [] : saved.flatMap(({ tabs }) => tabs.filter((tab) => tab.pinned));
         const tabs = pinned.map((tab) => ({ ...tab, active: false }));
         restoreWindow({ tabs: [...tabs, { ...newTab(NEW_TAB), active: true }], groups: [] });
       }
