@@ -1,6 +1,10 @@
-import { applyEdit, newShared, type Rule, type Shared } from "@layby/shared";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { applyEdit, type Edit, newShared, type Rule, type Shared } from "@layby/shared";
 import type { SharedCopy } from "@layby/shared/protocol";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, onTestFinished, test } from "vite-plus/test";
+import { openRecords } from "../../../helper/src/records";
 import { arriving, copyOf } from "./sharing";
 
 const rule = (id: string, site = `${id}.example`): Rule => ({
@@ -35,6 +39,39 @@ function network(profiles: Record<string, Shared>) {
     }
   }
   return { has, send, sent: () => sent };
+}
+
+/** Profiles that are never open together, so only the helper's saved copy passes between them. */
+function apart() {
+  const folder = mkdtempSync(join(tmpdir(), "layby-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const records = openRecords(folder);
+  const has: Record<string, Shared> = {};
+  let time = 1000;
+  let sent = 0;
+
+  function send(me: string): void {
+    const mine = copyOf(has[me]!, me);
+    if (mine) records.saveShared(mine);
+  }
+  function open(me: string): void {
+    has[me] ??= newShared();
+    const saved = records.shared();
+    send(me);
+    const next = saved && arriving(saved, has[me], me, ++time);
+    if (!next) return;
+    has[me] = next.shared;
+    if (!next.isJoined) return;
+    sent++;
+    send(me);
+  }
+  function edit(me: string, change: Edit): void {
+    const next = applyEdit(has[me] ?? newShared(), change, ++time);
+    has[me] = { ...next, members: [...new Set([...(next.members ?? []), me])] };
+    if (records.shared()) send(me);
+  }
+  const add = (me: string, id: string) => edit(me, { type: "save-rule", rule: rule(id) });
+  return { has, open, edit, add, sent: () => sent };
 }
 
 describe("two profiles that meet for the first time", () => {
@@ -110,6 +147,58 @@ test("rules received from a closed profile are kept when a new one brings its ow
 
   expect(next?.isJoined).toBe(true);
   expect(sites(next?.shared)).toEqual(["a0.example", "a1.example", "f0.example"]);
+});
+
+describe("when a profile passes on an older copy of another's rules to a third", () => {
+  /** Home has Acme's x and z, and joins them to Freelance's newer rules while Acme is closed. */
+  function passedOn(whileHomeIsClosed: (acme: ReturnType<typeof apart>) => void) {
+    const profiles = apart();
+    const { open, add, has } = profiles;
+    add("acme", "x");
+    add("acme", "z");
+    open("acme");
+    open("home");
+    whileHomeIsClosed(profiles);
+    has.freelance = value({ rules: [rule("f")], changedAt: 5000 });
+    open("freelance");
+    open("home");
+    return profiles;
+  }
+  function openAll({ has, open }: ReturnType<typeof apart>) {
+    for (const name of ["acme", "freelance", "home"]) open(name);
+    return Object.values(has).map(sites);
+  }
+  const everywhere = (...ids: string[]) => Array(3).fill(ids.map((id) => `${id}.example`));
+
+  test("a rule added since is kept, no rule is doubled, and the sending ends", () => {
+    const profiles = passedOn(({ add }) => add("acme", "y"));
+    expect(sites(profiles.has.home)).toEqual(["f.example", "x.example", "z.example"]);
+
+    expect(openAll(profiles)).toEqual(everywhere("f", "x", "y", "z"));
+
+    const before = structuredClone(profiles.has);
+    // Home joined, and then Acme.
+    expect(profiles.sent()).toBe(2);
+    openAll(profiles);
+    expect(profiles.has).toEqual(before);
+    expect(profiles.sent()).toBe(2);
+  });
+
+  test("a rule deleted after that stays deleted when its first profile opens", () => {
+    const profiles = passedOn(() => {});
+    profiles.open("freelance");
+    profiles.edit("freelance", { type: "delete-rule", id: "x" });
+
+    expect(openAll(profiles)).toEqual(everywhere("f", "z"));
+  });
+
+  test("a rule changed after that isn't doubled when its first profile opens", () => {
+    const profiles = passedOn(() => {});
+    const changed = rule("x", "new.example");
+    profiles.edit("home", { type: "save-rule", rule: changed });
+
+    expect(openAll(profiles)).toEqual(everywhere("f", "new", "z"));
+  });
 });
 
 test.each([

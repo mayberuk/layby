@@ -43,6 +43,16 @@ export async function saveShared(
 }
 
 /** Saves shared settings that came from another profile. Only inside `inTurn`. */
-export function saveArrived(keeper: Keeper, next: Shared, now: number): Promise<void> {
-  return save(keeper, next, null, now);
+export async function saveArrived(keeper: Keeper, next: Shared, now: number): Promise<void> {
+  const { store } = keeper;
+  const earlier = await store.undo();
+  if (!earlier?.shared) return save(keeper, next, null, now);
+  // Before the value, so that a stop between the two can't leave an undo that would replace it.
+  await store.write({ undo: null });
+  try {
+    await save(keeper, next, null, now);
+  } catch (error) {
+    await store.write({ undo: earlier }).catch(() => {});
+    throw error;
+  }
 }

@@ -6,15 +6,15 @@ Chrome starts one helper for each profile and talks to it over standard input an
 
 ## Build, install and remove
 
-You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command. Run these from the top of the checkout.
+You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command.
 
-Build the helper and install it:
+Build the helper and install it, in a terminal, in the Layby folder:
 
 ```sh
 vp install && vp run helper:install
 ```
 
-Then load Layby once in each profile, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`.
+Then load Layby once in each profile, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
 
 The install allows Layby's own id, which the `key` in its manifest keeps the same on every computer. To allow a different one, run `./helper/dist/layby-helper install --extension <id>`.
 

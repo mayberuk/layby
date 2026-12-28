@@ -13,6 +13,7 @@ import {
   changeAction,
   changeCondition,
   chooseGroup,
+  isUntouched,
   nameGroup,
   openActions,
   partsOf,
@@ -85,7 +86,8 @@ export function RuleEditor(props: {
   shared: Shared;
   tabs: OpenTab[];
   closed: ClosedTab[] | null;
-  onDone: (draft: Draft) => void;
+  /** `draft` is null when nothing was changed. */
+  onDone: (draft: Draft | null) => void;
   onDelete: () => void;
   onMove: (by: -1 | 1) => void;
 }) {
@@ -117,14 +119,18 @@ export function RuleEditor(props: {
     setDraft(changed);
   }
 
+  function handOver() {
+    props.onDone(isUntouched(draft, initial, shared.groups) ? null : draft);
+  }
+
   function done() {
     finished.current = true;
-    props.onDone(draft);
+    handOver();
   }
 
   useLayoutEffect(() => {
     unsaved.current = () => {
-      if (!finished.current && (draft.isNew || draft !== initial)) props.onDone(draft);
+      if (!finished.current && (draft.isNew || draft !== initial)) handOver();
     };
   });
 

@@ -73,15 +73,21 @@ test("limits, order and the checkbox stay as in theirs", () => {
   });
 });
 
-test("everyone in either value is a member, once", () => {
-  const theirs = value({ members: ["acme", "freelance"] });
-  const mine = value({ members: ["freelance"] });
+test("only their members and I are members, and the others in mine are copies with their time", () => {
+  const theirs = value({
+    members: ["acme", "freelance"],
+    copies: { side: 60, home: 50, shop: 90 },
+  });
+  const mine = value({
+    members: ["freelance", "side"],
+    changedAt: 80,
+    copies: { shop: 70, bank: 40 },
+  });
 
-  expect(joinShared(theirs, mine, "home", 1000)?.members).toStrictEqual([
-    "acme",
-    "freelance",
-    "home",
-  ]);
+  const joined = joinShared(theirs, mine, "home", 1000);
+
+  expect(joined?.members).toStrictEqual(["acme", "freelance", "home"]);
+  expect(joined?.copies).toStrictEqual({ side: 80, shop: 90, bank: 40 });
 });
 
 test("a rule that only differs by its id and example stays once, as theirs has it", () => {

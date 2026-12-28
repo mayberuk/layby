@@ -36,10 +36,10 @@ vp run dev
 
 ## Share rules between profiles
 
-This builds Layby and installs the [helper](helper/README.md), on Linux or macOS:
+This builds Layby and installs the [helper](helper/README.md), on Linux or macOS. Run it in a terminal, in the Layby folder:
 
 ```sh
 vp install && vp run helper:install
 ```
 
-Then, in each profile, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `extension/.output/chrome-mv3`. Chrome runs the helper from this checkout, so run the command again if you move or delete it.
+Then, in each profile, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder. Chrome runs the helper from this checkout, so run the command again if you move or delete it.

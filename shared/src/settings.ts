@@ -63,6 +63,8 @@ export const SharedSchema = v.object({
   linksJoinGroup: v.boolean(),
   /** The ids of the profiles whose rules are in this value. */
   members: v.optional(v.array(v.string())),
+  /** Profiles whose rules came from another's copy, with that copy's `changedAt`. */
+  copies: v.optional(v.record(v.string(), v.number())),
 });
 
 export type Condition = v.InferOutput<typeof ConditionSchema>;

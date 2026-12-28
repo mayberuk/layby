@@ -1,4 +1,4 @@
-import { joinShared, type Shared, SharedSchema } from "@layby/shared";
+import { hasAllRulesOf, joinShared, type Shared, SharedSchema } from "@layby/shared";
 import { isNewer, type SharedCopy } from "@layby/shared/protocol";
 import * as v from "valibot";
 
@@ -24,7 +24,6 @@ export function arriving(
 
   // Not just whether it lists me: rules I only received would then join every later value, and
   // bring back what was deleted from it.
-  const isAllThere = (shared.members ?? [me]).every((id) => theirs.members?.includes(id));
-  const joined = isAllThere ? null : joinShared(theirs, shared, me, now);
+  const joined = hasAllRulesOf(theirs, shared, me) ? null : joinShared(theirs, shared, me, now);
   return { shared: joined ?? theirs, isJoined: joined !== null };
 }

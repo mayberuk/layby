@@ -62,7 +62,7 @@ test("the profile's id and the members of its rules are read back", () => {
   const settings = {
     version: 1,
     installedAt: 5,
-    shared: { ...untouched, members: ["p1", "p2"] },
+    shared: { ...untouched, members: ["p1", "p2"], copies: { p3: 7 } },
     profileId: "p2",
   };
   const { output } = safeParse(SettingsSchema, settings);

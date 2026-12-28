@@ -222,7 +222,7 @@ Capital letters never matter. For "address is like", the address is shown in par
 - **An unfinished regular expression** matches nothing, and the editor says why.
 - **(new)** Look-ahead, look-behind, `\1` and other references back, `\p{…}`, and very long or very large patterns don't work either. Layby runs patterns on its own matcher, because a bad one can stall the built-in one for seconds. It reads the first 5,000 characters of a title or address.
 - **New rules** can start from an open tab. Layby suggests a pattern in which address parts containing numbers become "anything". New rules go to the top.
-- **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved.
+- **Move up, Move down and Delete** are in the editor. Delete can be undone. Rules left empty aren't saved. **(new)** Done on a rule you didn't change saves nothing, so a newer change from another profile stays.
 
 ### Groups
 
@@ -242,9 +242,9 @@ Rules, groups, tab order, time limits and the links checkbox are the same in eve
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
 - **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost.
-- **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set.
+- **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
 - **(new)** Another profile is listed under the name Chrome has for it, or "Unnamed profile" if the helper can't read that. A new name shows when that profile next connects.
-- **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. Nothing is lost, and you can delete the double.
+- **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. So can one edited while another profile passes its older copy on to a new one. Nothing is lost, and you can delete the double.
 
 **(new)** One line on the Rules page says where sharing stands:
 

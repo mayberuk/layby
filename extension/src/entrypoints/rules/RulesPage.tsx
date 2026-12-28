@@ -1,4 +1,4 @@
-import { isEmptyRule, type Edit, type Rule, type Shared } from "@layby/shared";
+import type { Edit, Shared } from "@layby/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ask } from "../../chrome/messages";
@@ -22,22 +22,7 @@ function onHashChange(listener: () => void): () => void {
 
 const isEditor = (editing: Editing) => editing !== null && editing !== "start";
 
-const storedRule = (shared: Shared, editing: Editing) =>
-  JSON.stringify(
-    editing !== null && editing !== "start" && "rule" in editing
-      ? shared.rules.find(({ id }) => id === editing.rule)
-      : null,
-  );
-
 const NEW_RULE = "[data-new] button";
-
-/** What Done hands over from an editor where nothing was changed. */
-function untouched(opened: string, shared: Shared): Edit {
-  const rule = JSON.parse(opened) as Rule;
-  // The editor drops a group that has gone since.
-  if (!shared.groups.some(({ id }) => id === rule.then.group)) delete rule.then.group;
-  return isEmptyRule(rule) ? { type: "delete-rule", id: rule.id } : { type: "save-rule", rule };
-}
 
 /** Where the focus goes once an edit is undone. */
 function placeOf(edit: Edit, shared: Shared): string {
@@ -81,7 +66,6 @@ export function RulesPage() {
   const handed = useRef<Promise<boolean> | null>(null);
   /** What to open once the open editor has saved. */
   const wanted = useRef<Editing>(null);
-  const openedAs = useRef({ editing: "", rule: "" });
   const undoPlace = useRef("");
   const returnTo = useRef<string | null>(null);
   const wasEditing = useRef(false);
@@ -104,14 +88,6 @@ export function RulesPage() {
   }
 
   function onListEdit(change: Edit) {
-    // Opening another rule presses Done, which on an untouched editor would put its old rule over a
-    // newer one from another window.
-    const isStale =
-      wanted.current !== null &&
-      shared !== null &&
-      storedRule(shared, editing) !== openedAs.current.rule &&
-      JSON.stringify(change) === JSON.stringify(untouched(openedAs.current.rule, shared));
-    if (isStale) return;
     handed.current = send(change);
     // A move is handed over without a close after it.
     queueMicrotask(() => (handed.current = null));
@@ -179,10 +155,6 @@ export function RulesPage() {
       find(NEW_RULE)?.focus();
     }
     wasEditing.current = isEditor(editing);
-    const key = JSON.stringify(editing);
-    if (shared && openedAs.current.editing !== key) {
-      openedAs.current = { editing: key, rule: storedRule(shared, editing) };
-    }
   });
 
   return (

@@ -631,6 +631,47 @@ test("opening another rule doesn't undo a newer change to an untouched one", asy
   expect(await values(page)).toEqual(["theirs.example", "two.example"]);
 });
 
+test("Done on an untouched rule doesn't undo a newer change to it, or bring it back", async ({
+  context,
+  origin,
+}) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  await row(page, "one.example").click();
+  // The second rule's row shows when the page has heard of the change.
+  await seed(page, {
+    rules: [siteRule("one", "theirs.example"), siteRule("two", "heard.example")],
+  });
+  await expect(row(page, "heard.example")).toBeVisible();
+  await done(page).click();
+  await expect(row(page, "theirs.example")).toBeFocused();
+  expect(await values(page)).toEqual(["theirs.example", "heard.example"]);
+
+  await row(page, "theirs.example").click();
+  await siteBox(page).fill("typed.example");
+  await seed(page, { rules: [siteRule("two", "alone.example")] });
+  await expect(row(page, "alone.example")).toBeVisible();
+  await siteBox(page).fill("theirs.example");
+  await done(page).click();
+  await expect(done(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  expect(await values(page)).toEqual(["alone.example"]);
+});
+
+test("Undo goes once a change made elsewhere has ended it", async ({ context, origin }) => {
+  const page = await openRules(context, origin, { rules: TWO_RULES });
+  const other = await openRules(context, origin);
+  const links = (each: Page) => each.getByRole("checkbox");
+  await links(page).click();
+  await expect(undo(page)).toBeVisible();
+
+  await links(other).click();
+
+  await expect(undo(other)).toBeVisible();
+  await expect(undo(page)).toHaveCount(0);
+  await undoLast(other);
+  await expect(links(page)).toBeChecked();
+});
+
 type Edits = { held?: boolean; refused?: boolean; waiting: (() => void)[] };
 
 /** Keeps back the answer to every edit while `held` is set, and refuses them while `refused` is. */

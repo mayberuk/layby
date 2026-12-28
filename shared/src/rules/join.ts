@@ -12,6 +12,21 @@ function sameRule(a: Rule, b: Rule): boolean {
   return same(does(a), does(b));
 }
 
+/** Whose rules are in `shared`, and from when. */
+function sources(shared: Shared, me: string): [id: string, at: number][] {
+  // Rules without members were made here, before they were ever shared.
+  const members = shared.members ?? [me];
+  const copies = Object.entries(shared.copies ?? {}).filter(([id]) => !members.includes(id));
+  return [...members.map((id): [string, number] => [id, shared.changedAt]), ...copies];
+}
+
+/** Whether every profile's rules in `mine` are in `theirs`, from the same time or later. */
+export function hasAllRulesOf(theirs: Shared, mine: Shared, me: string): boolean {
+  return sources(mine, me).every(
+    ([id, at]) => theirs.members?.includes(id) || (theirs.copies?.[id] ?? 0) >= at,
+  );
+}
+
 /** `theirs` with my rules below, or null when `mine` was never edited or is already in it. */
 export function joinShared(theirs: Shared, mine: Shared, me: string, now: number): Shared | null {
   if (mine.changedAt === 0 || theirs.members?.includes(me)) return null;
@@ -38,7 +53,12 @@ export function joinShared(theirs: Shared, mine: Shared, me: string, now: number
     rules.push({ ...moved, id });
   }
 
-  const members = [...new Set([...(theirs.members ?? []), ...(mine.members ?? []), me])];
+  const { copies: theirCopies = {}, ...rest } = theirs;
+  const members = [...new Set([...(theirs.members ?? []), me])];
+  const copies = { ...theirCopies };
+  for (const [id, at] of sources(mine, me)) copies[id] = Math.max(copies[id] ?? 0, at);
+  for (const id of members) delete copies[id];
   const changedAt = Math.max(now, theirs.changedAt + 1, mine.changedAt + 1);
-  return { ...tidy({ ...theirs, groups, rules }), members, changedAt };
+  const joined: Shared = { ...tidy({ ...rest, groups, rules }), members, changedAt };
+  return Object.keys(copies).length > 0 ? { ...joined, copies } : joined;
 }
