@@ -1,6 +1,6 @@
 import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,9 +28,12 @@ async function browserSession(context: BrowserContext) {
   return browser.newBrowserCDPSession();
 }
 
-/** Chrome works out an unpacked extension's id from where it's kept. */
-function idFor(path: string): string {
-  const digits = createHash("sha256").update(path).digest("hex").slice(0, 32);
+/** Chrome works out the id from the manifest's public key. */
+async function idFromKey(folder: string): Promise<string> {
+  const { key } = JSON.parse(await readFile(join(folder, "manifest.json"), "utf8")) as {
+    key: string;
+  };
+  const digits = createHash("sha256").update(Buffer.from(key, "base64")).digest("hex").slice(0, 32);
   return digits.replace(/./g, (digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)));
 }
 
@@ -76,7 +79,7 @@ export const test = base.extend<{
   },
   installed: async ({}, use) => {
     const profile = await mkdtemp(join(tmpdir(), "layby-"));
-    const id = idFor(build);
+    const id = await idFromKey(build);
     const origin = `chrome-extension://${id}`;
     await installInto(profile, id);
 
