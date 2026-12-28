@@ -18,6 +18,8 @@ html {
 }
 
 body {
+  /* Chrome gives extension pages' body a smaller size and its own font. */
+  font: inherit;
   margin: 0;
   min-width: 372px;
 }

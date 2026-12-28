@@ -91,7 +91,9 @@ test(
     await search(popup).fill("juniper");
     await rows(popup).filter({ hasText: "Closed" }).click();
 
-    await expect(message(popup)).toHaveText("Juniper ledger is open again.Undo");
+    await expect(message(popup).filter({ hasText: "open again" })).toHaveText(
+      "Juniper ledger is open again.Undo",
+    );
     await expect(search(popup)).toHaveValue("");
     await expect(search(popup)).toBeFocused();
     await expect(footer(popup)).toHaveText("Closed tabs0");
@@ -444,4 +446,24 @@ test("a very long title leaves Undo and the list on screen", async ({ context, o
 
   await expect(button(popup, "Undo")).toBeInViewport();
   await expect(rows(popup)).toBeInViewport();
+});
+
+test("an undo that fails can be pressed again", async ({ context, origin }) => {
+  const { popup } = await openPopup(context, origin);
+  await withClosed(popup);
+  await footer(popup).click();
+  await button(popup, "Clear all").click();
+  await expect(message(popup)).toHaveText("3 closed tabs cleared.Undo");
+  await answerWith(popup, { ok: false, problem: "not-saved" });
+
+  await button(popup, "Undo").click();
+  await expect(message(popup)).toHaveText("That couldn’t be saved, so nothing changed.Undo");
+
+  await popup.evaluate(() => {
+    const { real } = globalThis as unknown as { real: typeof chrome.runtime.sendMessage };
+    chrome.runtime.sendMessage = real;
+  });
+  await button(popup, "Undo").click();
+  await expect(footer(popup).or(rows(popup).first())).toBeVisible();
+  await expect(message(popup)).toHaveCount(0);
 });

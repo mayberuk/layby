@@ -72,7 +72,8 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     tabId,
     windowId,
     index,
-    url,
+    // Chrome can give no address for a moment, and a record without one is dropped on closing.
+    url: url || record.url,
     pinned,
     active,
     group,

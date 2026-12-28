@@ -186,3 +186,15 @@ test("with 10,000 closed tabs the last word typed decides the results", async ({
   await search(popup).fill("articl");
   await expect(results(popup)).toHaveCount(100);
 });
+
+test("titles and the search box use the design's type, not Chrome's smaller one", async ({
+  context,
+  origin,
+}) => {
+  const { popup } = await openPopup(context, origin);
+  const box = popup.getByRole("textbox", { name: "Find any tab, open or closed" });
+  for (const part of [popup.locator("body"), box]) {
+    await expect(part).toHaveCSS("font-size", "14.5px");
+    await expect(part).toHaveCSS("font-family", /Hanken Grotesk/);
+  }
+});

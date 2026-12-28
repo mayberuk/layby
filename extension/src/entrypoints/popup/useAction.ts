@@ -29,14 +29,19 @@ export function useAction() {
   async function run(message: () => Ask | Promise<Ask>, done: string): Promise<boolean> {
     if (isWaiting.current) return false;
     isWaiting.current = true;
+    let asked: Ask | null = null;
     const answer = await Promise.resolve()
       .then(message)
-      .then(answerTo)
+      .then((ready) => answerTo((asked = ready)))
       .catch(() => failed);
     isWaiting.current = false;
     let next: typeof shown = null;
-    if (!answer.ok) next = { text: PROBLEMS[answer.problem], undo: null };
-    else if (answer.undo !== null) next = { text: done, undo: answer.undo };
+    if (!answer.ok) {
+      // A failed undo is kept by the background code, so it has to stay on offer.
+      const sent = asked as Ask | null;
+      const retry = sent?.do === "undo" && answer.problem !== "gone" ? sent.id : null;
+      next = { text: PROBLEMS[answer.problem], undo: retry };
+    } else if (answer.undo !== null) next = { text: done, undo: answer.undo };
     // Rendered before returning, so that the caller can move the focus to Undo.
     flushSync(() => setShown(next));
     return answer.ok;

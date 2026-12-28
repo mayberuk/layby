@@ -473,3 +473,13 @@ describe("a tab that has gone", () => {
     });
   });
 });
+
+test("a tab Chrome gives no address for keeps the one it had", () => {
+  const saved = [openTab("acme", 1), other];
+  const { put } = compare({ saved, live: [liveTab(1, { url: "", title: "" }), otherLive] });
+  expect(put.filter((tab) => tab.url === "")).toEqual([]);
+  expect(
+    compare({ saved: [...put.filter((tab) => tab.state === "open"), ...saved], live: [otherLive] })
+      .remove,
+  ).toEqual([]);
+});
