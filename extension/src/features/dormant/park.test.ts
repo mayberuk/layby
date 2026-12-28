@@ -118,6 +118,17 @@ describe("a tab goes dormant", () => {
     expect(plan([tab("acme", more)], given)).toEqual(nothing);
   });
 
+  test("in a closed group, which is closed again because Chrome can open it for the new tab", () => {
+    const closed = dormantGroup(1);
+    expect(plan([parked("acme", closed), tab("birch")])).toEqual({
+      ...nothing,
+      steps: [
+        { do: "group", tabIds: ["birch"], into: 70 },
+        { do: "set-group", groupId: 70, title: "Dormant 2", collapsed: true },
+      ],
+    });
+  });
+
   test("in the group its own window has, which stays as open as it is", () => {
     const open = dormantGroup(1, { collapsed: false });
     const tabs = [

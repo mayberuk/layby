@@ -37,10 +37,13 @@ function stepsFor(
     const staying = members.filter((tab) => !waking.has(tab));
     // Chrome drops a group as its last tab leaves.
     if (staying.length === 0) continue;
-    if (tabIds.length > 0) steps.push({ do: "group", tabIds, into: groupId });
+    const isJoined = tabIds.length > 0;
+    if (isJoined) steps.push({ do: "group", tabIds, into: groupId });
+    // A visible Chrome can open a closed group when a tab joins it.
+    const isClosedAgain = isJoined && members[0]?.group?.collapsed;
     const title = `Dormant ${staying.length + tabIds.length}`;
     tabIds = [];
-    if (members.some((tab) => waking.has(tab) && tab.active)) {
+    if (isClosedAgain || members.some((tab) => waking.has(tab) && tab.active)) {
       steps.push({ do: "set-group", groupId, title, collapsed: true });
     } else if (members[0]?.group?.title !== title) {
       steps.push({ do: "set-group", groupId, title });
