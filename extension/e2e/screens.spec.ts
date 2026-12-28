@@ -60,7 +60,7 @@ test("the other open tabs are listed last used first", async ({ page }) => {
     "Calendar, this weekPinned",
     "!482 Fix flaky test9 h ago",
     "Backoff in Go, explained16 h ago",
-    "Q1 keyboard, on sale31 h ago",
+    "Q1 keyboard, on sale1 day ago",
     "Retry design doc1 day ago",
     "!479 Rate limits2 days ago",
   ]);

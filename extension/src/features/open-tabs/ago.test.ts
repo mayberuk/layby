@@ -15,8 +15,8 @@ test.each([
   ["59 minutes", 59 * minute, "59 min ago"],
   ["60 minutes", 60 * minute, "1 h ago"],
   ["2 hours 59 minutes", 2 * hour + 59 * minute, "2 h ago"],
-  ["35 hours", 35 * hour, "35 h ago"],
-  ["36 hours", 36 * hour, "1 day ago"],
+  ["23 hours", 23 * hour, "23 h ago"],
+  ["24 hours", 24 * hour, "1 day ago"],
   ["47 hours", 47 * hour, "1 day ago"],
   ["48 hours", 48 * hour, "2 days ago"],
 ])("%s after its last use", (_, passed, words) => {
