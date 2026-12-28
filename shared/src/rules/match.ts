@@ -2,7 +2,7 @@ import type { Condition, Rule, RuleGroup, Shared, Then } from "../settings";
 import { shownAddress } from "./address";
 import { readPattern } from "./pattern";
 
-export type Page = { url: string; title: string };
+export type Page = { url: string; title: string; fromApp?: boolean };
 
 export type Outcome = {
   group: RuleGroup | null;
@@ -13,13 +13,16 @@ export type Outcome = {
   profile: string | null;
   /** The id of the rule that decided each action. */
   by: Partial<Record<keyof Then, string>>;
-  /** Every matching rule, highest first. */
+  /** Every matching rule that says something about the tab, highest first. */
   matched: string[];
 };
 
 export type Rules = {
   matches(ruleId: string, page: Page): boolean;
-  /** Settles each action alone. Kinds are checked in the order given. */
+  /**
+   * Settles each action alone. Kinds are checked in the order given, and by default link rules come
+   * first for a tab from another app, while link handling is on.
+   */
   settle(page: Page, kinds?: Rule["when"][]): Outcome;
 };
 
@@ -65,7 +68,12 @@ function reader({ look, value }: Condition): (page: Page) => boolean {
   return (page) => pattern.test(page[field]);
 }
 
-export function readRules(shared: Shared): Rules {
+// A link rule that only names a profile has done its work once the tab is there.
+const saysSomething = ({ when, then }: Rule) =>
+  when !== "link" ||
+  Object.entries(then).some(([action, value]) => action !== "profile" && value !== undefined);
+
+export function readRules(shared: Shared, linksOn = false): Rules {
   const groups = new Map(shared.groups.map((group) => [group.id, group]));
   const read = shared.rules.map((rule) => {
     const tests = rule.conditions.map(reader);
@@ -77,7 +85,7 @@ export function readRules(shared: Shared): Rules {
   const byId = new Map(read.map((one) => [one.rule.id, one]));
   return {
     matches: (ruleId, page) => byId.get(ruleId)?.hits(page) ?? false,
-    settle(page, kinds = ["tab"]) {
+    settle(page, kinds = linksOn && page.fromApp ? ["link", "tab"] : ["tab"]) {
       const matching = kinds.flatMap((kind) =>
         read.filter(({ rule, hits }) => rule.when === kind && hits(page)).map(({ rule }) => rule),
       );
@@ -98,7 +106,7 @@ export function readRules(shared: Shared): Rules {
         close: pin ? undefined : take("close"),
         profile: take("profile") ?? null,
         by,
-        matched: matching.map(({ id }) => id),
+        matched: matching.filter(saysSomething).map(({ id }) => id),
       };
     },
   };

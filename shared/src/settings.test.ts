@@ -73,3 +73,20 @@ test("the profile's id and the members of its rules are read back", () => {
 test("shared settings reject a member that isn't an id", () => {
   expect(safeParse(SharedSchema, { ...untouched, members: [1] }).success).toBe(false);
 });
+
+test.each([true, false, undefined])("link handling saved as %s is read back", (linksOn) => {
+  const settings = {
+    version: 1,
+    installedAt: 5,
+    shared: untouched,
+    ...(linksOn === undefined ? {} : { linksOn }),
+  };
+
+  expect(safeParse(SettingsSchema, settings).output).toStrictEqual(settings);
+});
+
+test("settings reject link handling that isn't on or off", () => {
+  const settings = { version: 1, installedAt: 5, shared: untouched, linksOn: "yes" };
+
+  expect(safeParse(SettingsSchema, settings).success).toBe(false);
+});

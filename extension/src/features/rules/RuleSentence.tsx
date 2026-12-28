@@ -1,12 +1,18 @@
 import type { Rule, RuleGroup } from "@layby/shared";
 import { ArrowRight, Pin } from "lucide-react";
 import { Fragment } from "react";
+import type { OtherName } from "../../tabs/messages";
 import { Chip } from "../../ui/Chip";
 import css from "./RuleList.module.css";
 import { ACTION_WORDS, CONDITION_WORDS } from "./words";
 
 /** The condition, the arrow and the result, as three siblings for the row's columns. */
-export function RuleSentence(props: { rule: Rule; groups: RuleGroup[] }) {
+export function RuleSentence(props: {
+  rule: Rule;
+  groups: RuleGroup[];
+  /** This profile first, named "This profile". Missing: no link rules can be written. */
+  profiles?: OtherName[];
+}) {
   const { conditions, any, then } = props.rule;
   const group = props.groups.find(({ id }) => id === then.group);
   const named = group?.name.trim() ? group : undefined;

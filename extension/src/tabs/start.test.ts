@@ -9,7 +9,7 @@ import {
   vi,
 } from "vite-plus/test";
 import { ask } from "../chrome/messages";
-import { loadSettings } from "../chrome/settings";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { setPinned } from "../chrome/tabs";
 import { setTimer } from "../chrome/timers";
@@ -121,6 +121,28 @@ describe("a feature's round", () => {
     expect(rounds[0]?.rules.matches("mail", { url: ACME, title: "" })).toBe(false);
     expect(rounds[1]?.rules.matches("mail", { url: ACME, title: "" })).toBe(true);
     expect(rounds[1]?.watch.editedAt).toBe(NOON);
+  });
+
+  test("reads link rules only while this profile has link handling on", async () => {
+    const { feature, rounds } = watcher();
+    await begin(feature);
+    const rule = {
+      id: "mail",
+      when: "link" as const,
+      any: false,
+      conditions: [{ look: "site" as const, value: "acme.example" }],
+      then: { profile: "p1" },
+    };
+    const settings = { ...rounds[0]!.settings, shared: { ...newShared(), rules: [rule] } };
+    const clicked = { url: ACME, title: "", fromApp: true };
+
+    await saveSettings(settings);
+    await pretend.person.navigate(idOf(BIRCH), CEDAR);
+    expect(rounds.at(-1)?.rules.settle(clicked).profile).toBeNull();
+
+    await saveSettings({ ...settings, linksOn: true });
+    await pretend.person.navigate(idOf(CEDAR), BIRCH);
+    expect(rounds.at(-1)?.rules.settle(clicked).profile).toBe("p1");
   });
 
   test("sees what the one before it changed, once Chrome has been compared again", async () => {

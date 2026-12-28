@@ -15,6 +15,7 @@ export type Call =
   | "tabGroups.update"
   | "action.setBadgeBackgroundColor"
   | "action.openPopup"
+  | "windows.create"
   | "helper.connect";
 
 /** One life of the background code. Nothing asked for in a life that has ended is ever answered. */

@@ -888,4 +888,63 @@ export const chromeChecks: ChromeCheck[] = [
     },
     expected: "Specified native messaging host not found.",
   },
+  {
+    name: "a new window can be opened behind, and the call gives its tab",
+    run: async () => {
+      const current = await chrome.windows.getCurrent();
+      const url = chrome.runtime.getURL("icon/16.png");
+      const opened = await chrome.windows.create({ url, focused: false });
+      const tabs = opened!.tabs!;
+      const tab = await chrome.tabs.get(tabs[0]!.id!);
+      await chrome.tabs.remove(tab.id!);
+      return {
+        tabs: tabs.length,
+        newWindow: opened!.id !== current.id,
+        inIt: tab.windowId === opened!.id,
+        active: tab.active,
+      };
+    },
+    expected: { tabs: 1, newWindow: true, inIt: true, active: true },
+  },
+  {
+    name: "a tab the extension opens is labelled link, and its reload reload",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png?labels");
+      const labels: unknown[] = [];
+      let wake = () => {};
+      const heard = (page: chrome.webNavigation.WebNavigationTransitionCallbackDetails) => {
+        if (page.url !== url || page.frameId !== 0) return;
+        const back = page.transitionQualifiers.includes("forward_back");
+        labels.push([page.transitionType, back, page.documentLifecycle]);
+        wake();
+      };
+      const nth = (count: number) =>
+        new Promise<void>((resolve) => {
+          wake = () => {
+            if (labels.length >= count) resolve();
+          };
+          wake();
+        });
+      chrome.webNavigation.onCommitted.addListener(heard);
+      const tab = await chrome.tabs.create({ url, active: false });
+      await nth(1);
+      // A reload while the page still loads is taken for part of the first load.
+      await new Promise<void>((resolve) => {
+        const look = async () => {
+          if ((await chrome.tabs.get(tab.id!)).status === "complete") resolve();
+          else setTimeout(() => void look(), 0);
+        };
+        void look();
+      });
+      await chrome.tabs.reload(tab.id!);
+      await nth(2);
+      chrome.webNavigation.onCommitted.removeListener(heard);
+      await chrome.tabs.remove(tab.id!);
+      return labels;
+    },
+    expected: [
+      ["link", false, "active"],
+      ["reload", false, "active"],
+    ],
+  },
 ];

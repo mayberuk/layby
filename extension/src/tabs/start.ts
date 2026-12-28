@@ -53,7 +53,7 @@ async function compare(keeper: Keeper): Promise<Round | null> {
     saved,
     live,
     settings,
-    rules: readRules(settings.shared),
+    rules: readRules(settings.shared, settings.linksOn),
     watch: await loadWatch(at),
     now: at,
     draggedGroups: [],

@@ -71,6 +71,7 @@ export function Popup() {
           open: view.open,
           snoozed: view.snoozed,
           shared: settings.settings.shared,
+          linksOn: settings.settings.linksOn,
           watch: settings.watch,
           installedAt: settings.settings.installedAt,
           currentTabId: view.currentTabId,
@@ -78,7 +79,7 @@ export function Popup() {
         }
       : null;
   const current = input?.open.find((tab) => tab.tabId === input.currentTabId);
-  const described = input && current ? describeCurrent(current, input.shared) : null;
+  const described = input && current ? describeCurrent(current, input.shared, input.linksOn) : null;
   const headings = input ? sections(input) : [];
   const week = input ? wouldHaveClosed(input) : null;
   const overdue = week?.tabs.length ?? 0;

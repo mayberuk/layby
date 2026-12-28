@@ -70,6 +70,10 @@ export type PretendChrome = {
     sound(tabId: number, on: boolean): Promise<void>;
     /** Presses a keyboard shortcut, by its name in the manifest. */
     command(name: string): Promise<void>;
+    /** Clicks a link in another app. `leadsTo` is where the server redirects it. */
+    fromApp(url: string, how?: { leadsTo?: string; windowId?: number }): Promise<number>;
+    back(tabId: number): Promise<void>;
+    bookmark(tabId: number, url: string): Promise<void>;
   };
   /** Puts the real globals back. */
   remove(): void;
@@ -132,6 +136,7 @@ export function pretendChrome(
         "chrome.runtime",
         Object.assign(runtime.api, { connectNative: helper.connectNative }),
       ),
+      webNavigation: covered("chrome.webNavigation", tabs.navigationApi),
       action: covered("chrome.action", action.actionApi),
       commands: covered("chrome.commands", action.commandsApi),
       storage: covered("chrome.storage", {
@@ -233,6 +238,9 @@ export function pretendChrome(
       pin: (tabId, pinned) => byHand(() => tabs.person.pin(tabId, pinned)),
       sound: (tabId, on) => byHand(() => tabs.person.sound(tabId, on)),
       command: (name) => byHand(() => action.command(name)),
+      fromApp: (url, how) => byHand(() => tabs.person.fromApp(url, how)),
+      back: (tabId) => byHand(() => tabs.person.back(tabId)),
+      bookmark: (tabId, url) => byHand(() => tabs.person.bookmark(tabId, url)),
     },
     remove() {
       if (current !== chrome) return;

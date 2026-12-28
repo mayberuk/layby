@@ -7,6 +7,7 @@ import {
   type Shared,
 } from "@layby/shared";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { OtherName } from "../../tabs/messages";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
 import { blankDraft, draftFromTab, type Draft } from "./draft";
 import { RuleEditor } from "./RuleEditor";
@@ -60,6 +61,8 @@ export function RuleList(props: {
   onEdit: (edit: Edit) => void;
   /** The row for everything no rule covers. */
   rest: ReactNode;
+  /** This profile first, named "This profile". Missing: no link rules can be written. */
+  profiles?: OtherName[];
 }) {
   const { shared, tabs, closed, editing } = props;
   const rules = shared.rules.filter((rule) => rule.when === props.kind);

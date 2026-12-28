@@ -8,6 +8,7 @@ import {
   moveGroup,
   moveTab,
   onTabChange,
+  openInFront,
   openTab,
   type Place,
   placeTab,
@@ -534,5 +535,43 @@ describe("the toolbar button", () => {
     expect(heard).toBe(0);
     await pretend.person.command("snooze");
     expect(heard).toBe(1);
+  });
+});
+
+describe("opening a tab", () => {
+  const shown = () => pretend.tabs().map(({ tabId, url, active }) => ({ tabId, url, active }));
+
+  test("in a profile with no window opens one, without taking the focus", async () => {
+    setUp([{ url: ACME }]);
+    await pretend.person.close((await liveTab(ACME)).tabId);
+    const create = vi.spyOn(chrome.windows, "create");
+    const tabId = await openTab({ url: BIRCH });
+    await pretend.settle();
+
+    expect(shown()).toEqual([{ tabId, url: BIRCH, active: true }]);
+    expect(create).toHaveBeenCalledWith({ url: BIRCH, focused: false });
+  });
+
+  test("in front uses the window used last, and brings it forward", async () => {
+    setUp([{ url: ACME }], [{ url: BIRCH }]);
+    const other = await liveTab(BIRCH);
+    await pretend.person.go(other.tabId);
+    const update = vi.spyOn(chrome.windows, "update");
+    const tabId = await openInFront(CEDAR);
+    await pretend.settle();
+
+    expect(await liveTab(CEDAR)).toMatchObject({ tabId, windowId: other.windowId, active: true });
+    expect(update).toHaveBeenCalledWith(other.windowId, { focused: true });
+  });
+
+  test("in front opens a focused window when there is none", async () => {
+    setUp([{ url: ACME }]);
+    await pretend.person.close((await liveTab(ACME)).tabId);
+    const create = vi.spyOn(chrome.windows, "create");
+    const tabId = await openInFront(BIRCH);
+    await pretend.settle();
+
+    expect(shown()).toEqual([{ tabId, url: BIRCH, active: true }]);
+    expect(create).toHaveBeenCalledWith({ url: BIRCH, focused: true });
   });
 });

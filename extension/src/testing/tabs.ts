@@ -14,6 +14,22 @@ export type PretendTab = {
   audible?: boolean;
 };
 
+/** How a page starts, as `webNavigation` labels it. */
+type How = {
+  type: string;
+  qualifiers?: string[];
+  /** The address before a redirect. */
+  asked?: string;
+  /** A reload and going back add no page to the tab's history. */
+  isAgain?: boolean;
+};
+const TYPED: How = { type: "typed", qualifiers: ["from_address_bar"] };
+const LINK: How = { type: "link" };
+const RELOAD: How = { type: "reload", isAgain: true };
+const BOOKMARK: How = { type: "auto_bookmark" };
+
+type Page = { url: string; title: string; type: string };
+
 type Tab = {
   id: number;
   url: string;
@@ -32,6 +48,7 @@ type Tab = {
   asking: boolean;
   /** Called when a tab that asks "Leave site?" finally goes. */
   asked: (() => void)[];
+  history: Page[];
 };
 type Window = { id: number; tabs: Tab[] };
 type Group = { id: number; title: string; color: string; collapsed: boolean; windowId: number };
@@ -93,11 +110,15 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
   const onGroupMoved = createEvent<[object]>(wire);
   const onGroupRemoved = createEvent<[object]>(wire);
   const onFocusChanged = createEvent<[number]>(wire);
+  const onBeforeNavigate = createEvent<[object]>(wire);
+  const onCommitted = createEvent<[object]>(wire);
 
   function findWindow(id: number): Window {
     const wanted = id === CURRENT_WINDOW ? focused : id;
     const found = windows.find((window) => window.id === wanted);
-    if (!found) throw new Error(`No window with id: ${id}.`);
+    if (!found) {
+      throw new Error(id === CURRENT_WINDOW ? "No current window" : `No window with id: ${id}.`);
+    }
     return found;
   }
 
@@ -185,12 +206,27 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     onGroupUpdated.emit({ ...group });
   }
 
-  function load(tab: Tab, url: string, title = url): void {
+  function load(tab: Tab, how: How, url: string, title = url): void {
     const here = () => windows.some((window) => window.tabs.includes(tab));
+    const page = (address: string) => ({
+      tabId: tab.id,
+      url: address,
+      frameId: 0,
+      parentFrameId: -1,
+      frameType: "outermost_frame",
+      documentLifecycle: "active",
+      timeStamp: now(),
+    });
     const arrive = () => {
       if (!here()) return;
       Object.assign(tab, { url, title, status: "loading" });
       delete tab.pendingUrl;
+      if (!how.isAgain) tab.history.push({ url, title, type: how.type });
+      onCommitted.emit({
+        ...page(url),
+        transitionType: how.type,
+        transitionQualifiers: how.qualifiers ?? [],
+      });
       changed(tab, { status: "loading", url });
       wire.post(finish);
     };
@@ -201,7 +237,10 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       changed(tab, { status: "complete" });
     };
     // Twice, because Chrome answers the call that opened the tab before the page arrives.
-    wire.post(() => wire.post(arrive));
+    wire.post(() => {
+      if (here()) onBeforeNavigate.emit(page(how.asked ?? url));
+      wire.post(arrive);
+    });
   }
 
   function activate(tab: Tab): void {
@@ -212,7 +251,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     tab.visited = true;
     onActivated.emit({ tabId: tab.id, windowId: window.id });
     showGroup(tab);
-    if (tab.status === "unloaded") load(tab, tab.url, tab.title);
+    if (tab.status === "unloaded") load(tab, RELOAD, tab.url, tab.title);
   }
 
   /** The nearest place Chrome allows. Pinned tabs come first, and nothing splits them. */
@@ -239,6 +278,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     asksBeforeLeaving: false,
     asking: false,
     asked: [],
+    history: [],
   });
 
   /** The group a tab belongs to where it now sits. A group of one goes wherever its tab does. */
@@ -251,7 +291,16 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     return alone || [left, right].includes(tab.groupId) ? tab.groupId : NONE;
   }
 
-  function open(where: Creating & { title?: string; opener?: Tab }): Tab {
+  function open(
+    where: Creating & {
+      title?: string;
+      opener?: Tab;
+      /** The tab Chrome names as opener of a link from another app, without grouping the two. */
+      from?: number;
+      leadsTo?: string;
+      how?: How;
+    },
+  ): Tab {
     const window = findWindow(where.windowId ?? CURRENT_WINDOW);
     const address = where.url ?? NEW_TAB;
     if (!URL.canParse(address, extensionOrigin)) throw new Error(`Invalid url: "${address}".`);
@@ -262,12 +311,17 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     Object.assign(tab, { pendingUrl: url, status: "loading", pinned: where.pinned ?? false });
     insert(window, tab, where.index);
     // A link's tab is in its opener's group from the start.
-    tab.openerTabId = where.opener?.id;
+    tab.openerTabId = where.opener?.id ?? where.from;
     tab.groupId = where.opener?.groupId ?? groupHere(window, tab);
     const active = where.active ?? true;
     onCreated.emit({ ...describe(tab), active });
     if (active) activate(tab);
-    load(tab, url, where.title);
+    const how = where.how ?? LINK;
+    if (where.leadsTo === undefined) load(tab, how, url, where.title);
+    else {
+      const redirected = { ...how, qualifiers: ["server_redirect"], asked: url };
+      load(tab, redirected, where.leadsTo);
+    }
     return tab;
   }
 
@@ -487,7 +541,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       return;
     }
     tab.pendingUrl = href;
-    load(tab, href);
+    load(tab, LINK, href);
   }
 
   function setSound(tab: Tab, on: boolean): void {
@@ -512,6 +566,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     asked: [],
     audible: false,
     openerTabId: undefined,
+    history: [...tab.history],
   });
 
   const savedWindows = (): SavedWindow[] =>
@@ -570,7 +625,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     else if (!fits) setGroup(tab, groupHere(window, tab));
     activate(tab);
     focus(window.id);
-    load(tab, tab.url, tab.title);
+    load(tab, RELOAD, tab.url, tab.title);
     return tab.id;
   }
 
@@ -580,6 +635,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     active.active = true;
     onActivated.emit({ tabId: active.id, windowId: window.id });
     focus(window.id);
+    load(active, RELOAD, active.url, active.title);
     return active.id;
   }
 
@@ -594,6 +650,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       tab.visited = tab.active;
       tab.lastAccessed = wanted.lastAccessed ?? now();
       tab.audible = wanted.audible ?? false;
+      tab.history = [{ url: tab.url, title: tab.title, type: TYPED.type }];
       insert(window, tab);
       if (!wanted.group || tab.pinned) return;
       const { title, color = "grey" } = wanted.group;
@@ -607,6 +664,24 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       window.tabs.splice(before + 1, 0, tab);
     });
     windows.push(window);
+  }
+
+  function addWindow(): Window {
+    const window: Window = { id: ++lastId, tabs: [] };
+    windows.push(window);
+    return window;
+  }
+
+  function createWindow({ url, focused: isFocused = true }: { url?: string; focused?: boolean }) {
+    const window = addWindow();
+    try {
+      const tab = open({ url, windowId: window.id });
+      if (isFocused || focused === NONE) focus(window.id);
+      return { ...describeWindow(window), tabs: [describe(tab)] };
+    } catch (error) {
+      windows = windows.filter((other) => other !== window);
+      throw error;
+    }
   }
 
   for (const tabs of start) openAtStart(tabs);
@@ -670,6 +745,11 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
         return reading("tabs.query", () => query(wanted));
       },
       get: (id: number) => reading("tabs.get", () => describe(find(id).tab)),
+      reload: (id: number) =>
+        reading("tabs.reload", () => {
+          const { tab } = find(id);
+          load(tab, RELOAD, tab.url, tab.title);
+        }),
       create(where: Creating) {
         const known = ["url", "active", "index", "windowId", "pinned"];
         onlyOptions("chrome.tabs.create", where, known);
@@ -755,6 +835,18 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
           (wanted.windowTypes?.includes("normal") ?? true) ? windows.map(describeWindow) : [],
         );
       },
+      getLastFocused(wanted: { windowTypes?: string[] } = {}) {
+        onlyOptions("chrome.windows.getLastFocused", wanted, ["windowTypes"]);
+        return reading("windows.getLastFocused", () => {
+          const window = windows.find((each) => each.id === focused);
+          if (!window) throw new Error("No last-focused window");
+          return describeWindow(window);
+        });
+      },
+      create(wanted: { url?: string; focused?: boolean } = {}) {
+        onlyOptions("chrome.windows.create", wanted, ["url", "focused"]);
+        return editing("windows.create", () => createWindow(wanted));
+      },
       update(id: number, change: { focused?: boolean }) {
         onlyOptions("chrome.windows.update", change, ["focused"]);
         return reading("windows.update", () => {
@@ -766,6 +858,10 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
       onFocusChanged: onFocusChanged.api,
     },
 
+    navigationApi: {
+      onBeforeNavigate: onBeforeNavigate.api,
+      onCommitted: onCommitted.api,
+    },
     drag: (on: boolean) => void (dragging = on),
     asksBeforeLeaving: (id: number) => void (find(id).tab.asksBeforeLeaving = true),
     answerLeaving(id: number, leave: boolean): void {
@@ -816,11 +912,35 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
 
     person: {
       open: (url: string, how: { windowId?: number; active?: boolean } = {}) =>
-        open({ url, ...how }).id,
+        open({ url, ...how, how: TYPED }).id,
+      fromApp(url: string, how: { leadsTo?: string; windowId?: number } = {}): number {
+        const windowId = how.windowId ?? (focused === NONE ? addWindow().id : focused);
+        const front = findWindow(windowId).tabs.find((tab) => tab.active);
+        const tab = open({
+          url,
+          windowId,
+          from: front?.id,
+          leadsTo: how.leadsTo,
+          how: { type: "start_page" },
+        });
+        focus(windowId);
+        return tab.id;
+      },
+      back(id: number): void {
+        const { tab } = find(id);
+        const earlier = tab.history.at(-2);
+        if (!earlier) throw new Error(`Tab ${id} has no page to go back to.`);
+        tab.history.pop();
+        const how = { type: earlier.type, qualifiers: ["forward_back"], isAgain: true };
+        tab.pendingUrl = earlier.url;
+        load(tab, how, earlier.url, earlier.title);
+      },
       openWindow(urls: string[]): number {
         const window: Window = { id: ++lastId, tabs: [] };
         windows.push(window);
-        urls.forEach((url, place) => open({ url, windowId: window.id, active: place === 0 }));
+        urls.forEach((url, place) =>
+          open({ url, windowId: window.id, active: place === 0, how: TYPED }),
+        );
         focus(window.id);
         return window.id;
       },
@@ -829,7 +949,8 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
         activate(tab);
         focus(window.id);
       },
-      navigate: (id: number, url: string, title?: string) => load(find(id).tab, url, title),
+      navigate: (id: number, url: string, title?: string) => load(find(id).tab, TYPED, url, title),
+      bookmark: (id: number, url: string) => load(find(id).tab, BOOKMARK, url),
       move(id: number, index: number): void {
         const { tab, window } = find(id);
         move(tab, window, index);

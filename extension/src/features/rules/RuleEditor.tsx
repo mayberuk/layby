@@ -2,6 +2,7 @@ import { LIMITS, readPattern, shownAddress, type Condition, type Shared } from "
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { faviconUrl } from "../../chrome/favicon";
+import type { OtherName } from "../../tabs/messages";
 import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
@@ -90,6 +91,8 @@ export function RuleEditor(props: {
   onDone: (draft: Draft | null) => void;
   onDelete: () => void;
   onMove: (by: -1 | 1) => void;
+  /** This profile first, named "This profile". Missing: no link rules can be written. */
+  profiles?: OtherName[];
 }) {
   const { shared } = props;
   const [initial] = useState(props.draft);
