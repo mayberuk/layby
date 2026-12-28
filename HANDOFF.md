@@ -28,7 +28,6 @@ Left for after version 1:
 
 - Undoing a pin after you have since put that tab in your own group.
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
-- Grouping a tab while Layby is moving it.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 
 ### Review the screens

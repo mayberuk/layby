@@ -536,6 +536,51 @@ describe("what the person moved while the steps were worked out", () => {
     expect((await live(ELM)).group?.id).toBe(into);
   });
 
+  test("a tab they group while an earlier step is taken stays in their group", async () => {
+    await begin();
+    const [dogwood, elm, into] = [await idOf(DOGWOOD), await idOf(ELM), await groupOf(ACME)];
+    const take = chromeTabs.setGroup;
+    vi.spyOn(chromeTabs, "setGroup").mockImplementationOnce((groupId, look) => {
+      void pretend.person.group([dogwood], "Mine");
+      return take(groupId, look);
+    });
+    await layby(
+      { do: "set-group", groupId: into, title: "Woods" },
+      { do: "group", tabIds: [dogwood, elm], into },
+      { do: "move-tab", tabId: dogwood, index: -1 },
+    );
+    expect(strip().slice(4)).toEqual([
+      ["elm", "Woods"],
+      ["dogwood", "Mine"],
+    ]);
+    expect(await marked()).toEqual([DOGWOOD]);
+  });
+
+  test("a tab isn't taken for theirs when an earlier step changed its group", async () => {
+    await begin();
+    const { tabId, windowId } = await live(DOGWOOD);
+    const [mail, into] = [await idOf(MAIL), await groupOf(ACME)];
+    await layby(
+      { do: "pin", tabId: mail, pinned: false },
+      { do: "group", tabIds: [mail], into },
+      {
+        do: "group",
+        tabIds: [tabId],
+        into: { ...TREES, title: "Oaks", collapsed: false, windowId },
+      },
+      {
+        do: "group",
+        tabIds: [mail, tabId],
+        into: { ...TREES, title: "Elms", collapsed: false, windowId },
+      },
+    );
+    expect([(await live(MAIL)).group?.title, (await live(DOGWOOD)).group?.title]).toEqual([
+      "Elms",
+      "Elms",
+    ]);
+    expect(await marked()).toEqual([]);
+  });
+
   test("a group stays where they put it", async () => {
     await begin();
     const groupId = await groupOf(ACME);

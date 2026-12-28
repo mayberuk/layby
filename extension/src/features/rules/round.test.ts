@@ -615,6 +615,24 @@ test("a group the person renames just before Layby does keeps their name", async
   expect(placeOf(ACME)).toBe("Mine");
 });
 
+test.each(["Mine", ""])(
+  "a tab the person puts in a group of their own (“%s”) as Layby takes its steps stays there",
+  async (title) => {
+    await begin([[FIR, ACME, ELM]]);
+    const pin = chromeTabs.setPinned;
+    vi.spyOn(chromeTabs, "setPinned").mockImplementationOnce((tabId, pinned) => {
+      void pretend.person.group([idOf(ACME)], title);
+      return pin(tabId, pinned);
+    });
+    await edit(acmeToWork, pinElm);
+    expect([placeOf(ACME), placeOf(ELM)]).toEqual([title, "pinned"]);
+    expect(await marked()).toEqual([ACME]);
+    expect(await moving()).toEqual([]);
+    await pretend.person.navigate(idOf(ACME), ACME, "Another title");
+    expect(placeOf(ACME)).toBe(title);
+  },
+);
+
 describe("a drag", () => {
   test("that stops a group being renamed only holds the new name back", async () => {
     await begin([[FIR, ACME]], acmeToWork);

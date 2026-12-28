@@ -111,16 +111,23 @@ function movedBy(step: Step, live: LiveTab[]): number[] {
   }
 }
 
-async function take(step: Step): Promise<void> {
+/** `groupOf` has the group each tab should be in, and follows what the step changes. */
+async function take(step: Step, groupOf: Map<number, number | null>): Promise<void> {
   switch (step.do) {
     case "pin":
-      return setPinned(step.tabId, step.pinned);
-    case "group":
-      await groupTabs(step.tabIds, step.into);
+      await setPinned(step.tabId, step.pinned);
+      groupOf.set(step.tabId, null);
       return;
-
+    case "group": {
+      const groupId = await groupTabs(step.tabIds, step.into);
+      for (const tabId of step.tabIds) groupOf.set(tabId, groupId);
+      return;
+    }
     case "move-tab":
-      return moveTab(step.tabId, step.index);
+      await moveTab(step.tabId, step.index);
+      // Chrome can take a tab out of a group, or into one, when it moves it.
+      groupOf.delete(step.tabId);
+      return;
     case "move-group":
       return moveGroup(step.groupId, step.index);
     case "set-group":
@@ -141,7 +148,7 @@ export async function arrange(keeper: Keeper, steps: Step[]): Promise<boolean> {
   const pinned = new Set(before.filter((tab) => tab.pinned).map((tab) => tab.tabId));
   for (const step of steps) if (step.do === "pin" && step.pinned) pinned.add(step.tabId);
   const { saved, live, draggedGroups } = await keeper.sync();
-  // What the person moved or pinned after these steps were worked out stays where they put it.
+  // What the person moves or pins after these steps were worked out stays where they put it.
   const theirs = new Set(
     saved.filter((tab) => tab.movedByHand && !marked.includes(tab.key)).map((tab) => tab.tabId),
   );
@@ -166,23 +173,38 @@ export async function arrange(keeper: Keeper, steps: Step[]): Promise<boolean> {
     await store.write({ put: moving.map((tab) => ({ ...tab, moving: true })) });
   }
 
+  const regrouped = new Set<number>();
+  /** Ends the marks, so that a move by the person from now on counts as theirs. */
+  async function finish(): Promise<void> {
+    // Without its mark, the comparison sees that the person moved it.
+    const put = moving.filter(({ tabId }) => regrouped.has(tabId));
+    if (put.length > 0) await store.write({ put });
+    await keeper.sync();
+  }
+
+  const groupOf = new Map(live.map(({ tabId, group }) => [tabId, group?.id ?? null]));
   let isChanged = false;
   try {
     for (const step of todo) {
-      const left = rest(step, await liveTabs());
+      const latest = await liveTabs();
+      for (const { tabId, group } of latest) {
+        if (!groupOf.has(tabId) || groupOf.get(tabId) === (group?.id ?? null)) continue;
+        theirs.add(tabId);
+        regrouped.add(tabId);
+      }
+      const left = rest(step, latest);
       if (!left) continue;
       try {
-        await take(left);
+        await take(left, groupOf);
         isChanged = true;
       } catch (error) {
         if (refusal(error) !== "gone") throw error;
       }
     }
   } catch (error) {
-    // Clears the marks, so that a move by the person from now on counts as theirs.
-    await keeper.sync().catch(() => {});
+    await finish().catch(() => {});
     throw error;
   }
-  await keeper.sync();
+  await finish();
   return isChanged;
 }
