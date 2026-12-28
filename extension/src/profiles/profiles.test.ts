@@ -166,8 +166,12 @@ describe("saying hello", () => {
 });
 
 describe("requests between profiles", () => {
-  async function line() {
+  async function line({ hasArrival = false } = {}) {
     const keeper = await createKeeper();
+    if (hasArrival) {
+      const { saved } = await keeper.sync();
+      await keeper.store.write({ put: [{ ...saved[0]!, arrival: { asked: ACME, at: NOON } }] });
+    }
     const changed = vi.fn<() => void>();
     const profiles = createProfiles(keeper, changed);
     profiles.connect();
@@ -235,10 +239,37 @@ describe("requests between profiles", () => {
 
   test("a failed connection wakes a round too", async () => {
     pretend.helper.is("not-installed");
-    const { profiles, changed } = await line();
+    const { profiles, changed } = await line({ hasArrival: true });
     expect(profiles.view()).toEqual({ helper: "not-installed", others: [] });
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await profiles.open(OTHER, ACME)).toBe("no-helper");
+  });
+
+  test("every change to the helper wakes a round while a tab's arrival is undecided", async () => {
+    const { changed } = await line({ hasArrival: true });
+    expect(changed).not.toHaveBeenCalled();
+    await welcome();
+    expect(changed).toHaveBeenCalledTimes(1);
+    await pretend.helper.say({ type: "others", others: [] });
+    expect(changed).toHaveBeenCalledTimes(2);
+    await pretend.helper.end();
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  test("no change to the helper wakes a round while nothing waits for it", async () => {
+    const { profiles, changed } = await line();
+    await welcome();
+    await pretend.helper.say({ type: "others", others: [] });
+    await pretend.helper.end();
+    expect(profiles.view()).toEqual({ helper: "stopped", others: [] });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  test("a failed connection wakes no round while nothing waits for it", async () => {
+    pretend.helper.is("not-installed");
+    const { profiles, changed } = await line();
+    expect(profiles.view()).toEqual({ helper: "not-installed", others: [] });
+    expect(changed).not.toHaveBeenCalled();
   });
 
   test("a replacement welcome releases every waiter and forgets earlier expectations", async () => {

@@ -57,13 +57,26 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     expected.clear();
   }
 
+  /** Without a helper every start ends here, and a round for nothing would follow each one. */
+  async function wakeWaiting(isExpecting: boolean): Promise<void> {
+    // If the tabs can't be read, the round finds that too, reports it and tries again.
+    const isWaiting =
+      isExpecting ||
+      (await keeper.store.open().then(
+        (saved) => saved.some((tab) => tab.arrival),
+        () => true,
+      ));
+    if (isWaiting) changed();
+  }
+
   function leave(why: HelperState): void {
+    const wasExpecting = expected.size > 0;
     clearTimeout(waiting);
     line?.close();
     line = null;
     forgetRequests();
     show(why);
-    changed();
+    void wakeWaiting(wasExpecting);
   }
 
   function ended(why: HelperEnd): void {
@@ -108,11 +121,11 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
         for (const item of message.expect) expected.set(item.requestId, item);
         show("here", message.others);
         if (message.shared) void receive(message.shared);
-        changed();
+        void wakeWaiting(expected.size > 0);
         break;
       case "others":
         show("here", message.others);
-        changed();
+        void wakeWaiting(expected.size > 0);
         break;
       case "expect": {
         const { requestId, url, from, reason } = message;
