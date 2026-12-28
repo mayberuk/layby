@@ -30,6 +30,8 @@ jobs:
       - run: vp run build
       - run: vp run helper
       - run: vp -C extension exec playwright install --with-deps chromium
+      # The helper starts Chromium with its sandbox on, which Ubuntu's AppArmor rules forbid.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: vp run e2e
 
   mac:
