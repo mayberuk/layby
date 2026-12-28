@@ -66,6 +66,19 @@ function pairUp({ saved, live, newSession }: Seen): Map<LiveTab, OpenTab> {
 
 const isReopening = (record: SavedTab) => record.state !== "open" && record.reopening !== undefined;
 
+/** A group is only Layby's while it has the name Layby gave it, so one the person renames is theirs. */
+function putInOf(record: SavedTab, { group }: LiveTab, newSession: boolean): string | undefined {
+  const { putIn } = record;
+  if (!putIn || !group || isDormantGroup(group)) return undefined;
+  const { group: before, moving } = record.state === "open" ? record : { group, moving: false };
+  if (before?.id !== group.id && !moving && !newSession) return undefined;
+  // Chrome makes a group before it's given a name, and a stop or a drag can come between the two.
+  if (group.title === "" && (moving || before?.title === "")) return putIn;
+  // It has its old name when the change that `putIn` was saved for didn't happen.
+  const isUnchanged = record.state === "open" && group.title === before?.title;
+  return isUnchanged || group.title === putIn ? group.title : undefined;
+}
+
 function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Seen): OpenTab {
   const { tabId, windowId, index, url, pinned, active, audible, group } = tab;
   const wasActive = record.state === "open" && record.active;
@@ -95,16 +108,18 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     notBefore: record.state === "open" ? record.notBefore : null,
     leaving: record.state === "open" && closing.has(record.key) ? record.leaving : null,
   };
+  const putIn = putInOf(record, tab, newSession);
+  if (latest.putIn !== putIn) latest.putIn = putIn;
   // Parsing drops the fields of the state it was in.
   return record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
 }
 
 const isDormant = (group: Group | null) => group !== null && isDormantGroup(group);
 
-function asNew(tab: LiveTab, { live, now, newKey }: Seen): OpenTab {
-  const { group, opener } = tab;
+function asNew(tab: LiveTab, opener: OpenTab | undefined, { now, newKey }: Seen): OpenTab {
+  const { group } = tab;
   // Chrome puts a link in the group of the tab it was opened from.
-  const isLink = live.some((other) => other.tabId === opener && other.group?.id === group?.id);
+  const isLink = opener !== undefined && opener.group?.id === group?.id;
   const isPutThere = group !== null && !isLink;
   return v.parse(OpenTabSchema, {
     ...tab,
@@ -115,6 +130,7 @@ function asNew(tab: LiveTab, { live, now, newKey }: Seen): OpenTab {
     lastUsed: tab.lastAccessed,
     dormant: isPutThere && isDormant(group),
     movedByHand: isPutThere && !isDormant(group),
+    ...(isLink && opener.putIn ? { putIn: opener.putIn, linked: true } : {}),
   });
 }
 
@@ -153,7 +169,9 @@ function readMoves(pairs: Map<LiveTab, OpenTab>, moved: ReadonlySet<number>) {
     // Pinning takes a tab out of its group and to the front by itself.
     const isPutElsewhere =
       !isPinned && (isGroupChanged || (moved.has(tab.tabId) && (!group || reordered.has(tab))));
-    const isByHand = !record.moving && !isIn && (isUnpinned || isTakenAway || isPutElsewhere);
+    const isRenamed = !!record.putIn && group !== null && !putInOf(record, tab, false);
+    const isByHand =
+      !isIn && (isRenamed || (!record.moving && (isUnpinned || isTakenAway || isPutElsewhere)));
     return { dormant, movedByHand: record.movedByHand || isByHand };
   }
 
@@ -218,16 +236,20 @@ export function follow(seen: Seen): {
     }
   }
 
+  const latestById = new Map<number, OpenTab>();
+  for (const [tab, record] of pairs) {
+    const latest = { ...asOpen(record, tab, seen), ...moves?.marksFor(tab, record) };
+    latestById.set(tab.tabId, latest);
+    if (!isSame(record, latest)) put.push(latest);
+  }
   const added: OpenTab[] = [];
   for (const tab of live) {
-    const record = pairs.get(tab);
-    if (record) {
-      const latest = { ...asOpen(record, tab, seen), ...moves?.marksFor(tab, record) };
-      if (!isSame(record, latest)) put.push(latest);
-      continue;
-    }
+    if (pairs.has(tab)) continue;
     const back = takeBack(tab);
-    added.push(back ? asOpen(back, tab, seen) : asNew(tab, seen));
+    const opener = latestById.get(tab.opener ?? -1);
+    const latest = back ? asOpen(back, tab, seen) : asNew(tab, opener, seen);
+    latestById.set(tab.tabId, latest);
+    added.push(latest);
   }
   for (const record of missing) {
     if (!waiting.has(record)) continue;

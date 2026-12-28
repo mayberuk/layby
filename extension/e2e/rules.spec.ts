@@ -243,8 +243,9 @@ const placeOf = (panel: Page, url: string) =>
     if (!tab) return "not open";
     if (tab.pinned) return "pinned";
     if (tab.groupId === -1) return "no group";
-    const { title, color } = await chrome.tabGroups.get(tab.groupId);
-    return `${title}, ${color}`;
+    // Asked for by its id, a group that has gone since is an error.
+    const group = (await chrome.tabGroups.query({})).find(({ id }) => id === tab.groupId);
+    return group ? `${group.title}, ${group.color}` : "changing group";
   }, url);
 
 const goesTo = (panel: Page, url: string, place: string) =>

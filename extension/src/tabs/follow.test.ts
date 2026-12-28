@@ -705,6 +705,82 @@ describe("a tab seen for the first time", () => {
   });
 });
 
+describe("a tab Layby put in a group", () => {
+  const isIn = { group: ORDERS, putIn: "Orders" };
+  const called = (title: string, id = ORDERS.id) => ({ group: { ...ORDERS, id, title } });
+  const going = { putIn: "Orders", moving: true };
+
+  test.each<[string, Partial<OpenTab>, Partial<LiveTab>, string | undefined, boolean]>([
+    [
+      "is still Layby's in another colour",
+      isIn,
+      { group: { ...ORDERS, color: "red" } },
+      "Orders",
+      false,
+    ],
+    ["is the person's once they rename the group", isIn, called("Mine"), undefined, true],
+    ["is the person's once they clear the group's name", isIn, called(""), undefined, true],
+    ["is the person's in another group of that name", isIn, called("Orders", 8), undefined, true],
+    ["is the person's outside the group", isIn, {}, undefined, true],
+    ["is in no group once it's pinned", isIn, { pinned: true }, undefined, false],
+    ["is Layby's as it arrives", going, called("Orders"), "Orders", false],
+    ["is Layby's in a new group with no name yet", going, called(""), "Orders", false],
+    ["isn't in the group when it never arrived", going, {}, undefined, false],
+    [
+      "is the person's when they renamed the group as it arrived",
+      going,
+      called("Mine"),
+      undefined,
+      true,
+    ],
+    [
+      "is Layby's once it renames the group",
+      { ...isIn, putIn: "Bills", moving: true },
+      called("Bills"),
+      "Bills",
+      false,
+    ],
+    [
+      "is Layby's when it couldn't rename the group",
+      { ...isIn, putIn: "Bills", moving: true },
+      called("Orders"),
+      "Orders",
+      false,
+    ],
+    [
+      "is the person's when no record says otherwise",
+      { group: ORDERS },
+      { ...called("Orders"), index: 1 },
+      undefined,
+      false,
+    ],
+  ])("%s", (_, before, after, putIn, movedByHand) => {
+    const { put } = compare({ saved: [openTab("a", 1, before)], live: [liveTab(1, after)] });
+    expect(put).toHaveLength(1);
+    expect([put[0]?.putIn, put[0]?.movedByHand]).toEqual([putIn, movedByHand]);
+  });
+
+  test.each([
+    ["is still Layby's after a restart", "Orders", "Orders"],
+    ["is the person's when its group has another name after a restart", "Mine", undefined],
+  ])("%s", (_, title, putIn) => {
+    const live = [liveTab(50, called(title, 60))];
+    const { put } = compare({ saved: [openTab("a", 1, isIn)], live, newSession: true });
+    expect(put.map((tab) => tab.putIn)).toEqual([putIn]);
+  });
+
+  test("passes that on to tabs opened from it by links, and theirs", () => {
+    const live = [
+      liveTab(1, { group: ORDERS }),
+      liveTab(5, { url: BIRCH, index: 1, group: ORDERS, opener: 1 }),
+      liveTab(6, { url: BIRCH, index: 2, group: ORDERS, opener: 5 }),
+    ];
+    const { put } = compare({ saved: [openTab("a", 1, isIn)], live });
+    const isLinked = { putIn: "Orders", linked: true, movedByHand: false };
+    expect(put).toMatchObject([isLinked, isLinked]);
+  });
+});
+
 describe("Layby's Dormant group", () => {
   test.each<[string, Partial<OpenTab>, Partial<LiveTab>, Partial<OpenTab>]>([
     ["dragged in", {}, { group: DORMANT }, { dormant: true, movedByHand: false }],

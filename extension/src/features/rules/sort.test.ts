@@ -17,6 +17,9 @@ const inWork: Group = { id: 71, title: "Work", color: "blue", collapsed: false }
 const inTrees: Group = { id: 72, title: "Trees", color: "green", collapsed: false };
 const inTrip: Group = { id: 73, title: "Trip", color: "pink", collapsed: false };
 
+/** In a group that Layby put it in. */
+const by = (group: Group): Partial<OpenTab> => ({ group, putIn: group.title });
+
 const site = (value: string) => ({ look: "site" as const, value });
 const rule = (id: string, sites: string[], then: Rule["then"]): Rule => ({
   id,
@@ -81,21 +84,21 @@ function taken(tabs: OpenTab[], wanted: Step[]): OpenTab[] {
   for (const step of wanted) {
     if (step.do === "pin") {
       const { tabId, pinned } = step;
-      change([tabId], { pinned, group: null, pinnedBy: pinned ? "rule" : null });
+      change([tabId], { pinned, group: null, putIn: undefined, pinnedBy: pinned ? "rule" : null });
     } else if (step.do === "ungroup") {
-      change(step.tabIds, { group: null });
+      change(step.tabIds, { group: null, putIn: undefined });
     } else if (step.do === "group" && typeof step.into === "number") {
       const group = after.find((each) => each.group?.id === step.into)?.group;
       if (!group) throw new Error(`Group ${step.into} has gone.`);
-      change(step.tabIds, { group });
+      change(step.tabIds, by(group));
     } else if (step.do === "group" && typeof step.into === "object") {
       const { title, color, collapsed } = step.into;
-      change(step.tabIds, { group: { id: ++lastId, title, color, collapsed } });
+      change(step.tabIds, by({ id: ++lastId, title, color, collapsed }));
     } else if (step.do === "set-group") {
       const { groupId, title } = step;
       after = after.map((each) =>
         each.group?.id === groupId && title !== undefined
-          ? { ...each, group: { ...each.group, title } }
+          ? { ...each, ...by({ ...each.group, title }) }
           : each,
       );
     } else {
@@ -147,10 +150,10 @@ describe("a tab that is left alone", () => {
 
 describe("pinning", () => {
   test.each([
-    ["alone", null],
-    ["in a group", inWork],
-  ])("a tab that is %s is pinned when its rule says so", (_, group) => {
-    expect(steps([tab(1, ELM, { group })])).toEqual([{ do: "pin", tabId: 1, pinned: true }]);
+    ["alone", {}],
+    ["in a group of Layby's", by(inWork)],
+  ])("a tab that is %s is pinned when its rule says so", (_, more) => {
+    expect(steps([tab(1, ELM, more)])).toEqual([{ do: "pin", tabId: 1, pinned: true }]);
   });
 
   test.each([
@@ -205,14 +208,14 @@ describe("grouping", () => {
     ]);
   });
 
-  test("a tab in another group of the rules, or in the person's, goes to its own", () => {
+  test("a tab Layby put in another group goes to its own, and one of the person's stays", () => {
     const tabs = [
-      tab(1, BIRCH, { group: inTrees }),
-      tab(2, ACME, { group: inTrees }),
+      tab(1, BIRCH, by(inTrees)),
+      tab(2, ACME, by(inTrees)),
       tab(3, ACME, { group: inTrip }),
       tab(4, ELM, { group: inTrip, movedByHand: true }),
     ];
-    expect(steps(tabs)).toEqual([{ do: "group", tabIds: [2, 3], into: newGroup(work) }]);
+    expect(steps(tabs)).toEqual([{ do: "group", tabIds: [2], into: newGroup(work) }]);
   });
 
   test("a group the person gave another colour is still the group", () => {
@@ -235,7 +238,7 @@ describe("grouping", () => {
   });
 
   test("two tabs that swap groups both end in the right one", () => {
-    const tabs = [tab(1, ACME, { group: inTrees }), tab(2, BIRCH, { group: inWork })];
+    const tabs = [tab(1, ACME, by(inTrees)), tab(2, BIRCH, by(inWork))];
     // The first leaves Trees empty, so Chrome drops it and the second needs a new one.
     expect(steps(tabs)).toEqual([
       { do: "group", tabIds: [1], into: 71 },
@@ -244,7 +247,7 @@ describe("grouping", () => {
   });
 
   test("a group whose only tab is being pinned can't be joined", () => {
-    const tabs = [tab(1, ELM, { group: inWork }), tab(2, ACME)];
+    const tabs = [tab(1, ELM, by(inWork)), tab(2, ACME)];
     expect(steps(tabs)).toEqual([
       { do: "pin", tabId: 1, pinned: true },
       { do: "group", tabIds: [2], into: newGroup(work) },
@@ -254,7 +257,7 @@ describe("grouping", () => {
 
 describe("a tab that joined a group through a link", () => {
   test("stays in it, though no rule groups it", () => {
-    expect(steps([tab(1, CEDAR, { joined: "Work", group: inWork })], sharing(acmeToWork))).toEqual(
+    expect(steps([tab(1, CEDAR, { joined: work.id, ...by(inWork) })], sharing(acmeToWork))).toEqual(
       [],
     );
   });
@@ -262,13 +265,13 @@ describe("a tab that joined a group through a link", () => {
   test("goes to it when it isn't there, as after being reopened", () => {
     const tabs = [
       tab(1, ACME, { group: inWork }),
-      tab(2, "https://fir.example/", { joined: "Work" }),
+      tab(2, "https://fir.example/", { joined: work.id }),
     ];
     expect(steps(tabs)).toEqual([{ do: "group", tabIds: [2], into: 71 }]);
   });
 
   test("goes to the group of a rule that has one", () => {
-    expect(steps([tab(1, BIRCH, { joined: "Work", group: inWork })])).toEqual([
+    expect(steps([tab(1, BIRCH, { joined: work.id, ...by(inWork) })])).toEqual([
       { do: "group", tabIds: [1], into: newGroup(trees) },
     ]);
   });
@@ -278,32 +281,55 @@ describe("a tab that joined a group through a link", () => {
   });
 });
 
+describe("a link's tab whose group no rule has now", () => {
+  const fir = "https://fir.example/";
+  const joined = { joined: "g-gone", ...by({ ...inWork, title: "Old" }) };
+  const beside = by({ ...inWork, title: "Old" });
+
+  test("goes where the rules send the others in it", () => {
+    const tabs = [tab(1, BIRCH, beside), tab(2, fir, joined), tab(3, CEDAR, { group: inTrees })];
+    expect(steps(tabs)).toEqual([{ do: "group", tabIds: [1, 2], into: 72 }]);
+  });
+
+  test("leaves with the others when none of them has a group", () => {
+    const tabs = [tab(1, CEDAR, beside), tab(2, fir, joined)];
+    expect(steps(tabs, newShared())).toEqual([{ do: "ungroup", tabIds: [1, 2] }]);
+  });
+
+  test("stays when nothing says where it goes", () => {
+    expect(steps([tab(1, fir, joined)])).toEqual([]);
+    const parting = [tab(1, ACME, beside), tab(2, fir, joined), tab(3, BIRCH, beside)];
+    expect(steps(parting)).toEqual([
+      { do: "group", tabIds: [1], into: newGroup(work) },
+      { do: "group", tabIds: [3], into: newGroup(trees) },
+    ]);
+  });
+});
+
 describe("a tab with no group to be in", () => {
   const fir = "https://fir.example/";
 
-  test("is taken out of a group with the name of one of Layby's", () => {
+  test("is taken out of a group that Layby put it in", () => {
     const tabs = [
       tab(1, ACME, { group: inWork }),
-      tab(2, fir, { group: inWork }),
-      tab(3, fir, { group: inTrees }),
+      tab(2, fir, by(inWork)),
+      tab(3, fir, by(inTrees)),
     ];
     expect(steps(tabs)).toEqual([{ do: "ungroup", tabIds: [2, 3] }]);
   });
 
-  test("is taken out of a group that was one of Layby's until an edit", () => {
+  test("is taken out of one that no rule has now", () => {
     const tabs = [
-      tab(1, fir, { group: inWork }),
-      tab(2, fir, { group: inTrip }),
-      tab(3, fir, { group: inWork, movedByHand: true }),
+      tab(1, fir, by(inWork)),
+      tab(2, fir, { group: inWork }),
+      tab(3, fir, { ...by(inWork), movedByHand: true }),
     ];
-    const shared = newShared();
-    expect(sort(tabs, shared, readRules(shared), new Set(["Work"]))).toEqual([
-      { do: "ungroup", tabIds: [1] },
-    ]);
+    expect(steps(tabs, newShared())).toEqual([{ do: "ungroup", tabIds: [1] }]);
   });
 
   test.each([
     ["the person's own group", inTrip],
+    ["the person's own group with the name of a rule's", inWork],
     ["a group with no name", { ...inTrip, title: "" }],
     ["a group whose name differs in capitals", { ...inWork, title: "work" }],
     ["Layby's Dormant group", { ...inTrip, title: "Dormant 2", color: "grey" }],
@@ -317,7 +343,7 @@ describe("a renamed group", () => {
   const renamed: Shared = { ...usual, groups: [office, trees] };
 
   test("is renamed in Chrome when all its tabs are going to the new name", () => {
-    const tabs = [tab(1, ACME, { group: inWork }), tab(2, ACME, { group: inWork }), tab(3, ACME)];
+    const tabs = [tab(1, ACME, by(inWork)), tab(2, ACME, by(inWork)), tab(3, ACME)];
     expect(steps(tabs, renamed)).toEqual([
       { do: "set-group", groupId: 71, title: "Office" },
       { do: "group", tabIds: [3], into: 71 },
@@ -326,8 +352,8 @@ describe("a renamed group", () => {
 
   test("is renamed in each window", () => {
     const tabs = [
-      tab(1, ACME, { group: inWork }),
-      tab(2, ACME, { group: { ...inWork, id: 81 }, windowId: 2 }),
+      tab(1, ACME, by(inWork)),
+      tab(2, ACME, { ...by({ ...inWork, id: 81 }), windowId: 2 }),
     ];
     expect(steps(tabs, renamed)).toEqual([
       { do: "set-group", groupId: 71, title: "Office" },
@@ -339,12 +365,12 @@ describe("a renamed group", () => {
     ["the person put", { movedByHand: true }],
     ["is dormant", { dormant: true }],
   ])("keeps its old name for a tab that %s there", (_, more) => {
-    const tabs = [tab(1, ACME, { group: inWork }), tab(2, ACME, { group: inWork, ...more })];
+    const tabs = [tab(1, ACME, by(inWork)), tab(2, ACME, { ...by(inWork), ...more })];
     expect(steps(tabs, renamed)).toEqual([{ do: "group", tabIds: [1], into: newGroup(office) }]);
   });
 
   test("isn't renamed when its tabs are going to different groups", () => {
-    const tabs = [tab(1, ACME, { group: inWork }), tab(2, BIRCH, { group: inWork })];
+    const tabs = [tab(1, ACME, by(inWork)), tab(2, BIRCH, by(inWork))];
     expect(steps(tabs, renamed)).toEqual([
       { do: "group", tabIds: [1], into: newGroup(office) },
       { do: "group", tabIds: [2], into: newGroup(trees) },
@@ -353,14 +379,14 @@ describe("a renamed group", () => {
 
   test("isn't renamed when the window has a group of the new name", () => {
     const inOffice = { ...inWork, id: 75, title: "Office" };
-    const tabs = [tab(1, ACME, { group: inWork }), tab(2, ACME, { group: inOffice })];
+    const tabs = [tab(1, ACME, by(inWork)), tab(2, ACME, by(inOffice))];
     expect(steps(tabs, renamed)).toEqual([{ do: "group", tabIds: [1], into: 75 }]);
   });
 
   test("when two would get the same new name, one does and the other's tabs join it", () => {
     const tabs = [
-      tab(1, BIRCH, { group: { ...inTrees, id: 76, title: "Oaks" } }),
-      tab(2, CEDAR, { group: { ...inTrees, id: 77, title: "Firs" } }),
+      tab(1, BIRCH, by({ ...inTrees, id: 76, title: "Oaks" })),
+      tab(2, CEDAR, by({ ...inTrees, id: 77, title: "Firs" })),
     ];
     expect(steps(tabs)).toEqual([
       { do: "set-group", groupId: 76, title: "Trees" },
@@ -370,7 +396,7 @@ describe("a renamed group", () => {
 
   test("isn't renamed for a group of another colour, which Chrome would show wrongly", () => {
     const toTrees = sharing(rule("acme", ["acme.example"], { group: trees.id }));
-    expect(steps([tab(1, ACME, { group: inWork })], toTrees)).toEqual([
+    expect(steps([tab(1, ACME, by(inWork))], toTrees)).toEqual([
       { do: "group", tabIds: [1], into: newGroup(trees) },
     ]);
   });
@@ -424,13 +450,13 @@ describe("nothing to do", () => {
   test("is left once the steps are taken", () => {
     const office: RuleGroup = { ...work, name: "Office" };
     const tabs = [
-      tab(1, ACME, { group: inWork }),
+      tab(1, ACME, by(inWork)),
       tab(2, CEDAR, { pinned: true, pinnedBy: "rule" }),
-      tab(3, ELM, { group: inTrees }),
+      tab(3, ELM, by(inTrees)),
       tab(4, BIRCH, { group: inTrip }),
-      tab(5, "https://fir.example/", { group: { ...inTrees, id: 79 } }),
+      tab(5, "https://fir.example/", by({ ...inTrees, id: 79 })),
       tab(6, ACME, { windowId: 2 }),
-      tab(7, BIRCH, { windowId: 2, group: { ...inWork, id: 81, title: "Office" } }),
+      tab(7, BIRCH, { windowId: 2, ...by({ ...inWork, id: 81, title: "Office" }) }),
     ];
     const shared = { ...usual, groups: [office, trees] };
     const wanted = steps(tabs, shared);
@@ -441,7 +467,7 @@ describe("nothing to do", () => {
       [1, "Office"],
       [2, "Trees"],
       [3, "pinned"],
-      [4, "Trees"],
+      [4, "Trip"],
       [5, undefined],
       [6, "Office"],
       [7, "Trees"],

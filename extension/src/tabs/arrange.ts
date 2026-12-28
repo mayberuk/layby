@@ -87,7 +87,7 @@ function remaining(step: Step, live: LiveTab[], free: LiveTab[]): Step | null {
       return start !== wanted ? step : null;
     }
     case "set-group": {
-      const group = membersOf(step.groupId, live)[0]?.group;
+      const group = membersOf(step.groupId, free)[0]?.group;
       const { title = group?.title, collapsed = group?.collapsed } = step;
       return group && (group.title !== title || group.collapsed !== collapsed) ? step : null;
     }
@@ -105,7 +105,7 @@ function movedBy(step: Step, live: LiveTab[]): number[] {
     case "move-group":
       return idsOf(membersOf(step.groupId, live));
     case "set-group":
-      return [];
+      return step.title === undefined ? [] : idsOf(membersOf(step.groupId, live));
   }
 }
 

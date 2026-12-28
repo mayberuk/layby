@@ -39,7 +39,12 @@ const common = {
   fromApp: v.optional(v.boolean(), false),
   askedForCopy: v.optional(v.boolean(), false),
   audible: v.optional(v.boolean(), false),
-  /** The name of the group it joined through a link. */
+  /**
+   * The name of the group Layby put it in, or its opener when a link opened it there. Without this,
+   * the group is the person's, and Layby leaves the tab in it.
+   */
+  putIn: v.optional(v.string()),
+  /** The id of the rules' group it joined through a link. */
   joined: v.optional(v.nullable(v.string()), null),
   /** When it came back from a snooze, until the person looks at it. */
   backAt: v.optional(v.nullable(v.number()), null),
@@ -52,6 +57,8 @@ export const OpenTabSchema = v.object({
   leaving: v.optional(v.nullable(LeavingSchema), null),
   /** Layby is about to move this tab, so the move isn't the person's. */
   moving: v.optional(v.boolean(), false),
+  /** A link opened it in a group of Layby's, and the rules haven't settled whether it joins. */
+  linked: v.optional(v.boolean()),
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
 });

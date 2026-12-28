@@ -27,13 +27,20 @@ import { saveShared } from "./shared";
 export const UNDO_LASTS = 10 * 60_000;
 
 type AwayTab = ClosedTab | SnoozedTab;
-type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "movedByHand" | "dormant">;
+type Marks = Pick<OpenTab, "kept" | "pinnedBy" | "putIn" | "movedByHand" | "dormant">;
 
-const NO_MARKS: Marks = { kept: false, pinnedBy: null, movedByHand: false, dormant: false };
-/** Only these four. A whole record would also bring its state and tab id. */
-const marksOf = ({ kept, pinnedBy, movedByHand, dormant }: OpenTab): Marks => ({
+const NO_MARKS: Marks = {
+  kept: false,
+  pinnedBy: null,
+  putIn: undefined,
+  movedByHand: false,
+  dormant: false,
+};
+/** Only these. A whole record would also bring its state and tab id. */
+const marksOf = ({ kept, pinnedBy, putIn, movedByHand, dormant }: OpenTab): Marks => ({
   kept,
   pinnedBy,
+  putIn,
   movedByHand,
   dormant,
 });
@@ -264,7 +271,14 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
 
     // Marked as Layby's own moves, or a stop halfway would leave them looking like the person's.
     const asMoving = toPlace.map(({ tab }) => ({ ...tab, moving: true }));
-    if (asMoving.length > 0) await store.write({ put: asMoving });
+    if (asMoving.length > 0) {
+      const placing = toPlace.map(({ before, tab }) => ({
+        ...tab,
+        putIn: before.putIn,
+        moving: true,
+      }));
+      await store.write({ put: placing });
+    }
     try {
       for (const { before, tab } of toPlace) {
         const isWindowThere = live.some(({ windowId }) => windowId === before.windowId);

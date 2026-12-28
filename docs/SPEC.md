@@ -217,6 +217,7 @@ Capital letters never matter. For "address is like", the address is shown in par
 
 ### Groups
 
+- **(new)** Tabs in a group you made stay there, even when a rule matches them. Layby only moves or pins a grouped tab if it put the tab in that group, or a link opened the tab there from one it had. A group you rename in the tab bar becomes yours.
 - Renaming a group updates every rule that uses it.
 - Giving a group a name that's already taken merges the two.
 - **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group.

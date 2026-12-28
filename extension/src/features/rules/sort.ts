@@ -34,35 +34,48 @@ function groupsOf(tabs: OpenTab[]) {
   };
 }
 
-/**
- * What has to change for each tab to be where the rules put it. `old` has the names of groups that
- * were the rules' until an edit, and may still hold tabs.
- */
-export function sort(
-  tabs: OpenTab[],
-  shared: Shared,
-  rules: Rules,
-  old: ReadonlySet<string> = new Set(),
-): Step[] {
+/** What has to change for each tab to be where the rules put it. */
+export function sort(tabs: OpenTab[], shared: Shared, rules: Rules): Step[] {
   const ownPages = new URL("/", faviconUrl("")).href;
+  const byId = new Map(shared.groups.map((group) => [group.id, group]));
   const byName = new Map(shared.groups.map((group) => [group.name, group]));
   const inOrder = tabs.toSorted((a, b) => a.windowId - b.windowId || a.index - b.index);
   const groups = groupsOf(inOrder);
   const steps: Step[] = [];
 
+  const ownGroup = (tab: OpenTab) => rules.settle(tab).group ?? byId.get(tab.joined ?? "") ?? null;
+
+  /** Where a tab goes that no rule groups. Undefined when nothing says, so that it's left alone. */
+  function linkGroup(tab: OpenTab): RuleGroup | null | undefined {
+    const { joined, linked, putIn, group } = tab;
+    if (!putIn || (joined === null && !linked)) return null;
+    const named = byName.get(putIn);
+    if (named) return named;
+    // An edit merged or renamed its group, or took it from the rules, so it goes where the rest go.
+    const rest = inOrder.filter(
+      (other) => other.group?.id === group?.id && other.putIn && !other.movedByHand,
+    );
+    const known = rest.filter((other) => ownGroup(other) || (!other.joined && !other.linked));
+    const going = new Set(known.flatMap((other) => ownGroup(other) ?? []));
+    if (going.size === 0 && known.length > 0) return null;
+    return going.size === 1 ? [...going][0] : undefined;
+  }
+
   /** Null for a tab that belongs in no group. One that is left alone, or pinned, isn't in here. */
   const wanted = new Map<number, RuleGroup | null>();
   for (const tab of inOrder) {
     const { tabId, url } = tab;
-    if (tab.movedByHand || tab.dormant) continue;
+    if (tab.movedByHand || tab.dormant || (tab.group && !tab.putIn)) continue;
     if (NO_PAGE.includes(url) || url.startsWith(ownPages)) continue;
-    const { pin, group } = rules.settle(tab);
+    const { pin } = rules.settle(tab);
     if (tab.pinned && (pin || tab.pinnedBy !== "rule")) continue;
     if (tab.pinned !== pin) {
       steps.push({ do: "pin", tabId, pinned: pin });
       groups.put([tabId], null);
     }
-    if (!pin) wanted.set(tabId, group ?? byName.get(tab.joined ?? "") ?? null);
+    if (pin) continue;
+    const target = ownGroup(tab) ?? linkGroup(tab);
+    if (target !== undefined) wanted.set(tabId, target);
   }
 
   for (const group of groups.all) {
@@ -91,11 +104,7 @@ export function sort(
     groups.put(tabIds, joined);
   }
 
-  const leaving = inOrder.filter(({ tabId }) => {
-    const title = groups.of(tabId)?.title;
-    if (title === undefined || wanted.get(tabId) !== null) return false;
-    return byName.has(title) || old.has(title);
-  });
+  const leaving = inOrder.filter(({ tabId }) => groups.of(tabId) && wanted.get(tabId) === null);
   if (leaving.length > 0) steps.push({ do: "ungroup", tabIds: leaving.map(({ tabId }) => tabId) });
   return steps;
 }
