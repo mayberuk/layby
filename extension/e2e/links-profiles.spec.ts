@@ -23,6 +23,7 @@ const helper = fileURLToPath(new URL("../../helper/dist/layby-helper", import.me
 
 const REPORT = "http://acme.example/report";
 const INVOICES = "http://acme.example/invoices";
+const LATE = "http://acme.example/late";
 
 // Waits end with the test's own time limit, not a shorter one.
 const wait = expect.configure({ timeout: 0 });
@@ -31,6 +32,8 @@ type Profiles = {
   /** The Rules page in each profile. */
   first: Page;
   second: Page;
+  /** The second profile's id, as a rule names it. */
+  secondId: string;
   /** Closes every window of the second profile, and waits until Chrome has unloaded it. */
   closeSecond: () => Promise<void>;
   /** Waits for the second profile to start, and opens the Rules page in it. */
@@ -62,6 +65,16 @@ async function send(page: Page, message: object): Promise<void> {
   );
   expect(answer).toMatchObject({ ok: true });
 }
+
+/** Saves a rule for links. One with a new id goes above the others. */
+const saveLinkRule = (page: Page, id: string, look: string, value: string, profile: string) =>
+  send(page, {
+    do: "edit",
+    edit: {
+      type: "save-rule",
+      rule: { id, when: "link", any: false, conditions: [{ look, value }], then: { profile } },
+    },
+  });
 
 type View = { profiles?: { others: { id: string; here: boolean }[] } };
 
@@ -131,21 +144,15 @@ const test = base.extend<{ profiles: Profiles }>({
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
       const first = await openRules(context, worker);
       const second = await secondStarts(() => startAgain("Profile 1"));
-      const profile = await otherProfile(first, true);
-      const rule = {
-        id: "acme",
-        when: "link",
-        any: false,
-        conditions: [{ look: "site", value: "acme.example" }],
-        then: { profile },
-      };
-      await send(first, { do: "edit", edit: { type: "save-rule", rule } });
+      const secondId = await otherProfile(first, true);
+      await saveLinkRule(first, "acme", "site", "acme.example", secondId);
       await first.getByRole("button", { name: "Turn on" }).press("Enter");
       await wait(first.getByRole("button", { name: "Turn off" })).toBeVisible();
 
       await use({
         first,
         second,
+        secondId,
         secondStarts,
         openFromApp: (url) => startAgain("Default", url),
         async closeSecond() {
@@ -194,6 +201,20 @@ test("a link opens in the profile its rule names when that one has no window", a
 
   await wait.poll(() => copies(first, REPORT)).toBe(0);
   expect(await copies(second, REPORT)).toBe(1);
+});
+
+test("a link waits for its page's title when a title rule is above one that matches at once", async ({
+  profiles: { first, second, secondId, openFromApp },
+}) => {
+  // Deciding before the title arrives would take this rule, and leave the link in the first profile.
+  await saveLinkRule(first, "acme", "site", "acme.example", "no-such-profile");
+  await saveLinkRule(first, "quarterly", "title", "quarterly", secondId);
+
+  openFromApp(LATE);
+
+  await wait.poll(() => copies(second, LATE)).toBe(1);
+  await wait.poll(() => copies(first, LATE)).toBe(0);
+  expect(await copies(second, LATE)).toBe(1);
 });
 
 test("with links turned off, a link stays where it landed", async ({

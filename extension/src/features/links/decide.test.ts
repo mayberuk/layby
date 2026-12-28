@@ -89,7 +89,7 @@ describe("a link whose rule looks at the title", () => {
     conditions: [{ look: "title", value: "quarterly" }],
   });
   const waits = (url: string, title: string, rules = [titleRule({ profile: HOME })]) =>
-    waitsForTitle({ url, title, asked: url }, readRules({ ...newShared(), rules }, true), rules);
+    waitsForTitle({ url, title, asked: url }, rules);
 
   test.each([
     ["https://acme.example/report", "", true],
@@ -106,11 +106,25 @@ describe("a link whose rule looks at the title", () => {
   test.each<[string, Rule[]]>([
     ["names no profile", [titleRule({ pin: true })]],
     ["is a tab rule", [titleRule({ profile: HOME }, "tab")]],
-    [
-      "is beside one that keeps the page here",
-      [rule("acme.example", { profile: HERE }), titleRule({ profile: HOME })],
-    ],
   ])("doesn't wait when that rule %s", (_, rules) => {
     expect(waits("https://acme.example/report", "", rules)).toBe(false);
+  });
+
+  test.each<[string, Rule[]]>([
+    ["above", [rule("acme.example", { profile: HERE }), titleRule({ profile: HOME })]],
+    ["below", [titleRule({ profile: HOME }), rule("acme.example", { profile: HERE })]],
+  ])("waits when a rule %s it already matches", (_, rules) => {
+    expect(waits("https://acme.example/report", "", rules)).toBe(true);
+  });
+
+  test.each<[string, string | null]>([
+    ["", null],
+    ["acme.example/quarterly", null],
+    ["Invoices", null],
+    ["Quarterly report", HOME],
+  ])("at an address with its words and the title %j goes to: %s", (title, to) => {
+    const url = "https://acme.example/quarterly";
+    const rules = readRules({ ...newShared(), rules: [titleRule({ profile: HOME })] }, true);
+    expect(decide({ url, title, asked: url }, rules, { helper: "here", others })).toBe(to);
   });
 });

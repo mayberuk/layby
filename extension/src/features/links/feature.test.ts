@@ -268,8 +268,8 @@ describe("a link stays where it landed", () => {
 
 describe("a link whose page is still changing", () => {
   const PLACEHOLDER = "acme.example/report";
-  const titled = (look: "title" | "title-regex", value: string): Rule => ({
-    ...rule("title", { profile: HOME }),
+  const titled = (look: "title" | "title-regex", value: string, profile = HOME): Rule => ({
+    ...rule("title", { profile }),
     conditions: [{ look, value }],
   });
   const waiting = { ...left, fromApp: false, arrival: { asked: ACME, at: NOON } };
@@ -322,6 +322,57 @@ describe("a link whose page is still changing", () => {
     expect(urls()).toEqual([BIRCH, ACME]);
   });
 
+  test.each(["", PLACEHOLDER])(
+    "waits at the title %j when a lower rule matches, and the title rule above it wins",
+    async (none) => {
+      const rules = [titled("title", "quarterly", FREELANCE), acmeGoesHome];
+      await connect({ rules }, [freelance, home]);
+      titles.set(ACME, none);
+      await pretend.person.fromApp(ACME);
+      await pretend.tick(9_999);
+      expect(asked()).toEqual([]);
+      expect(await records(ACME)).toEqual([waiting]);
+
+      await changeTitle("Quarterly report");
+      expect(asked()).toEqual([[FREELANCE, ACME]]);
+    },
+  );
+
+  test("goes where a lower rule says after 10 seconds without a title", async () => {
+    const rules = [titled("title", "report", FREELANCE), acmeGoesHome];
+    await connect({ rules }, [freelance, home]);
+    titles.set(ACME, PLACEHOLDER);
+    await pretend.person.fromApp(ACME);
+    await pretend.tick(9_999);
+    expect(asked()).toEqual([]);
+    await pretend.tick(1);
+    expect(asked()).toEqual([[HOME, ACME]]);
+  });
+
+  describe.each([
+    ["title", "report"],
+    ["title-regex", "^acme"],
+  ] as const)("when a %s rule needs %s, which only the address has", (look, value) => {
+    test("stays once its title has come", async () => {
+      await connect({ rules: [titled(look, value)] });
+      titles.set(ACME, PLACEHOLDER);
+      await pretend.person.fromApp(ACME);
+      expect(await records(ACME)).toEqual([waiting]);
+      await changeTitle("Invoices");
+      expect(await records(ACME)).toEqual([left]);
+      expect(asked()).toEqual([]);
+    });
+
+    test("stays after 10 seconds without a title", async () => {
+      await connect({ rules: [titled(look, value)] });
+      titles.set(ACME, PLACEHOLDER);
+      await pretend.person.fromApp(ACME);
+      await pretend.tick(10_000);
+      expect(await records(ACME)).toEqual([left]);
+      expect(asked()).toEqual([]);
+    });
+  });
+
   test("isn't sent as a page the person opened after the decision", async () => {
     await connect();
     beforeSaving = {
@@ -341,8 +392,9 @@ describe("a link that needn't wait for its title", () => {
     conditions: [{ look: "title", value: "quarterly" }],
   };
 
-  test("goes at once when another rule decides", async () => {
-    await connect({ rules: [titleRule, acmeGoesHome] }, [freelance, home]);
+  test("goes at once when the rule that looks at the title names no profile", async () => {
+    const pins: Rule = { ...titleRule, then: { pin: true } };
+    await connect({ rules: [pins, acmeGoesHome] }, [freelance, home]);
     titles.set(ACME, "");
     await pretend.person.fromApp(ACME);
     expect(asked()).toEqual([[HOME, ACME]]);
