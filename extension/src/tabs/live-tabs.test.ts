@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { onChanged } from "../chrome/changes";
 import { openStore } from "../chrome/store";
 import * as tabs from "../chrome/tabs";
@@ -8,6 +8,7 @@ import { SearchResults } from "../features/search/SearchResults";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { createLiveTabs, type LiveTabs } from "./live-tabs";
 import type { ClosedTab, OpenTab } from "./saved-tab";
+import { startBackground } from "./start";
 
 let pretend: PretendChrome;
 afterEach(() => pretend.remove());
@@ -96,7 +97,10 @@ test("a change during a read causes one more read, and the last state wins", asy
 test("typing on while the closed list is read ends with results for the last words", async () => {
   pretend = pretendChrome();
   const store = await openStore();
-  await store.write({ put: [closedTab("b", "Bakery menu"), closedTab("c", "Backoff notes")] });
+  // With no open tab recorded and no background code, the popup's read would fail.
+  await store.write({
+    put: [openTab("a", "Orders"), closedTab("b", "Bakery menu"), closedTab("c", "Backoff notes")],
+  });
   await pretend.settle();
   const live = createLiveTabs();
   const stop = live.subscribe(() => {});
@@ -173,5 +177,96 @@ test("a read Chrome never answers ends as failed, and can be tried again", async
 
   expect(titles(live)).toEqual(["Orders"]);
   spy.mockRestore();
+  stop();
+});
+
+describe("recovering from a failed read", () => {
+  test("Try again opens a new connection when the first one has closed", async () => {
+    pretend = pretendChrome();
+    await (await openStore()).write({ put: [openTab("a", "Orders")] });
+    await pretend.settle();
+    const open = indexedDB.open.bind(indexedDB);
+    const spy = vi.spyOn(indexedDB, "open").mockImplementationOnce((name, version) => {
+      const request = open(name, version);
+      request.addEventListener("success", () => request.result.close());
+      return request;
+    });
+    const live = createLiveTabs();
+    const stop = live.subscribe(() => {});
+    await pretend.settle();
+
+    const failed = live.view();
+    expect(failed.status).toBe("failed");
+    if (failed.status !== "failed") return;
+    failed.retry();
+    await pretend.settle();
+
+    expect(titles(live)).toEqual(["Orders"]);
+    spy.mockRestore();
+    stop();
+  });
+
+  test("with nothing recorded and no answer from the background code, the read fails", async () => {
+    pretend = pretendChrome();
+    const live = createLiveTabs();
+    const stop = live.subscribe(() => {});
+    await pretend.settle();
+
+    expect(titles(live)).toBe("failed");
+    stop();
+  });
+
+  test("tabs that couldn't be recorded show as failed, and Try again records them", async () => {
+    pretend = pretendChrome({
+      windows: [[{ url: "https://acme.example/orders", title: "Orders" }]],
+    });
+    // One for the comparison made at start, and one for the popup's own request.
+    pretend.fail("save");
+    pretend.fail("save");
+    await pretend.start(startBackground);
+    const live = createLiveTabs();
+    const stop = live.subscribe(() => {});
+    await pretend.settle();
+
+    const failed = live.view();
+    expect(failed.status).toBe("failed");
+    if (failed.status !== "failed") return;
+    failed.retry();
+    await pretend.settle();
+
+    expect(titles(live)).toEqual(["Orders"]);
+    stop();
+  });
+});
+
+test("Try again brings the closed list after its first read fails", async () => {
+  pretend = pretendChrome();
+  await (await openStore()).write({ put: [openTab("a", "Orders"), closedTab("b", "Invoices")] });
+  await pretend.settle();
+  const open = indexedDB.open.bind(indexedDB);
+  let connection: IDBDatabase | undefined;
+  const spy = vi.spyOn(indexedDB, "open").mockImplementation((name, version) => {
+    const request = open(name, version);
+    request.addEventListener("success", () => (connection = request.result));
+    return request;
+  });
+  const live = createLiveTabs();
+  const stop = live.subscribe(() => {});
+  await pretend.settle();
+  expect(titles(live)).toEqual(["Orders"]);
+
+  connection?.close();
+  const stopClosed = live.subscribeClosed(() => {});
+  await pretend.settle();
+  const failed = live.view();
+  expect(failed.status).toBe("failed");
+  expect(live.closed()).toBeNull();
+  if (failed.status !== "failed") return;
+  failed.retry();
+  await pretend.settle();
+
+  expect(live.closed()?.map((tab) => tab.title)).toEqual(["Invoices"]);
+  spy.mockRestore();
+  stopClosed();
   stop();
 });

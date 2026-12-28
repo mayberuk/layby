@@ -31,6 +31,7 @@ export function createLiveTabs(): LiveTabs {
   let wanting = 0;
   let isReading = false;
   let store: Store | null = null;
+  let looked = Promise.resolve(true);
   let stopListening: (() => void) | null = null;
 
   function publish(): void {
@@ -42,25 +43,36 @@ export function createLiveTabs(): LiveTabs {
     void read();
   }
 
+  // Asks the background code to record the tabs Chrome has now.
+  function look(): void {
+    looked = ask({ do: "look" }).then((answer) => answer.ok);
+  }
+
   function retry(): void {
     view = { status: "loading" };
     publish();
+    look();
     reread("open", "closed");
   }
 
   // Returns what it read, so that a read already given up on changes nothing.
   async function readOnce(changed: ReadonlySet<Changed>) {
-    store ??= await openStore();
+    const records = (store ??= await openStore());
     const known = view.status === "ready" ? view : null;
-    const [open, current] =
+    let [open, current] =
       !known || changed.has("open")
-        ? await Promise.all([store.open(), currentTabId()])
+        ? await Promise.all([records.open(), currentTabId()])
         : [known.open, known.currentTabId];
+    // With nothing recorded yet, only the answer tells a failure from a list still to be written.
+    if (!known && open.length === 0) {
+      if (!(await looked)) throw new Error("Chrome's tabs couldn't be recorded.");
+      open = await records.open();
+    }
     let closedCount = known?.closedCount ?? 0;
     let list: ClosedTab[] | null = null;
     if (!known || changed.has("closed")) {
-      if (wanting > 0) list = await store.closed();
-      closedCount = list?.length ?? (await store.closedCount());
+      if (wanting > 0) list = await records.closed();
+      closedCount = list?.length ?? (await records.closedCount());
     }
     const next: TabsView = { status: "ready", open, closedCount, currentTabId: current };
     return { next, list };
@@ -79,6 +91,8 @@ export function createLiveTabs(): LiveTabs {
         if (list && wanting > 0) closed = list;
       } catch (error) {
         console.warn("Layby couldn't read its records.", error);
+        // The connection may have closed for good, so the next read opens a new one.
+        store = null;
         // A failed refresh keeps what's on screen.
         if (view.status === "ready" && (wanting === 0 || closed)) continue;
         view = { status: "failed", retry };
@@ -92,8 +106,8 @@ export function createLiveTabs(): LiveTabs {
     listeners.add(listener);
     if (!stopListening) {
       stopListening = onChanged((changed) => reread(changed));
+      look();
       reread("open", "closed");
-      void ask({ do: "look" });
     }
     return () => {
       listeners.delete(listener);
