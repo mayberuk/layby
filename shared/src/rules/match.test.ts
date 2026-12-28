@@ -230,3 +230,21 @@ test.each<[string, Then, Partial<Outcome>]>([
 
   expect(rules.settle({ ...page, fromApp: true })).toStrictEqual({ ...nothing, ...expected });
 });
+
+const untitled = { ...page, title: "", fromApp: true };
+const emptyTitle: Condition[] = [{ look: "title-regex", value: "^$" }];
+
+test.each<Then>([{ group: "g0" }, { pin: true }, { close: HOUR }])(
+  "a link rule for an empty title never gives %j",
+  (then) => {
+    const link = rule("l", emptyTitle, then, { when: "link" });
+    const rules = readRules({ ...newShared(), groups, rules: [link] }, true);
+
+    expect(rules.matches("l", untitled)).toBe(false);
+    expect(rules.settle(untitled)).toStrictEqual(nothing);
+  },
+);
+
+test("a tab rule for an empty title matches a page without one", () => {
+  expect(read(rule("a", emptyTitle, { pin: true })).matches("a", untitled)).toBe(true);
+});
