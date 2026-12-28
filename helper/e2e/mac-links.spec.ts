@@ -51,7 +51,6 @@ async function start(folder: string): Promise<{ context: BrowserContext; worker:
     ignoreDefaultArgs: ["--disable-extensions"],
     env: await screen(),
   });
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   const ready = pages.address(`/ready-${++starts}`);
   // The background code can appear before it listens, so load the page until one is saved.
@@ -60,6 +59,8 @@ async function start(folder: string): Promise<{ context: BrowserContext; worker:
     return onDisk(folder, ready);
   };
   await expect.poll(load, patient).toBe(true);
+  // Asked for only now: on a later start, a saved page is what starts the background code.
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   return { context, worker };
 }
 
@@ -111,7 +112,7 @@ async function quit(folder: string): Promise<void> {
 }
 
 test("a link from another app, with the browser open @smoke", async () => {
-  const { context, worker } = await start(throwawayBrowserFolder(probe, ["Default"]));
+  const { context, worker } = await start(await throwawayBrowserFolder(probe, ["Default"]));
   try {
     const address = pages.address("/open");
     execFileSync("open", ["-a", APP, address]);
@@ -122,11 +123,12 @@ test("a link from another app, with the browser open @smoke", async () => {
 });
 
 test("a link from another app, with the browser closed", async () => {
-  const folder = throwawayBrowserFolder(probe, ["Default"]);
+  const folder = await throwawayBrowserFolder(probe, ["Default"]);
   const address = pages.address("/closed");
-  // On a folder's first start the extension misses the link, so it has to have run once before.
+  // The extension misses a link that opens the browser unless it has already run and saved a page.
   await (await start(folder)).context.close();
-  const args = [`--user-data-dir=${folder}`, "--no-first-run"];
+  // The mock keychain is what Playwright starts it with. A real one may not read the signed settings.
+  const args = [`--user-data-dir=${folder}`, "--no-first-run", "--use-mock-keychain"];
   execFileSync("open", ["-a", APP, address, "--args", ...args]);
   try {
     await expect
@@ -145,7 +147,7 @@ test("a link from another app, with the browser closed", async () => {
 });
 
 test("a clicked link and a tab an extension opens are labelled as links", async () => {
-  const { context, worker } = await start(throwawayBrowserFolder(probe, ["Default"]));
+  const { context, worker } = await start(await throwawayBrowserFolder(probe, ["Default"]));
   try {
     const page = await context.newPage();
     await page.goto(pages.address("/start"));

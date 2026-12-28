@@ -126,7 +126,7 @@ export const test = base.extend<{ allowed: string; profiles: Profiles }>({
   /** The extension id the helper is installed for. */
   allowed: [idFromKey(extension), { option: true }],
   profiles: async ({ allowed }, use) => {
-    const folder = throwawayBrowserFolder(extension, ["Default", "Profile 1"]);
+    const folder = await throwawayBrowserFolder(extension, ["Default", "Profile 1"]);
     execFileSync(helper, ["install", "--extension", allowed, "--browser-folder", folder]);
     const environment = await screen();
     const context = await chromium.launchPersistentContext(folder, {
@@ -134,6 +134,8 @@ export const test = base.extend<{ allowed: string; profiles: Profiles }>({
       headless: false,
       ignoreDefaultArgs: ["--disable-extensions"],
       args: [
+        // Without this, the profile installed last is the one that opens.
+        "--profile-directory=Default",
         // No test address leaves the computer.
         "--host-resolver-rules=MAP * ~NOTFOUND",
         // Playwright's own list keeps a profile loaded after its last window closes. The last of
