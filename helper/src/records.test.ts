@@ -170,11 +170,23 @@ test("an older value saved by a helper that looked too early doesn't replace a n
   const folder = browser();
   openRecords(folder).saveShared({ changedAt: 200, value: ["acme.example"] });
 
-  // Another helper compared before the newer value was written.
-  vi.mocked(isNewer).mockReturnValueOnce(true);
+  // Another helper compared before the newer value was written. The first call reads, the second compares.
+  vi.mocked(isNewer).mockReturnValueOnce(true).mockReturnValueOnce(true);
   openRecords(folder).saveShared({ changedAt: 100, value: ["old.example"] });
 
   expect(openRecords(folder).shared()).toEqual({ changedAt: 200, value: ["acme.example"] });
+});
+
+test("a newer value removes the files of older ones", () => {
+  const folder = browser();
+  const records = openRecords(folder);
+
+  records.saveShared({ changedAt: 1, value: "Acme" });
+  records.saveShared({ changedAt: 2, value: "Freelance" });
+
+  expect(readdirSync(v1(folder)).filter((file) => file.startsWith("shared-"))).toEqual([
+    "shared-2.json",
+  ]);
 });
 
 test("a broken shared file counts as none, and is replaced", () => {

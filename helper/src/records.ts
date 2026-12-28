@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -75,13 +76,15 @@ export function openRecords(browserFolder: string): Records {
       .filter((file) => file.endsWith(".json"))
       .flatMap((file) => savedAs(file.slice(0, -".json".length)) ?? []);
   // One file for each version, so that two helpers saving at once can't replace a newer one.
-  const versions = () =>
-    readdirSync(version)
+  const versions = (): { file: string; copy: SharedCopy }[] => {
+    const found = readdirSync(version)
       .filter((file) => file.startsWith("shared-") && file.endsWith(".json"))
-      .flatMap((file) => {
-        const copy = read(join(version, file), SharedCopySchema);
-        return copy ? [{ file, copy }] : [];
-      });
+      .map((file) => ({ file, copy: read(join(version, file), SharedCopySchema) }));
+    // One that vanished was replaced by a newer one, which this listing may have missed.
+    if (found.some(({ file, copy }) => !copy && !existsSync(join(version, file))))
+      return versions();
+    return found.flatMap(({ file, copy }) => (copy ? [{ file, copy }] : []));
+  };
   const shared = () =>
     versions().reduce<SharedCopy | null>(
       (newest, { copy }) => (isNewer(copy, newest) ? copy : newest),
