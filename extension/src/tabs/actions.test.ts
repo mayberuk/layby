@@ -1,3 +1,4 @@
+import { newShared, type Edit, type Shared } from "@layby/shared";
 import {
   afterEach,
   beforeEach,
@@ -7,6 +8,7 @@ import {
   test,
   vi,
 } from "vite-plus/test";
+import { loadSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import { answer } from "./actions";
@@ -175,7 +177,83 @@ describe("pinning", () => {
   });
 });
 
+describe("keeping", () => {
+  test.each([true, false])("saves the mark %s, and changes nothing else", async (kept) => {
+    await begin([ACME, BIRCH]);
+    const before = { ...(await openRecord(BIRCH)), kept: !kept };
+    await put(before);
+    expect(await act({ do: "keep", key: before.key, kept })).toEqual(done);
+    expect(await openRecord(BIRCH)).toEqual({ ...before, kept });
+    expect((await openRecord(ACME)).kept).toBe(false);
+  });
+
+  test("that can't be saved answers not-saved", async () => {
+    await begin([ACME]);
+    const before = await openRecord(ACME);
+    pretend.fail("save");
+    expect(await act({ do: "keep", key: before.key, kept: true })).toEqual(refused("not-saved"));
+    expectLogged(1);
+    expect(await openRecord(ACME)).toEqual(before);
+  });
+});
+
+describe("editing", () => {
+  const joining: Edit = { type: "links-join", on: true };
+  const shared = async (): Promise<Shared> => (await loadSettings(0)).shared;
+
+  test("saves the new value with a later time, and can be undone", async () => {
+    await begin([ACME]);
+    const result = await act({ do: "edit", edit: joining });
+    expect(result).toEqual(withUndo);
+    expect(await loadSettings(0)).toEqual({
+      version: 1,
+      installedAt: NOON,
+      shared: { ...newShared(), changedAt: NOON, linksJoinGroup: true },
+    });
+    expect(await savedUndo()).toEqual({
+      id: result.ok && result.undo,
+      madeAt: NOON,
+      before: [],
+      shared: newShared(),
+    });
+  });
+
+  test("that changes nothing has nothing to undo, and keeps the last undo", async () => {
+    await begin([ACME]);
+    await act({ do: "edit", edit: joining });
+    const [value, undo] = [await shared(), await savedUndo()];
+    expect(await act({ do: "edit", edit: joining })).toEqual(done);
+    expect(await shared()).toEqual(value);
+    expect(await savedUndo()).toEqual(undo);
+  });
+
+  test.each([
+    ["the undo", () => pretend.fail("save")],
+    ["when it was made", () => pretend.fail("storage.set")],
+    ["the new value", () => pretend.fail("storage.set", undefined, 1)],
+  ])("answers not-saved when %s can't be saved, and changes nothing", async (_, break_) => {
+    await begin([ACME]);
+    await act({ do: "edit", edit: joining });
+    const [value, undo] = [await shared(), await savedUndo()];
+    break_();
+    const edit: Edit = { type: "limits", dormantAfter: null, closeAfter: null };
+    expect(await act({ do: "edit", edit })).toEqual(refused("not-saved"));
+    expectLogged(1);
+    expect(await shared()).toEqual(value);
+    expect(await savedUndo()).toEqual(undo);
+  });
+});
+
 describe("reopening", () => {
+  test("takes the older of two records with one address when that's the one asked for", async () => {
+    await begin([ACME]);
+    const newer = { ...cedar, url: BIRCH };
+    await put(birch, newer);
+    await act({ do: "reopen", key: "birch", windowId: tabOf(ACME).windowId });
+    expect((await openRecord(BIRCH)).key).toBe("birch");
+    expect(await closedList()).toEqual([newer]);
+  });
+
   test("opens the tab behind, at the end of the window asked for, as if it were new", async () => {
     await begin([{ url: ACME, active: true }], [DOGWOOD]);
     await put(birch, cedar);
@@ -290,6 +368,8 @@ describe("what can't be done", () => {
   test.each<[string, (open: string) => Ask]>([
     ["go to no such tab", () => ({ do: "go", key: "none" })],
     ["go to a closed tab", () => ({ do: "go", key: "birch" })],
+    ["keep no such tab", () => ({ do: "keep", key: "none", kept: true })],
+    ["keep a closed tab", () => ({ do: "keep", key: "birch", kept: true })],
     ["pin no such tab", () => ({ do: "pin", key: "none", pinned: true })],
     ["pin a closed tab", () => ({ do: "pin", key: "birch", pinned: true })],
     ["reopen no such tab", () => ({ do: "reopen", key: "none", windowId: tabOf(ACME).windowId })],
@@ -353,6 +433,11 @@ describe("what can't be done", () => {
   });
 });
 
+test("to do what no feature takes answers failed", async () => {
+  await begin([ACME]);
+  expect(await act({ do: "seen" })).toEqual(refused("failed"));
+});
+
 describe("a failed save", () => {
   /** Refuses only the save with this number, counting from 1. */
   function failSave(wanted: number): void {
@@ -384,6 +469,8 @@ describe("a failed save", () => {
   ])("of %s changes nothing, and it works the next time", async (_, wanted, message) => {
     await begin([CEDAR, { url: ACME, group: { title: "Trees" } }, DOGWOOD]);
     await put(birch, cedar);
+    // Grouped when Layby first saw it, which marks it. A rollback must not do the same.
+    await put({ ...(await openRecord(ACME)), movedByHand: false });
     const { key } = await openRecord(ACME);
     const before = await state();
     failSave(wanted);

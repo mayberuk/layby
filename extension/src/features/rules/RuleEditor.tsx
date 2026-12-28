@@ -1,0 +1,489 @@
+import { LIMITS, readPattern, shownAddress, type Condition, type Shared } from "@layby/shared";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { faviconUrl } from "../../chrome/favicon";
+import type { ClosedTab, OpenTab } from "../../tabs/saved-tab";
+import { Button } from "../../ui/Button";
+import { Select } from "../../ui/Select";
+import { TabRow } from "../../ui/TabRow";
+import { TextInput } from "../../ui/TextInput";
+import {
+  addAction,
+  addCondition,
+  changeAction,
+  changeCondition,
+  chooseGroup,
+  nameGroup,
+  openActions,
+  partsOf,
+  removeAction,
+  removeCondition,
+  renameGroup,
+  togglePart,
+  type Draft,
+} from "./draft";
+import { matchesOf } from "./matches";
+import css from "./RuleEditor.module.css";
+import { ACTION_WORDS, CONDITION_WORDS } from "./words";
+
+const LOOKS = Object.entries(CONDITION_WORDS).map(([value, { words }]) => ({
+  value: value as Condition["look"],
+  text: words,
+}));
+
+const NEW_GROUP = "+";
+
+type Action = keyof typeof ACTION_WORDS;
+
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function Problem(props: { condition: Condition }) {
+  const { look, value } = props.condition;
+  if (!look.endsWith("-regex") || !value.trim()) return null;
+  const pattern = readPattern(value.trim());
+  if (pattern.ok) return null;
+  return (
+    <small className={css.bad} role="status">
+      {pattern.why === "unfinished"
+        ? "Unfinished pattern. It matches nothing until it’s complete."
+        : "Layby can’t use this kind of pattern. Look-ahead and \\1 don’t work here."}
+    </small>
+  );
+}
+
+function Matches(props: {
+  draft: Draft;
+  shared: Shared;
+  tabs: OpenTab[];
+  closed: ClosedTab[] | null;
+}) {
+  const found = matchesOf(props.draft, props.shared, props.tabs, props.closed);
+  return (
+    <div className={css.matches}>
+      <h3 className={css.matchesTitle}>Matches</h3>
+      {found.length === 0 ? (
+        <p className={css.none}>No tabs yet. Matches appear here as you type.</p>
+      ) : (
+        <ul className={css.found}>
+          {found.map(({ key, url, title, state }) => (
+            <TabRow
+              key={key}
+              icon={faviconUrl(url)}
+              title={title || shownAddress(url)}
+              titleText={title || shownAddress(url)}
+              value={state}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function RuleEditor(props: {
+  draft: Draft;
+  shared: Shared;
+  tabs: OpenTab[];
+  closed: ClosedTab[] | null;
+  onDone: (draft: Draft) => void;
+  onDelete: () => void;
+  onMove: (by: -1 | 1) => void;
+}) {
+  const { shared } = props;
+  const [initial] = useState(props.draft);
+  const [draft, setDraft] = useState(initial);
+  // Conditions whose address is typed as text rather than pressed in parts.
+  const [typing, setTyping] = useState<number[]>([]);
+  const [naming, setNaming] = useState(false);
+  const deferred = useDeferredValue(draft);
+  const { rule } = draft;
+
+  const root = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const groupName = useRef<HTMLSpanElement>(null);
+  const moved = useRef<-1 | 1 | null>(null);
+  const finished = useRef(false);
+  const mounted = useRef(false);
+  const unsaved = useRef<() => void>(() => {});
+
+  const same = shared.rules.filter((other) => other.when === rule.when);
+  const at = same.findIndex(({ id }) => id === rule.id);
+
+  function update(next: Draft) {
+    finished.current = false;
+    setDraft(next);
+  }
+
+  function done() {
+    finished.current = true;
+    props.onDone(draft);
+  }
+
+  useLayoutEffect(() => {
+    unsaved.current = () => {
+      if (!finished.current && (draft.isNew || draft !== initial)) props.onDone(draft);
+    };
+  });
+
+  // Opening another rule takes this editor away, which counts as Done.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // Development mounts twice in a row, so only a removal that lasts saves.
+      queueMicrotask(() => {
+        if (!mounted.current) unsaved.current();
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>("button, input")?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (naming) groupName.current?.querySelector("input")?.select();
+  }, [naming]);
+
+  // Reordering moves the editor in the page, which drops the focus.
+  useLayoutEffect(() => {
+    const by = moved.current;
+    if (by === null) return;
+    moved.current = null;
+    const [, up, down] = foot.current!.querySelectorAll("button");
+    const [pressed, other] = by < 0 ? [up, down] : [down, up];
+    (pressed!.disabled ? other : pressed)!.focus();
+  }, [at]);
+
+  function move(by: -1 | 1) {
+    moved.current = by;
+    props.onMove(by);
+  }
+
+  const pending = draft.group;
+  const groups = shared.groups.map((group) => (group.id === pending?.id ? pending : group));
+  if (pending && !groups.includes(pending) && pending.name.trim()) groups.push(pending);
+  const chosen =
+    pending?.id === rule.then.group ? pending : groups.find(({ id }) => id === rule.then.group);
+  const reserved = /^Dormant( \d+)?$/.test(pending?.name.trim() ?? "");
+
+  function settleName() {
+    setNaming(false);
+    if (!pending) return;
+    const name = pending.name.trim();
+    const isNew = !shared.groups.some(({ id }) => id === pending.id);
+    if (!isNew) {
+      if (!name || reserved) update(chooseGroup(draft, pending.id, shared.groups));
+      return;
+    }
+    const taken = shared.groups.find((group) => group.name.trim() === name);
+    if (taken) update(chooseGroup(draft, taken.id, shared.groups));
+    else if (!name || reserved) update(addAction(removeAction(draft, "group"), "group"));
+  }
+
+  function control(action: Action) {
+    const { then } = rule;
+    if (action === "group") {
+      return naming ? (
+        <>
+          <span ref={groupName} className={css.group}>
+            {chosen && (
+              <span
+                className={css.dot}
+                style={{ background: `var(--group-${chosen.color})` }}
+                aria-hidden="true"
+              />
+            )}
+            <TextInput
+              label="Group name"
+              placeholder="Name"
+              value={pending?.name ?? ""}
+              onChange={(name) => update(nameGroup(draft, name))}
+            />
+          </span>
+          <button type="button" className={css.link} onClick={settleName}>
+            Choose from list
+          </button>
+        </>
+      ) : (
+        <>
+          <span className={css.group}>
+            <Select
+              label="Group"
+              placeholder="Choose a group"
+              value={chosen?.id ?? null}
+              options={[
+                ...groups.map(({ id, name, color }) => ({ value: id, text: name, color })),
+                { value: NEW_GROUP, text: "New group…" },
+              ]}
+              onChange={(id) => {
+                if (id !== NEW_GROUP) return update(chooseGroup(draft, id, shared.groups));
+                update(chooseGroup(draft, crypto.randomUUID(), shared.groups));
+                setNaming(true);
+              }}
+            />
+          </span>
+          {chosen && (
+            <button
+              type="button"
+              className={css.link}
+              onClick={() => {
+                if (chosen !== pending) update(renameGroup(draft, shared.groups));
+                setNaming(true);
+              }}
+            >
+              Rename
+            </button>
+          )}
+        </>
+      );
+    }
+    if (action === "close") {
+      return (
+        <>
+          <Select
+            label="Time unused"
+            value={String(then.close)}
+            options={LIMITS.map((ms) => ({
+              value: String(ms),
+              text: ACTION_WORDS.close.length(ms),
+            }))}
+            onChange={(ms) => update(changeAction(draft, { close: Number(ms) }))}
+          />
+          <span>unused</span>
+        </>
+      );
+    }
+    if (action === "place") {
+      return (
+        <>
+          <Select
+            label="Where"
+            value={then.place!}
+            options={[
+              { value: "start", text: "start" },
+              { value: "end", text: "end" },
+            ]}
+            onChange={(place) => update(changeAction(draft, { place }))}
+          />
+          <span>of {then.group === undefined ? "the tab bar" : "its group"}</span>
+        </>
+      );
+    }
+    return null;
+  }
+
+  const actions: Action[] = [];
+  if (rule.then.group !== undefined) actions.push("group");
+  if (rule.then.pin) actions.push("pin");
+  if (rule.then.place !== undefined) actions.push("place");
+  if (rule.then.close !== undefined) actions.push(rule.then.close === null ? "keep" : "close");
+  const more = openActions(rule);
+
+  return (
+    <div
+      ref={root}
+      className={`${css.card} ${css.editor}`}
+      onKeyDown={(event) => {
+        const target = event.target as HTMLElement;
+        // An open dropdown is drawn outside the editor, and its keys are its own.
+        if (!event.currentTarget.contains(target) || event.nativeEvent.isComposing) return;
+        const enter = event.key === "Enter" && target instanceof HTMLInputElement;
+        if (!enter && event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        done();
+      }}
+    >
+      <div>
+        <div className={css.line}>
+          <span className={css.when}>When</span>
+          <span>I open a tab</span>
+        </div>
+        {rule.conditions.map((condition, i) => {
+          const parts = typing.includes(i) ? null : partsOf(condition);
+          const { words, placeholder } = CONDITION_WORDS[condition.look];
+          return (
+            <div className={css.line} key={i}>
+              {i === 0 ? (
+                <span className={css.word}>where</span>
+              ) : (
+                <span className={css.join}>
+                  <Select
+                    label="And or or"
+                    value={rule.any ? "or" : "and"}
+                    options={[
+                      { value: "and", text: "and" },
+                      { value: "or", text: "or" },
+                    ]}
+                    onChange={(join) => update({ ...draft, rule: { ...rule, any: join === "or" } })}
+                  />
+                </span>
+              )}
+              <span className={css.look}>
+                <Select
+                  label="What to look at"
+                  value={condition.look}
+                  options={LOOKS}
+                  onChange={(look) => update(changeCondition(draft, i, { look }))}
+                />
+              </span>
+              {parts ? (
+                <>
+                  <span
+                    className={css.parts}
+                    role="group"
+                    aria-label="Address parts. Press one to match anything there."
+                  >
+                    {parts.map((part, j) => (
+                      <span className={css.partWrap} key={j}>
+                        {j > 0 && <span className={css.slash}>/</span>}
+                        {part.text && (
+                          <button
+                            type="button"
+                            className={css.part}
+                            aria-pressed={part.any}
+                            title={
+                              part.any
+                                ? `Was ${part.text}. Click to match it exactly`
+                                : "Click to match anything here"
+                            }
+                            onClick={() => update(togglePart(draft, i, j))}
+                          >
+                            {part.any ? "anything" : part.text}
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                  <button
+                    type="button"
+                    className={css.link}
+                    onClick={() => setTyping([...typing, i])}
+                  >
+                    Type it
+                  </button>
+                </>
+              ) : (
+                <span className={css.value}>
+                  <TextInput
+                    label={`Value for “${words}”`}
+                    value={condition.value}
+                    placeholder={placeholder}
+                    code={condition.look === "address" || condition.look.endsWith("-regex")}
+                    onChange={(value) => {
+                      // The parts must not replace the box halfway through a word.
+                      if (!typing.includes(i)) setTyping([...typing, i]);
+                      update(changeCondition(draft, i, { value }));
+                    }}
+                  />
+                </span>
+              )}
+              {rule.conditions.length > 1 && (
+                <button
+                  type="button"
+                  className={css.remove}
+                  aria-label="Remove this condition"
+                  title="Remove this condition"
+                  onClick={() => {
+                    setTyping(typing.filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)));
+                    update(removeCondition(draft, i));
+                  }}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+              <Problem condition={condition} />
+            </div>
+          );
+        })}
+        <div className={css.line}>
+          <span className={css.word} />
+          <button type="button" className={css.link} onClick={() => update(addCondition(draft))}>
+            Add a condition
+          </button>
+        </div>
+
+        <div className={css.then}>
+          {actions.map((action, i) => (
+            <div className={css.line} key={action}>
+              <span className={i === 0 ? css.when : css.word}>{i === 0 ? "Then" : "and"}</span>
+              <span>{ACTION_WORDS[action].choose}</span>
+              {control(action)}
+              <button
+                type="button"
+                className={css.remove}
+                aria-label="Remove this action"
+                title="Remove this action"
+                onClick={() => {
+                  if (action === "group") setNaming(false);
+                  update(removeAction(draft, action));
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+              {action === "group" && naming && reserved && (
+                <small className={css.bad} role="status">
+                  Layby uses that name for its own group.
+                </small>
+              )}
+              {action === "pin" && (
+                <small className={css.note}>
+                  Pinned tabs come first, sit outside groups, and never close.
+                </small>
+              )}
+            </div>
+          ))}
+          {more.length > 0 && (
+            <div className={css.line}>
+              <span className={css.when}>{actions.length === 0 ? "Then" : ""}</span>
+              <Select
+                label="Add an action"
+                placeholder="Add an action"
+                quiet
+                value={null}
+                options={more.map((action) => ({
+                  value: action,
+                  text: capitalised(ACTION_WORDS[action].choose),
+                }))}
+                onChange={(action) => update(addAction(draft, action))}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Matches draft={deferred} shared={shared} tabs={props.tabs} closed={props.closed} />
+
+      <div ref={foot} className={css.foot}>
+        <Button main onClick={done}>
+          Done
+        </Button>
+        <Button
+          icon={<ArrowUp size={16} aria-hidden="true" />}
+          disabled={at <= 0}
+          onClick={() => move(-1)}
+        >
+          Move up
+        </Button>
+        <Button
+          icon={<ArrowDown size={16} aria-hidden="true" />}
+          disabled={at < 0 || at === same.length - 1}
+          onClick={() => move(1)}
+        >
+          Move down
+        </Button>
+        <span className={css.last}>
+          <Button
+            onClick={() => {
+              finished.current = true;
+              props.onDelete();
+            }}
+          >
+            Delete
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -1,14 +1,21 @@
+import { readRules, wokeLate } from "@layby/shared";
 import { now } from "../chrome/clock";
 import { onAsk } from "../chrome/messages";
+import { sessionKnown } from "../chrome/session";
 import { loadSettings } from "../chrome/settings";
-import { onTabChange } from "../chrome/tabs";
-import { onTimer, setTimer } from "../chrome/timers";
+import { onTabChange, refusal } from "../chrome/tabs";
+import { onTimer, setTimer, soon } from "../chrome/timers";
+import { loadWatch, saveWatch } from "../chrome/watch";
 import { answer } from "./actions";
 import { noticeStaying, resumeClosing } from "./close";
+import type { Feature, Round } from "./feature";
 import { createKeeper, type Keeper } from "./keeper";
 import { forgetOldUndo } from "./undo";
 
 const FORGET_UNDO = "forget-undo";
+const AGAIN = "again";
+const AFTER_DRAG = "after-drag";
+const TRY_AGAIN_IN = 60_000;
 
 async function forgetUndoInTime(keeper: Keeper): Promise<void> {
   try {
@@ -19,14 +26,106 @@ async function forgetUndoInTime(keeper: Keeper): Promise<void> {
   }
 }
 
+async function tryAgain(): Promise<void> {
+  try {
+    await setTimer(AGAIN, now() + TRY_AGAIN_IN);
+  } catch (error) {
+    console.error("Layby couldn't set when to try again.", error);
+  }
+}
+
+/** Notes when Chrome started or the computer woke. Overdue tabs wait a while after that. */
+async function noteWaking(isNewSession: boolean): Promise<void> {
+  const at = now();
+  const watch = await loadWatch(at);
+  if (isNewSession || wokeLate(watch, at)) await saveWatch({ ...watch, awakeSince: at });
+}
+
+/** Null when Chrome reports no tabs, which says nothing about them. */
+async function compare(keeper: Keeper): Promise<Round | null> {
+  const { saved, live } = await keeper.sync();
+  if (live.length === 0) return null;
+  const at = now();
+  const settings = await loadSettings(at);
+  return {
+    keeper,
+    saved,
+    live,
+    settings,
+    rules: readRules(settings.shared),
+    watch: await loadWatch(at),
+    now: at,
+    draggedGroups: [],
+  };
+}
+
+/**
+ * Compares, then gives each feature its round, comparing again after one that changed something.
+ * Only inside `inTurn`.
+ */
+async function runRounds(keeper: Keeper, features: Feature[]): Promise<void> {
+  const { draggedGroups } = keeper;
+  const dragged = new Set<number>();
+  // Dragged while the features ran, so those that had their round haven't followed it.
+  const late = new Set<number>();
+  let isFailed = false;
+  let isRefused = false;
+  let round = await compare(keeper);
+  if (!round) return;
+
+  function takeDragged(): number[] {
+    for (const id of draggedGroups) dragged.add(id);
+    draggedGroups.clear();
+    return [...dragged];
+  }
+
+  try {
+    round.draggedGroups = takeDragged();
+    for (const feature of features) {
+      if (!feature.round) continue;
+      if (!round) {
+        round = await compare(keeper);
+        if (!round) break;
+        for (const id of draggedGroups) late.add(id);
+        round.draggedGroups = takeDragged();
+      }
+      try {
+        if (await feature.round(round)) round = null;
+      } catch (error) {
+        // It may have changed something before it failed.
+        round = null;
+        if (refusal(error) === "dragging") isRefused = true;
+        else {
+          isFailed = true;
+          console.error(`Layby couldn't finish its ${feature.name} round.`, error);
+        }
+      }
+    }
+  } catch (error) {
+    isFailed = true;
+    throw error;
+  } finally {
+    // Kept for the next try. Otherwise the order would undo what the person dragged.
+    for (const id of isFailed || isRefused ? dragged : late) draggedGroups.add(id);
+  }
+  if (isRefused) soon(AFTER_DRAG);
+  if (isFailed) await tryAgain();
+}
+
 /** Everything the background code remembers is made in here, because Chrome can stop it any time. */
-export function startBackground(): void {
+export function startBackground(features: Feature[] = []): void {
   const restored = new Set<number>();
+  const moved = new Set<number>();
   let opening: Promise<Keeper> | null = null;
   let isQueued = false;
+  let isNewSession = false;
 
   async function makeKeeper(): Promise<Keeper> {
-    const keeper = noticeStaying(await createKeeper(restored));
+    await loadSettings(now()).catch((error: unknown) => {
+      console.error("Layby couldn't load its settings.", error);
+    });
+    isNewSession = !(await sessionKnown());
+    const keeper = noticeStaying(await createKeeper(restored, moved));
     await resumeClosing(keeper);
     // Chrome can lose timers, so this sets it again on every start.
     void forgetUndoInTime(keeper);
@@ -42,25 +141,46 @@ export function startBackground(): void {
     return opening;
   }
 
-  async function syncSoon(): Promise<void> {
+  async function run(keeper: Keeper): Promise<void> {
+    isQueued = false;
+    try {
+      // Before the comparison, which makes the session known. A stop after that would lose this.
+      await noteWaking(isNewSession);
+      isNewSession = false;
+    } catch (error) {
+      // Tabs are still recorded, but no feature may close any without knowing this.
+      await keeper.sync();
+      throw error;
+    }
+    await runRounds(keeper, features);
+  }
+
+  async function runSoon(): Promise<void> {
     if (isQueued) return;
     isQueued = true;
     try {
       const keeper = await openKeeper();
-      await keeper.inTurn(() => {
-        isQueued = false;
-        return keeper.sync();
-      });
+      await keeper.inTurn(() => run(keeper));
     } catch (error) {
       console.error("Layby couldn't compare its records with Chrome's tabs.", error);
+      await tryAgain();
     }
   }
 
-  onTabChange(({ restored: id }) => {
-    if (id !== undefined) restored.add(id);
-    void syncSoon();
+  for (const feature of features) {
+    try {
+      feature.listen?.();
+    } catch (error) {
+      console.error(`Layby couldn't listen for ${feature.name}.`, error);
+    }
+  }
+  onTabChange((change) => {
+    if (change.restored !== undefined) restored.add(change.restored);
+    if (change.moved !== undefined) moved.add(change.moved);
+    void runSoon();
   });
   onTimer((name) => {
+    void runSoon();
     if (name !== FORGET_UNDO) return;
     openKeeper()
       .then(forgetUndoInTime)
@@ -71,8 +191,9 @@ export function startBackground(): void {
   onAsk(async (message) => {
     try {
       const keeper = await openKeeper();
-      const result = await answer(keeper, message);
+      const result = await answer(keeper, message, features);
       if (result.ok && result.undo !== null) void forgetUndoInTime(keeper);
+      if (result.ok) void runSoon();
       return result;
     } catch (error) {
       console.error(`Layby couldn't ${message.do}.`, error);
@@ -80,8 +201,5 @@ export function startBackground(): void {
     }
   });
 
-  void syncSoon();
-  loadSettings(now()).catch((error: unknown) => {
-    console.error("Layby couldn't load its settings.", error);
-  });
+  void runSoon();
 }

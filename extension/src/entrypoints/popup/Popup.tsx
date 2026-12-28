@@ -5,12 +5,12 @@ import { ClosedTabs } from "../../features/closed-tabs/ClosedTabs";
 import { CurrentTab } from "../../features/open-tabs/CurrentTab";
 import { OpenTabs } from "../../features/open-tabs/OpenTabs";
 import { SearchResults } from "../../features/search/SearchResults";
+import { useAction } from "../../tabs/useAction";
 import { useClosedTabs, useTabs } from "../../tabs/useTabs";
 import { moveFocus } from "../../ui/arrow-keys";
 import { Button } from "../../ui/Button";
 import { Message } from "../../ui/Message";
 import css from "./Popup.module.css";
-import { useAction } from "./useAction";
 
 const SEARCH = "Find any tab, open or closed";
 

@@ -78,13 +78,14 @@ const liveTab = (tabId: number, more: Partial<LiveTab> = {}): LiveTab => ({
 const other = openTab("other", 99, { url: "https://other.example/", index: 9 });
 const otherLive = liveTab(99, { url: "https://other.example/", index: 9 });
 
-function compare(seen: Partial<Seen>) {
+function compareAll(seen: Partial<Seen>) {
   let made = 0;
   return follow({
     saved: [],
     live: [],
     away: [],
     restored: new Set(),
+    moved: new Set(),
     newSession: false,
     closing: new Set(),
     now: NOW,
@@ -92,6 +93,13 @@ function compare(seen: Partial<Seen>) {
     ownPages: OWN,
     ...seen,
   });
+}
+
+/** For what has nothing to do with a dragged group, so none may be reported. */
+function compare(seen: Partial<Seen>) {
+  const { draggedGroups, ...changes } = compareAll(seen);
+  expect(draggedGroups).toStrictEqual([]);
+  return changes;
 }
 
 const nothing = { put: [], remove: [] };
@@ -107,7 +115,7 @@ describe("matching records with tabs in the same session", () => {
   test("a tab is known by its id, wherever it goes", () => {
     const place = { url: BIRCH, title: "Birch", windowId: 2, index: 4, group: ORDERS };
     expect(compare({ saved: [openTab("a", 1)], live: [liveTab(1, place)] })).toStrictEqual({
-      put: [openTab("a", 1, place)],
+      put: [openTab("a", 1, { ...place, movedByHand: true })],
       remove: [],
     });
   });
@@ -337,7 +345,7 @@ test("a new tab starts now, and Chrome says when it was last used", () => {
   const live = [liveTab(5, tab), liveTab(6, { pinned: true, lastAccessed: 41_000 })];
   expect(compare({ live })).toStrictEqual({
     put: [
-      openTab("new-1", 5, { ...tab, openedAt: NOW, lastUsed: 40_000 }),
+      openTab("new-1", 5, { ...tab, movedByHand: true, openedAt: NOW, lastUsed: 40_000 }),
       openTab("new-2", 6, { pinned: true, openedAt: NOW, lastUsed: 41_000 }),
     ],
     remove: [],
@@ -350,9 +358,9 @@ describe("a tab that's still open", () => {
   test.each<[string, Partial<OpenTab>, Partial<LiveTab>, Partial<OpenTab>]>([
     ["takes its address", {}, { url: BIRCH }, { url: BIRCH }],
     ["takes its title", {}, { title: "Orders" }, { title: "Orders" }],
-    ["takes its place", {}, { windowId: 2, index: 3 }, { windowId: 2, index: 3 }],
-    ["takes its group", {}, { group: ORDERS }, { group: ORDERS }],
-    ["leaves its group", { group: ORDERS }, { group: null }, { group: null }],
+    ["takes its place", {}, { index: 3 }, { index: 3 }],
+    ["takes its group", {}, { group: ORDERS }, { group: ORDERS, movedByHand: true }],
+    ["leaves its group", { group: ORDERS }, { group: null }, { group: null, movedByHand: true }],
     ["takes its pin", {}, { pinned: true }, { pinned: true }],
     [
       "keeps who pinned it",
@@ -364,7 +372,7 @@ describe("a tab that's still open", () => {
       "forgets who pinned it once unpinned",
       { pinned: true, pinnedBy: "person" },
       {},
-      { pinned: false, pinnedBy: null },
+      { pinned: false, pinnedBy: null, movedByHand: true },
     ],
     ["was used now when someone arrives", {}, { active: true }, { active: true, lastUsed: NOW }],
     ["was used now when someone leaves", { active: true }, {}, { active: false, lastUsed: NOW }],
@@ -392,14 +400,14 @@ describe("a tab that's still open", () => {
   });
 
   test.each([
-    ["title", { title: "Returns" }],
-    ["colour", { color: "red" }],
-    ["collapsed state", { collapsed: true }],
-    ["id", { id: 8 }],
-  ])("is saved when its group's %s changes", (_, change) => {
+    ["title", { title: "Returns" }, false],
+    ["colour", { color: "red" }, false],
+    ["collapsed state", { collapsed: true }, false],
+    ["id", { id: 8 }, true],
+  ])("is saved when its group's %s changes", (_, change, movedByHand) => {
     const group = { ...ORDERS, ...change };
     const seen = { saved: [openTab("a", 1, { group: ORDERS })], live: [liveTab(1, { group })] };
-    expect(compare(seen).put).toStrictEqual([openTab("a", 1, { group })]);
+    expect(compare(seen).put).toStrictEqual([openTab("a", 1, { group, movedByHand })]);
   });
 
   test("goes on leaving while this run of the code is closing it", () => {
@@ -542,10 +550,193 @@ describe("a tab that came back from being snoozed", () => {
 });
 
 test("what Layby knows about an open tab survives a change in Chrome", () => {
-  const known = { moving: true, notBefore: 8000, joined: "Orders" };
+  const known = { notBefore: 8000, joined: "Orders" };
   const moved = { index: 4 };
   expect(compare({ saved: [openTab("a", 1, known)], live: [liveTab(1, moved)] })).toStrictEqual({
     put: [openTab("a", 1, { ...known, ...moved })],
     remove: [],
+  });
+});
+
+const TREES = { id: 8, title: "Trees", color: "blue", collapsed: false };
+const DORMANT = { id: 9, title: "Dormant 2", color: "grey", collapsed: true };
+
+/** The marks each record ends up with, whether or not it had to be saved. */
+function marksAfter(seen: Partial<Seen> & { saved: OpenTab[] }) {
+  const { put } = compareAll(seen);
+  const latest = new Map([...seen.saved, ...put].map((tab) => [tab.key, tab]));
+  return Object.fromEntries([...latest].map(([key, tab]) => [key, tab.movedByHand]));
+}
+
+describe("telling the person's moves from Layby's", () => {
+  const inFront = { windowId: 1, index: 0 };
+
+  test.each<[string, Partial<OpenTab>, Partial<LiveTab>, boolean, boolean]>([
+    ["put in a group", {}, { group: ORDERS }, false, true],
+    ["taken out of its group", { group: ORDERS }, {}, false, true],
+    ["put in another group", { group: ORDERS }, { group: TREES }, false, true],
+    ["unpinned", { pinned: true }, {}, false, true],
+    ["unpinned into a group", { pinned: true }, { group: ORDERS }, false, true],
+    ["put in another window", {}, { windowId: 2 }, false, true],
+    ["moved, with no group", { index: 3 }, { index: 0 }, true, true],
+    ["moved among the pinned tabs", { pinned: true, index: 1 }, { pinned: true }, true, true],
+    ["pinned", { index: 3 }, { pinned: true }, true, false],
+    ["pinned from a group", { index: 3, group: ORDERS }, { pinned: true }, true, false],
+    ["shifted by a neighbour", { index: 3 }, { index: 2 }, false, false],
+    [
+      "in a group that was renamed",
+      { group: ORDERS },
+      { group: { ...ORDERS, title: "Invoices", color: "red" } },
+      false,
+      false,
+    ],
+  ])("a tab %s", (_, before, after, isMoved, expected) => {
+    const seen = {
+      saved: [openTab("a", 1, { ...inFront, ...before })],
+      live: [liveTab(1, after)],
+      moved: new Set(isMoved ? [1] : []),
+    };
+    expect(marksAfter(seen)).toEqual({ a: expected });
+
+    // The same change by Layby marks nothing, and the comparison ends its move.
+    const moving = [openTab("a", 1, { ...inFront, ...before, moving: true })];
+    const { put } = compare({ ...seen, saved: moving });
+    expect(put).toMatchObject([{ key: "a", movedByHand: false, moving: false }]);
+
+    // Nor does a restart, when Chrome puts every tab back under a new id.
+    const { put: restarted } = compare({ ...seen, newSession: true });
+    expect(restarted.some((tab) => tab.movedByHand)).toBe(false);
+  });
+
+  test("a mark lasts, whoever moves the tab next", () => {
+    const saved = [openTab("a", 1, { movedByHand: true, moving: true })];
+    expect(marksAfter({ saved, live: [liveTab(1, { group: ORDERS })] })).toEqual({ a: true });
+  });
+
+  test("Layby's move ends though the tab didn't move", () => {
+    expect(compare({ saved: [openTab("a", 1, { moving: true })], live: [liveTab(1)] })).toEqual({
+      put: [openTab("a", 1)],
+      remove: [],
+    });
+  });
+
+  const trio = (...order: [string, number][]) =>
+    order.map(([key, id], index) => openTab(key, id, { index, group: ORDERS }));
+  const strip = (from: number, ...ids: number[]) =>
+    ids.map((id, place) => liveTab(id, { index: from + place, group: ORDERS }));
+  const saved = trio(["a", 1], ["b", 2], ["c", 3]);
+
+  test("a tab moved to another place in its group is marked, and the ones it passed aren't", () => {
+    const seen = { saved, live: strip(0, 2, 3, 1), moved: new Set([1]) };
+    expect(marksAfter(seen)).toEqual({ a: true, b: false, c: false });
+    expect(compareAll(seen).draggedGroups).toEqual([]);
+  });
+
+  test("a group dragged whole is reported, and none of its tabs is marked", () => {
+    const seen = { saved, live: strip(4, 1, 2, 3), moved: new Set([1, 2, 3]) };
+    expect(marksAfter(seen)).toEqual({ a: false, b: false, c: false });
+    expect(compareAll(seen).draggedGroups).toEqual([7]);
+  });
+
+  test("a group dragged to another window is reported, and none of its tabs is marked", () => {
+    const live = strip(0, 1, 2, 3).map((tab) => ({ ...tab, windowId: 2 }));
+    const seen = { saved, live, moved: new Set([1, 2, 3]) };
+    expect(marksAfter(seen)).toEqual({ a: false, b: false, c: false });
+    expect(compareAll(seen).draggedGroups).toEqual([7]);
+  });
+
+  test("a group Layby moved isn't reported", () => {
+    const moving = saved.map((tab) => ({ ...tab, moving: true }));
+    const seen = { saved: moving, live: strip(4, 1, 2, 3), moved: new Set([1, 2, 3]) };
+    expect(marksAfter(seen)).toEqual({ a: false, b: false, c: false });
+    expect(compareAll(seen).draggedGroups).toEqual([]);
+  });
+
+  test("only the group that was dragged is reported", () => {
+    const tree = openTab("tree", 4, { index: 3, group: TREES });
+    const seen = {
+      saved: [...saved, tree],
+      live: [...strip(1, 1, 2, 3), liveTab(4, { index: 0, group: TREES })],
+      moved: new Set([4]),
+    };
+    expect(marksAfter(seen)).toEqual({ a: false, b: false, c: false, tree: false });
+    expect(compareAll(seen).draggedGroups).toEqual([8]);
+  });
+
+  test("a neighbour that closes or joins doesn't change a moved group's order", () => {
+    const joined = liveTab(5, { url: BIRCH, index: 2, group: ORDERS });
+    const outside = openTab("outside", 5, { url: BIRCH, index: 9 });
+    const live = [
+      liveTab(2, { index: 1, group: ORDERS }),
+      joined,
+      liveTab(3, { index: 3, group: ORDERS }),
+    ];
+    const seen = { saved: [...saved, outside], live, moved: new Set([2, 3]) };
+    const { a: _closed, ...marks } = marksAfter(seen);
+    expect(marks).toEqual({ b: false, c: false, outside: true });
+  });
+
+  test("nothing is reported when the background code first sees tabs after a restart", () => {
+    const seen = { saved, live: strip(4, 1, 2, 3), moved: new Set([1, 2, 3]), newSession: true };
+    expect(compareAll(seen).draggedGroups).toEqual([]);
+  });
+});
+
+describe("a tab seen for the first time", () => {
+  const opener = liveTab(1, { group: ORDERS });
+  const from = openTab("opener", 1, { group: ORDERS });
+
+  test.each<[string, Partial<LiveTab>, Partial<OpenTab>]>([
+    ["is marked in a group", { group: ORDERS }, { movedByHand: true }],
+    ["isn't marked outside one", {}, { movedByHand: false }],
+    ["isn't marked beside its opener", { group: ORDERS, opener: 1 }, { movedByHand: false }],
+    ["is marked away from its opener", { group: TREES, opener: 1 }, { movedByHand: true }],
+    ["is dormant in Layby's group", { group: DORMANT }, { movedByHand: false, dormant: true }],
+  ])("%s", (_, tab, marks) => {
+    const live = [opener, liveTab(5, { url: BIRCH, index: 1, ...tab })];
+    expect(compare({ saved: [from], live }).put).toMatchObject([
+      { key: "new-1", dormant: false, ...marks },
+    ]);
+  });
+});
+
+describe("Layby's Dormant group", () => {
+  test.each<[string, Partial<OpenTab>, Partial<LiveTab>, Partial<OpenTab>]>([
+    ["dragged in", {}, { group: DORMANT }, { dormant: true, movedByHand: false }],
+    [
+      "unpinned into it",
+      { pinned: true },
+      { group: DORMANT },
+      { dormant: true, movedByHand: false },
+    ],
+    ["dragged out", { group: DORMANT, dormant: true }, {}, { dormant: false, movedByHand: true }],
+    [
+      "dragged to another group",
+      { group: DORMANT, dormant: true },
+      { group: TREES },
+      { dormant: false, movedByHand: true },
+    ],
+    [
+      "taken out by Layby",
+      { group: DORMANT, dormant: true, moving: true },
+      {},
+      { dormant: false, movedByHand: false },
+    ],
+    [
+      "dragged into the person's own group of that name",
+      {},
+      { group: { ...DORMANT, color: "blue" } },
+      { dormant: false, movedByHand: true },
+    ],
+  ])("a tab %s", (_, before, after, marks) => {
+    const seen = { saved: [openTab("a", 1, before)], live: [liveTab(1, after)] };
+    expect(compare({ ...seen, moved: new Set([1]) }).put).toMatchObject([marks]);
+  });
+
+  test("a tab dragged further along inside it isn't marked", () => {
+    const inside = { group: DORMANT, dormant: true };
+    const saved = [openTab("a", 1, inside), openTab("b", 2, { ...inside, index: 1 })];
+    const live = [liveTab(2, { group: DORMANT }), liveTab(1, { group: DORMANT, index: 1 })];
+    expect(marksAfter({ saved, live, moved: new Set([1]) })).toEqual({ a: false, b: false });
   });
 });

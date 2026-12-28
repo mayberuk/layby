@@ -1,0 +1,112 @@
+.list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.list > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.row,
+.rest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 0.85fr) 52px;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 8px;
+}
+
+.row {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row > svg,
+.rest > svg {
+  color: var(--muted);
+}
+
+.if {
+  overflow-wrap: anywhere;
+}
+
+.if b {
+  font-weight: 600;
+}
+
+.do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nothing {
+  color: var(--muted);
+}
+
+.count,
+.rest > small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The rest row's content comes from the page, so it is styled by position. */
+.rest > :first-child small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rest > :nth-child(3) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+
+.rest label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+  .row,
+  .rest {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .row > svg,
+  .rest > svg {
+    display: none;
+  }
+
+  .row > :first-child,
+  .rest > :first-child {
+    grid-column: 1 / -1;
+  }
+}

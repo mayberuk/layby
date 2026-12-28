@@ -1,10 +1,19 @@
+import type { Edit } from "@layby/shared";
+
 export type Ask =
   | { do: "look" }
   | { do: "go"; key: string }
   | { do: "pin"; key: string; pinned: boolean }
+  | { do: "keep"; key: string; kept: boolean }
   | { do: "reopen"; key: string; windowId: number }
   | { do: "remove"; key: string }
   | { do: "clear" }
+  | { do: "edit"; edit: Edit }
+  | { do: "snooze"; key: string; until: number }
+  /** Opens a snoozed tab now. */
+  | { do: "back"; key: string }
+  /** The popup was opened. */
+  | { do: "seen" }
   | { do: "undo"; id: string };
 
 export type Problem = "gone" | "dragging" | "cannot-open" | "not-saved" | "failed";

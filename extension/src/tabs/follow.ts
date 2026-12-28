@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import type { LiveTab } from "../chrome/tabs";
+import { isDormantGroup } from "./arrange";
 import {
   type ClosedTab,
   ClosedTabSchema,
@@ -18,6 +19,8 @@ export type Seen = {
   away: (ClosedTab | SnoozedTab)[];
   /** Ids of tabs that Chrome created with their address already filled in. */
   restored: ReadonlySet<number>;
+  /** Ids of tabs that Chrome said had moved, or had changed group. */
+  moved: ReadonlySet<number>;
   /** Chrome has started again since the records were saved, so its ids mean nothing. */
   newSession: boolean;
   /** Keys of tabs being closed by this run of the background code. */
@@ -88,7 +91,7 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
     lastUsed: (newSession ? wasAudible : isUsed) ? now : record.lastUsed,
     backAt: active ? null : record.backAt,
     pinnedBy: pinned ? record.pinnedBy : null,
-    moving: record.state === "open" && record.moving,
+    moving: false,
     notBefore: record.state === "open" ? record.notBefore : null,
     leaving: record.state === "open" && closing.has(record.key) ? record.leaving : null,
   };
@@ -96,15 +99,63 @@ function asOpen(record: SavedTab, tab: LiveTab, { closing, newSession, now }: Se
   return record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
 }
 
-const asNew = (tab: LiveTab, { now, newKey }: Seen): OpenTab =>
-  v.parse(OpenTabSchema, {
+const isDormant = (group: Group | null) => group !== null && isDormantGroup(group);
+
+function asNew(tab: LiveTab, { live, now, newKey }: Seen): OpenTab {
+  const { group, opener } = tab;
+  // Chrome puts a link in the group of the tab it was opened from.
+  const isLink = live.some((other) => other.tabId === opener && other.group?.id === group?.id);
+  const isPutThere = group !== null && !isLink;
+  return v.parse(OpenTabSchema, {
     ...tab,
     key: newKey(),
     version: 1,
     state: "open",
     openedAt: now,
     lastUsed: tab.lastAccessed,
+    dormant: isPutThere && isDormant(group),
+    movedByHand: isPutThere && !isDormant(group),
   });
+}
+
+type Marks = Pick<OpenTab, "movedByHand" | "dormant">;
+
+/** Tells the person's moves from Layby's own, for tabs known since before they moved. */
+function readMoves(pairs: Map<LiveTab, OpenTab>, moved: ReadonlySet<number>) {
+  const stayed = Map.groupBy(
+    [...pairs].filter(([tab, record]) => tab.group && tab.group.id === record.group?.id),
+    ([tab]) => tab.group?.id,
+  );
+  // By key, because a neighbour that opens or closes shifts every index after it.
+  const reordered = new Set<LiveTab>();
+  const draggedGroups: number[] = [];
+  for (const [groupId, members] of stayed) {
+    const before = members.toSorted(([, a], [, b]) => byPlace(a, b));
+    const after = members.toSorted(([a], [b]) => byPlace(a, b));
+    const changed = after.filter(([, record], place) => record !== before[place]?.[1]);
+    for (const [tab] of changed) reordered.add(tab);
+    const isMoved = members.some(([tab, record]) => moved.has(tab.tabId) && !record.moving);
+    if (groupId !== undefined && isMoved && changed.length === 0) draggedGroups.push(groupId);
+  }
+
+  function marksFor(tab: LiveTab, record: OpenTab): Marks {
+    const { group } = tab;
+    const isGroupChanged = group?.id !== record.group?.id;
+    const isIn = isDormant(group);
+    const dormant = isGroupChanged && (isIn || isDormant(record.group)) ? isIn : record.dormant;
+    const isPinned = tab.pinned && !record.pinned;
+    const isUnpinned = !tab.pinned && record.pinned;
+    // A tab still in its group changed window with all of it.
+    const isTakenAway = tab.windowId !== record.windowId && !group;
+    // Pinning takes a tab out of its group and to the front by itself.
+    const isPutElsewhere =
+      !isPinned && (isGroupChanged || (moved.has(tab.tabId) && (!group || reordered.has(tab))));
+    const isByHand = !record.moving && !isIn && (isUnpinned || isTakenAway || isPutElsewhere);
+    return { dormant, movedByHand: record.movedByHand || isByHand };
+  }
+
+  return { marksFor, draggedGroups };
+}
 
 function asAway(record: OpenTab, { newSession, now }: Seen): ClosedTab | SnoozedTab {
   const { leaving } = record;
@@ -132,15 +183,24 @@ const isSame = (a: OpenTab, b: OpenTab) =>
     (field) => field === "group" || a[field] === b[field],
   );
 
-/** Compares the records with the tabs Chrome has, and returns only what has to change. */
-export function follow(seen: Seen): { put: SavedTab[]; remove: string[] } {
-  const { saved, live, away, restored, newSession, ownPages } = seen;
+/**
+ * Compares the records with the tabs Chrome has, and returns only what has to change.
+ * `draggedGroups` has Chrome's ids of groups the person dragged whole.
+ */
+export function follow(seen: Seen): {
+  put: SavedTab[];
+  remove: string[];
+  draggedGroups: number[];
+} {
+  const { saved, live, away, restored, moved, newSession, ownPages } = seen;
   const put: SavedTab[] = [];
   const remove: string[] = [];
   // Chrome also reports no tabs while it quits.
-  if (live.length === 0) return { put, remove };
+  if (live.length === 0) return { put, remove, draggedGroups: [] };
 
   const pairs = pairUp(seen);
+  // Chrome's ids mean nothing across a restart, and it puts tabs back by itself.
+  const moves = newSession ? null : readMoves(pairs, moved);
   const paired = new Set(pairs.values());
   const missing = new Set(saved.filter((record) => !paired.has(record)));
   // A tab can go and come back before Layby looks, so its record may still say it's open.
@@ -159,7 +219,7 @@ export function follow(seen: Seen): { put: SavedTab[]; remove: string[] } {
   for (const tab of live) {
     const record = pairs.get(tab);
     if (record) {
-      const latest = asOpen(record, tab, seen);
+      const latest = { ...asOpen(record, tab, seen), ...moves?.marksFor(tab, record) };
       if (!isSame(record, latest)) put.push(latest);
       continue;
     }
@@ -174,5 +234,5 @@ export function follow(seen: Seen): { put: SavedTab[]; remove: string[] } {
       put.push(asAway(record, seen));
     }
   }
-  return { put: [...put, ...added], remove };
+  return { put: [...put, ...added], remove, draggedGroups: moves?.draggedGroups ?? [] };
 }

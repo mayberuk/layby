@@ -1,3 +1,4 @@
+import { newShared, type Edit } from "@layby/shared";
 import {
   afterEach,
   beforeEach,
@@ -8,8 +9,9 @@ import {
   vi,
 } from "vite-plus/test";
 import { ask } from "../chrome/messages";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
-import { liveTabs, onTabChange } from "../chrome/tabs";
+import { liveTabs, onTabChange, placeTab } from "../chrome/tabs";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../testing/pretend-chrome";
 import type { Ask } from "./messages";
 import type { ClosedTab, OpenTab, SavedTab, SnoozedTab } from "./saved-tab";
@@ -453,6 +455,55 @@ describe("undoing a pin", () => {
     expect(await openRecord(MAIL)).toMatchObject({ pinned: true, pinnedBy: "rule" });
   });
 
+  test("makes its group again when it was the only tab in it", async () => {
+    await begin([ACME, { url: BIRCH, group: TREES }, CEDAR]);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    expect(tabStrip()).toEqual([
+      [BIRCH, true, null],
+      [ACME, false, null],
+      [CEDAR, false, null],
+    ]);
+    expect(await undo(id)).toEqual(done);
+    expect(tabStrip()).toEqual([
+      [ACME, false, null],
+      [BIRCH, false, "Trees"],
+      [CEDAR, false, null],
+    ]);
+    expect((await live(BIRCH)).group).toMatchObject({ ...TREES, collapsed: false });
+  });
+
+  test("takes the tab back to its earlier window", async () => {
+    await begin([ACME, BIRCH, CEDAR], [MAIL]);
+    const { key, windowId } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    const elsewhere = { windowId: await windowOf(MAIL), index: 0, pinned: false, group: null };
+    await placeTab(await idOf(BIRCH), elsewhere);
+    await pretend.settle();
+    expect((await openRecord(BIRCH)).windowId).toBe(elsewhere.windowId);
+
+    expect(await undo(id)).toEqual(done);
+    expect(await live(BIRCH)).toMatchObject({ windowId, index: 1, pinned: false });
+  });
+
+  test("isn't taken for a move by the person, even when it fails or the code stops", async () => {
+    await begin([ACME, BIRCH, CEDAR]);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    pretend.fail("tabs.move");
+    expect(await undo(id)).toEqual({ ok: false, problem: "failed" });
+    expectLogged(1);
+    expect(await openRecord(BIRCH)).toMatchObject({ pinned: true, movedByHand: false });
+
+    pretend.stopAt("tabs.move", "before");
+    await ask({ do: "undo", id });
+    await startAgain();
+    expect(await openRecord(BIRCH)).toMatchObject({ pinned: false, movedByHand: false });
+
+    expect(await undo(id)).toEqual(done);
+    expect(await openRecord(BIRCH)).toMatchObject({ index: 1, movedByHand: false });
+  });
+
   test("leaves the tab in its new window when the old one has gone", async () => {
     await begin([MAIL], [CEDAR, ACME]);
     const [mail, acme] = [await openRecord(MAIL), await openRecord(ACME)];
@@ -488,6 +539,57 @@ describe("undoing a pin", () => {
     const id = await act({ do: "pin", key, pinned: true });
     await pretend.person.close(await idOf("chrome://newtab/"));
     expect(await undo(id)).toEqual(gone);
+  });
+});
+
+describe("undoing an edit", () => {
+  const joining: Edit = { type: "links-join", on: true };
+  const started = { version: 1, installedAt: NOON, shared: newShared() };
+
+  test("puts the earlier value back with a later time, and leaves the install date", async () => {
+    await begin([ACME]);
+    const id = await act({ do: "edit", edit: joining });
+    // The rest of the settings may have changed since.
+    const settings = await loadSettings(0);
+    await saveSettings({ ...settings, installedAt: NOON - HOUR });
+    await pretend.tick(MINUTE);
+
+    expect(await undo(id)).toEqual(done);
+    expect(await loadSettings(0)).toEqual({
+      version: 1,
+      installedAt: NOON - HOUR,
+      shared: { ...newShared(), changedAt: NOON + MINUTE },
+    });
+    expect(await savedUndo()).toBeNull();
+    expect(await undo(id)).toEqual(gone);
+  });
+
+  test("wins over a value from a computer whose clock runs ahead", async () => {
+    await begin([ACME]);
+    await saveSettings({
+      version: 1,
+      installedAt: NOON,
+      shared: { ...newShared(), changedAt: NOON + HOUR },
+    });
+    const id = await act({ do: "edit", edit: joining });
+    expect((await loadSettings(0)).shared.changedAt).toBe(NOON + HOUR + 1);
+    expect(await undo(id)).toEqual(done);
+    expect(await loadSettings(0)).toEqual({
+      ...started,
+      shared: { ...newShared(), changedAt: NOON + HOUR + 2 },
+    });
+  });
+
+  test("that can't be saved keeps the edit, and can be tried again", async () => {
+    await begin([ACME]);
+    const id = await act({ do: "edit", edit: joining });
+    const edited = await loadSettings(0);
+    pretend.fail("storage.set", undefined, 1);
+    expect(await undo(id)).toEqual({ ok: false, problem: "not-saved" });
+    expectLogged(1);
+    expect(await loadSettings(0)).toEqual(edited);
+    expect(await undo(id)).toEqual(done);
+    expect((await loadSettings(0)).shared.linksJoinGroup).toBe(false);
   });
 });
 
@@ -713,6 +815,37 @@ describe("forgetting", () => {
     expect(await savedUndo()).not.toBeNull();
     expect(await undo(id)).toEqual(gone);
     expect(await closedList()).toEqual([]);
+    expect(await savedUndo()).toBeNull();
+  });
+
+  test.each<[string, () => Promise<Ask>, [string, boolean, null][]]>([
+    [
+      "a pin",
+      async () => ({ do: "pin", key: (await openRecord(CEDAR)).key, pinned: true }),
+      [
+        [CEDAR, true, null],
+        [ACME, false, null],
+      ],
+    ],
+    [
+      "a reopen",
+      async () => ({ do: "reopen", key: "birch", windowId: await windowOf(ACME) }),
+      [
+        [ACME, false, null],
+        [CEDAR, false, null],
+        [BIRCH, false, null],
+      ],
+    ],
+  ])("%s can't be undone after ten minutes, and stays", async (_, message, expected) => {
+    await begin([ACME, CEDAR]);
+    await put(birch);
+    const id = await act(await message());
+    await pretend.tick(10 * MINUTE - 1);
+    expect((await savedUndo())?.id).toBe(id);
+    await pretend.tick(1);
+    expect(await savedUndo()).toBeNull();
+    expect(await undo(id)).toEqual(gone);
+    expect(tabStrip()).toEqual(expected);
   });
 
   test("starting again sets a timer that was lost", async () => {

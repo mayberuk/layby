@@ -1,3 +1,4 @@
+import { SharedSchema } from "@layby/shared";
 import * as v from "valibot";
 
 export const GroupSchema = v.object({
@@ -89,6 +90,8 @@ export const UndoSchema = v.object({
   id: v.string(),
   madeAt: v.number(),
   before: v.array(SavedTabSchema),
+  /** The shared settings from before an edit. */
+  shared: v.optional(SharedSchema),
 });
 
 export type Undo = v.InferOutput<typeof UndoSchema>;

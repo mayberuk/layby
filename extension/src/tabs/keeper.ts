@@ -10,10 +10,12 @@ export type Keeper = {
   store: Store;
   /** Keys being closed by this run of the background code. */
   closing: Set<string>;
+  /** Chrome's ids of groups the person dragged, until a round takes them out. */
+  draggedGroups: Set<number>;
   /** Runs one job at a time, in the order they were asked for. */
   inTurn<T>(job: () => Promise<T>): Promise<T>;
   /** Compares the records with Chrome. Only inside `inTurn`. */
-  sync(): Promise<{ saved: OpenTab[]; live: LiveTab[] }>;
+  sync(): Promise<{ saved: OpenTab[]; live: LiveTab[]; draggedGroups: number[] }>;
 };
 
 function withoutReopening(tab: ClosedTab | SnoozedTab): ClosedTab | SnoozedTab {
@@ -21,10 +23,17 @@ function withoutReopening(tab: ClosedTab | SnoozedTab): ClosedTab | SnoozedTab {
   return rest;
 }
 
-/** `restored` holds ids of tabs Chrome restored. Each is taken out once a comparison has used it. */
-export async function createKeeper(restored: Set<number> = new Set()): Promise<Keeper> {
+/**
+ * `restored` holds ids of tabs Chrome restored, and `moved` of those it said had moved. Each is
+ * taken out once a comparison that used it is saved.
+ */
+export async function createKeeper(
+  restored: Set<number> = new Set(),
+  moved: Set<number> = new Set(),
+): Promise<Keeper> {
   const store = await openStore();
   const closing = new Set<string>();
+  const draggedGroups = new Set<number>();
   // The icon store is one of Layby's own addresses.
   const ownPages = new URL("/", faviconUrl("")).href;
   let isSessionKnown = await sessionKnown();
@@ -38,19 +47,26 @@ export async function createKeeper(restored: Set<number> = new Set()): Promise<K
   }
 
   async function sync() {
+    // One that moves while Chrome answers may be missing from the answer, so it's kept for the next.
+    const movedBefore = [...moved];
     const live = await liveTabs();
     const saved = await store.open();
-    if (live.length === 0) return { saved, live };
+    if (live.length === 0) return { saved, live, draggedGroups: [...draggedGroups] };
 
     const savedIds = new Set(saved.map((tab) => tab.tabId));
     const unknown = live.filter((tab) => !savedIds.has(tab.tabId));
     const away = await store.away(unknown.map((tab) => tab.url));
     const used = live.map((tab) => tab.tabId).filter((id) => restored.has(id));
-    const { put, remove } = follow({
+    const {
+      put,
+      remove,
+      draggedGroups: dragged,
+    } = follow({
       saved,
       live,
       away,
       restored: new Set(used),
+      moved,
       // Reloading Layby also forgets the session, but the tabs keep their ids.
       newSession: !isSessionKnown && unknown.length === live.length,
       closing,
@@ -68,12 +84,18 @@ export async function createKeeper(restored: Set<number> = new Set()): Promise<K
     if (isChanged) await store.write({ put, remove });
     isFirst = false;
     for (const id of used) restored.delete(id);
+    for (const id of movedBefore) moved.delete(id);
+    for (const id of dragged) draggedGroups.add(id);
     if (!isSessionKnown) {
       await rememberSession();
       isSessionKnown = true;
     }
-    return { saved: isChanged ? await store.open() : saved, live };
+    return {
+      saved: isChanged ? await store.open() : saved,
+      live,
+      draggedGroups: [...draggedGroups],
+    };
   }
 
-  return { store, closing, inTurn, sync };
+  return { store, closing, draggedGroups, inTurn, sync };
 }

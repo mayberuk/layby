@@ -1,0 +1,10 @@
+.chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 5px;
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

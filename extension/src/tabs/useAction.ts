@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ask } from "../../chrome/messages";
-import type { Answer, Ask, Problem } from "../../tabs/messages";
+import { ask } from "../chrome/messages";
+import type { Answer, Ask, Problem } from "./messages";
 
 const PROBLEMS: Record<Problem, string> = {
   gone: "That tab is no longer there.",

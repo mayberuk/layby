@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { now } from "../chrome/clock";
+import { loadSettings } from "../chrome/settings";
 import {
   currentWindowId,
   openTab,
@@ -21,6 +22,7 @@ import {
   type SnoozedTab,
   type Undo,
 } from "./saved-tab";
+import { saveShared } from "./shared";
 
 export const UNDO_LASTS = 10 * 60_000;
 
@@ -61,7 +63,7 @@ export async function answering(work: () => Promise<Answer>): Promise<Answer> {
   try {
     return await work();
   } catch (error) {
-    // Only the database throws these. Chrome's refusals are plain errors.
+    // Only a failed save throws these. Chrome's refusals are plain errors.
     const problem: Problem = error instanceof DOMException ? "not-saved" : refusal(error);
     if (problem === "not-saved" || problem === "failed") {
       console.error("Layby couldn't do what a page asked.", error);
@@ -111,6 +113,8 @@ async function openAgain(
       tabId,
       windowId,
       active: false,
+      // Its record has the place it left, so the comparison would take this one for a move.
+      moving: true,
     });
     await store.write({ put: [record] });
   } catch (error) {
@@ -218,7 +222,20 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
   return answering(async () => {
     const { store } = keeper;
     const saved = await store.undo();
-    if (saved?.id !== id || isOver(saved)) return { ok: false, problem: "gone" };
+    if (saved && isOver(saved)) {
+      // Its timer was missed.
+      await dropUndo(keeper);
+      return { ok: false, problem: "gone" };
+    }
+    if (saved?.id !== id) return { ok: false, problem: "gone" };
+    if (saved.shared) {
+      const at = now();
+      const { shared } = await loadSettings(at);
+      // Later than the value it replaces, so that it wins in the other profiles too.
+      const changedAt = Math.max(at, shared.changedAt + 1);
+      await saveShared(keeper, { ...saved.shared, changedAt }, null, at);
+      return { ok: true, undo: null };
+    }
 
     const { live } = await keeper.sync();
     const keys = saved.before.map((tab) => tab.key);
@@ -245,6 +262,9 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
     }
     for (const { before, tab } of toOpen) await openAgain(keeper, tab, before, marksOf(before));
 
+    // Marked as Layby's own moves, or a stop halfway would leave them looking like the person's.
+    const asMoving = toPlace.map(({ tab }) => ({ ...tab, moving: true }));
+    if (asMoving.length > 0) await store.write({ put: asMoving });
     try {
       for (const { before, tab } of toPlace) {
         const isWindowThere = live.some(({ windowId }) => windowId === before.windowId);
@@ -263,9 +283,9 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       }
       if (put.length > 0) await store.write({ put, undo: null });
     } catch (error) {
-      for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
       // A comparison may have saved the tab as placed, and dropped marks that went with that.
-      await store.write({ put: toPlace.map(({ tab }) => tab) }).catch(() => {});
+      await store.write({ put: asMoving }).catch(() => {});
+      for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
       throw error;
     }
     if (put.length === 0) await dropUndo(keeper);

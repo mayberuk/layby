@@ -1,3 +1,4 @@
+import { newShared } from "@layby/shared";
 import { safeParse } from "valibot";
 import { expect, test } from "vite-plus/test";
 import { readSavedTab, type SavedTab, UndoSchema } from "./saved-tab";
@@ -143,4 +144,13 @@ test("undo holds the full records from before the action", () => {
   const { success, output } = safeParse(UndoSchema, raw);
 
   expect({ success, output }).toStrictEqual({ success: true, output: raw });
+});
+
+test("undo of an edit holds the shared settings from before it, and nothing else of the profile", () => {
+  const shared = { ...newShared(), changedAt: 40, linksJoinGroup: true };
+  const raw = { id: "undo-edit", madeAt: 50, before: [], shared };
+  expect(safeParse(UndoSchema, raw).output).toStrictEqual(raw);
+  expect(safeParse(UndoSchema, { ...raw, shared: { ...shared, rules: "none" } }).success).toBe(
+    false,
+  );
 });
