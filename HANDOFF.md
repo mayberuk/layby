@@ -31,8 +31,7 @@ Left for after version 1:
 - After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
-
-- A page typed in the same tab within a moment of a link landing there can be taken for the link, and sent. Layby has to be comparing its tabs at the instant the new page starts.
+- When a link redirects and only the clicked address matched its rule, that rule's group, pin and time limit aren't applied in the other profile.
 
 ### Review the screens
 

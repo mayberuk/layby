@@ -83,6 +83,13 @@ const copies = (page: Page, url: string) =>
     url,
   );
 
+const hasLoaded = (page: Page, url: string) =>
+  page.evaluate(
+    async (address) =>
+      (await chrome.tabs.query({ status: "complete" })).some((tab) => tab.url === address),
+    url,
+  );
+
 /** Links are on in the first profile, and a rule opens those to acme.example in the second. */
 const test = base.extend<{ profiles: Profiles }>({
   profiles: async ({}, use) => {
@@ -194,7 +201,8 @@ test("with links turned off, a link stays where it landed", async ({
 }) => {
   await send(first, { do: "links", on: false });
   openFromApp(REPORT);
-  await wait.poll(() => copies(first, REPORT)).toBe(1);
+  // Until the page has started, turning links on would count it as a link that arrived with them on.
+  await wait.poll(() => hasLoaded(first, REPORT)).toBe(true);
 
   // Once a later link has gone, the earlier one would have too.
   await send(first, { do: "links", on: true });

@@ -340,6 +340,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - The other profile goes to a tab it already has at that exact address, or opens a new one. Its window comes to the front. A profile with no window is started.
 - The link stays where it landed if the helper is missing or stops, the other profile refuses or can't start, or its answer takes too long: 10 seconds from an open profile, 60 from a closed one. It also stays if its rule names this profile, or one that's gone.
 - While Layby is still connecting to the helper, a link waits up to 5 seconds. Without an answer by then, it stays.
+- If no rule names a profile yet, but one that does looks at the title, the link waits for the page's title. After 10 seconds without one, Layby decides with what it has.
 - Each link is decided about once. A rule made later doesn't move it.
 - If Chrome stops Layby halfway, the link is never lost or sent twice. It can stay open here as well as in the other profile.
 - In the profile where it ends up, a link rule's other actions apply too, such as its group.

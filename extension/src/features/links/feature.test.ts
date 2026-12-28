@@ -12,7 +12,7 @@ import {
 import { ask } from "../../chrome/messages";
 import { saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
-import { unloadTab } from "../../chrome/tabs";
+import * as chromeTabs from "../../chrome/tabs";
 import background from "../../entrypoints/background";
 import type { SavedTab } from "../../tabs/saved-tab";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
@@ -37,14 +37,21 @@ const rule = (site: string, then: Rule["then"]): Rule => ({
 });
 const acmeGoesHome = rule("acme.example", { profile: HOME });
 
-const openStore = stores.openStore;
+const { openStore } = stores;
+const { liveTabs } = chromeTabs;
 let pretend: PretendChrome;
 let logged: MockInstance<typeof console.error>;
 /** What to do just before a record like this is next saved. */
 let beforeSaving: { a: (tab: SavedTab) => boolean; act: () => void } | null;
+/** Titles by address, because the pretend Chrome gives a link's page its title at once. */
+let titles: Map<string, string>;
 
 beforeEach(() => {
   beforeSaving = null;
+  titles = new Map();
+  vi.spyOn(chromeTabs, "liveTabs").mockImplementation(async () =>
+    (await liveTabs()).map((tab) => ({ ...tab, title: titles.get(tab.url) ?? tab.title })),
+  );
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(stores, "openStore").mockImplementation(async () => {
     const store = await openStore();
@@ -259,6 +266,96 @@ describe("a link stays where it landed", () => {
   });
 });
 
+describe("a link whose page is still changing", () => {
+  const PLACEHOLDER = "acme.example/report";
+  const titled = (look: "title" | "title-regex", value: string): Rule => ({
+    ...rule("title", { profile: HOME }),
+    conditions: [{ look, value }],
+  });
+  const waiting = { ...left, fromApp: false, arrival: { asked: ACME, at: NOON } };
+
+  async function changeTitle(title: string): Promise<void> {
+    titles.set(ACME, title);
+    // Chrome tells of a new title with the same event as sound.
+    await pretend.person.sound(pretend.tabs().find(({ url }) => url === ACME)!.tabId, true);
+  }
+
+  test.each([
+    ["title", "quarterly", ""],
+    ["title", "quarterly", PLACEHOLDER],
+    ["title-regex", "^Quarterly", ""],
+    ["title-regex", "^Quarterly", PLACEHOLDER],
+  ] as const)("waits when a %s rule needs %s and the title is %j", async (look, value, none) => {
+    await connect({ rules: [titled(look, value)] });
+    titles.set(ACME, none);
+    await pretend.person.fromApp(ACME);
+    expect(asked()).toEqual([]);
+    expect(await records(ACME)).toEqual([waiting]);
+
+    await changeTitle("Quarterly report");
+    expect(asked()).toEqual([[HOME, ACME]]);
+    await answer("done");
+    expect(urls()).toEqual([BIRCH]);
+  });
+
+  test("stays once its title has come and no rule matches it", async () => {
+    await connect({ rules: [titled("title", "quarterly")] });
+    titles.set(ACME, PLACEHOLDER);
+    await pretend.person.fromApp(ACME);
+    expect(await records(ACME)).toEqual([waiting]);
+    await changeTitle("Invoices");
+    expect(await records(ACME)).toEqual([left]);
+    expect(asked()).toEqual([]);
+  });
+
+  test("stays after 10 seconds without a title, even if one comes later", async () => {
+    await connect({ rules: [titled("title", "quarterly")] });
+    titles.set(ACME, PLACEHOLDER);
+    await pretend.person.fromApp(ACME);
+    await pretend.tick(9_999);
+    expect(await records(ACME)).toEqual([waiting]);
+    await pretend.tick(1);
+    expect(await records(ACME)).toEqual([left]);
+
+    await changeTitle("Quarterly report");
+    expect(asked()).toEqual([]);
+    expect(urls()).toEqual([BIRCH, ACME]);
+  });
+
+  test("isn't sent as a page the person opened after the decision", async () => {
+    await connect();
+    beforeSaving = {
+      a: (tab) => tab.url === ACME && tab.fromApp,
+      act: () => void pretend.person.navigate(pretend.tabs()[1]!.tabId, CEDAR),
+    };
+    await pretend.person.fromApp(ACME);
+    await lookAgain();
+    expect(urls()).toEqual([BIRCH, CEDAR]);
+    expect(asked()).toEqual([]);
+  });
+});
+
+describe("a link that needn't wait for its title", () => {
+  const titleRule: Rule = {
+    ...rule("title", { profile: FREELANCE }),
+    conditions: [{ look: "title", value: "quarterly" }],
+  };
+
+  test("goes at once when another rule decides", async () => {
+    await connect({ rules: [titleRule, acmeGoesHome] }, [freelance, home]);
+    titles.set(ACME, "");
+    await pretend.person.fromApp(ACME);
+    expect(asked()).toEqual([[HOME, ACME]]);
+  });
+
+  test("stays at once when the helper is missing", async () => {
+    await begin({ rules: [titleRule], helper: "not-installed" });
+    titles.set(ACME, "");
+    await pretend.person.fromApp(ACME);
+    expect(await records(ACME)).toEqual([left]);
+  });
+});
+
 describe("a page the person opened in Chrome never moves", () => {
   const first = () => pretend.tabs()[0]!.tabId;
   test.each<[string, () => Promise<unknown>]>([
@@ -276,7 +373,7 @@ describe("a page the person opened in Chrome never moves", () => {
 
   test("a reload", async () => {
     await connect({ tabs: [{ url: BIRCH }, { url: ACME }] });
-    await pretend.person.go((await unloadTab(pretend.tabs()[1]!.tabId))!);
+    await pretend.person.go((await chromeTabs.unloadTab(pretend.tabs()[1]!.tabId))!);
     expect(said("open")).toEqual([]);
     expect(urls()).toEqual([BIRCH, ACME]);
     expect((await recordOf(ACME))?.fromApp).toBe(false);

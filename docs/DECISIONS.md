@@ -92,6 +92,7 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Layby saves that it has decided about a link, then sends it | If Chrome stops Layby between the two, the link stays where it landed instead of being sent twice | Sending first | Suggested |
 | Link rules are tried on the page a link led to, then on the clicked address | A short link's own address says little about where it belongs, but someone may have a rule for it | Only one of the two | Suggested |
 | A link waits up to 5 seconds for the helper, then stays | Moving a page someone has started reading is worse than leaving it in the wrong profile | Moving it whenever the helper answers | Suggested |
+| A link waits up to 10 seconds for its page's title, if a rule that names a profile needs it | A page starts before it has a title, so a title rule would never match. Some pages never give one | Deciding when the page starts, or waiting without a limit | Suggested |
 | Sleep is noticed by a check that runs late | Sleep, a closed Chrome and a stall all get the same 2 hours | A regular wake-up | Suggested |
 
 ### What the trial builds showed
