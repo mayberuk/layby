@@ -141,6 +141,41 @@ test("a failed save after done leaves the tab open", async () => {
   expect(await record()).toEqual(tab);
 });
 
+test("a sending mark that couldn't be cleared goes at the next comparison", async () => {
+  const { pretend, keeper, waiting, record, tab, send, opens } = await begin();
+  const { sent, answer } = await waiting();
+  pretend.fail("save", "Disk full");
+  const failed = expect(sent).rejects.toThrow("Disk full");
+  await answer("refused");
+  await failed;
+  expect((await record())?.sending).toEqual({ to: HOME, at: NOON });
+
+  await keeper.inTurn(keeper.sync);
+  expect(await record()).toEqual(tab);
+  void send();
+  await pretend.settle();
+  expect(opens()).toHaveLength(2);
+});
+
+test("a second answer to one send cannot settle another that is waiting", async () => {
+  const { pretend, keeper, waiting, opens, urls } = await begin();
+  const { sent, answer } = await waiting();
+  await answer("refused");
+  expect(await sent).toBe("refused");
+
+  const other = (await keeper.store.open()).find((each) => each.url === BIRCH)!;
+  const next = sendTab(keeper, other.key, HOME);
+  await pretend.settle();
+  await answer("done");
+  expect(urls()).toEqual([BIRCH, ACME]);
+
+  const { requestId } = opens()[1]!;
+  await pretend.helper.say({ type: "answer", requestId, result: "refused" });
+  expect(await next).toBe("refused");
+  expect(urls()).toEqual([BIRCH, ACME]);
+  expect(await keeper.store.closed()).toEqual([]);
+});
+
 test("a new background forgets the pending send and ignores a late done", async () => {
   const { pretend, waiting, welcome, urls, tab, opens } = await begin();
   const { answer } = await waiting();
