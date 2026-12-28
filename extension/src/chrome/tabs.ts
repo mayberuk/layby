@@ -106,6 +106,10 @@ export async function placeTab(tabId: number, place: Place): Promise<void> {
   if (place.group) await joinGroup(tabId, place.windowId, place.group);
   else await chrome.tabs.ungroup(tabId);
   await chrome.tabs.move(tabId, { index: place.index });
+  // Tabs may have closed since the index was noted, and a move past a group's end leaves it.
+  if (place.group && (await chrome.tabs.get(tabId)).groupId === -1) {
+    await joinGroup(tabId, place.windowId, place.group);
+  }
 }
 
 export async function goToTab(tabId: number): Promise<void> {

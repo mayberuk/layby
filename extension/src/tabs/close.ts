@@ -39,15 +39,20 @@ export async function closeTabs(
       continue;
     }
     closing.add(key);
+    // In turn, because a comparison under way may have read this tab before it went.
+    const gone = () => void keeper.inTurn(async () => closing.delete(key));
     removeTab(tabId).then(
       () => {
-        closing.delete(key);
+        gone();
         onAnswer(key, null);
       },
       (error: unknown) => {
         const why = refusal(error);
-        closing.delete(key);
-        if (why !== "gone") stayed.add(key);
+        if (why === "gone") gone();
+        else {
+          closing.delete(key);
+          stayed.add(key);
+        }
         onAnswer(key, why === "gone" ? null : why);
       },
     );

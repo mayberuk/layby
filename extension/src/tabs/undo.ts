@@ -264,6 +264,8 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       if (put.length > 0) await store.write({ put, undo: null });
     } catch (error) {
       for (const { tab } of toPlace) await placeTab(tab.tabId, tab).catch(() => {});
+      // A comparison may have saved the tab as placed, and dropped marks that went with that.
+      await store.write({ put: toPlace.map(({ tab }) => tab) }).catch(() => {});
       throw error;
     }
     if (put.length === 0) await dropUndo(keeper);

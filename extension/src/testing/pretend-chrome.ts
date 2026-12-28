@@ -18,8 +18,8 @@ export type PretendChrome = {
   stop(): void;
   /** Stops the background code the next time it makes this call. */
   stopAt(call: Call, when: "before" | "after"): void;
-  /** Refuses the next call of this kind, and only that one. */
-  fail(call: Call, message?: string): void;
+  /** Refuses one call of this kind: the next one, or the one that follows `after` others. */
+  fail(call: Call, message?: string, after?: number): void;
   drag(on: boolean): void;
   asksBeforeLeaving(tabId: number): void;
   answerLeaving(tabId: number, leave: boolean): Promise<void>;
@@ -146,7 +146,7 @@ export function pretendChrome(
     },
     stop: () => wire.stop(),
     stopAt: wire.stopAt,
-    fail: (call, message = `Chrome refused ${call}.`) => wire.fail(call, message),
+    fail: (call, message = `Chrome refused ${call}.`, after = 0) => wire.fail(call, message, after),
     drag: tabs.drag,
     asksBeforeLeaving: tabs.asksBeforeLeaving,
     answerLeaving: (tabId, leave) => byHand(() => tabs.answerLeaving(tabId, leave)),

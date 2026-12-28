@@ -54,7 +54,7 @@ export function createWire() {
   const jobs: (() => void)[] = [];
   const underway = new Set<object>();
   const stops = { before: new Set<string>(), after: new Set<string>() };
-  const failures = new Map<string, string[]>();
+  const failures = new Map<string, (string | undefined)[]>();
   const stopListeners: (() => void)[] = [];
 
   function drain(): void {
@@ -132,8 +132,12 @@ export function createWire() {
     isStopped: () => stopped,
     onStop: (listener: () => void) => void stopListeners.push(listener),
     stopAt: (call: Call, when: "before" | "after") => void stops[when].add(call),
-    fail: (call: Call, message: string) =>
-      void failures.set(call, [...(failures.get(call) ?? []), message]),
+    fail: (call: Call, message: string, after: number) =>
+      void failures.set(call, [
+        ...(failures.get(call) ?? []),
+        ...Array<undefined>(after).fill(undefined),
+        message,
+      ]),
     /** Database work in progress, which `settle` waits for. */
     began(work: object): void {
       activity++;

@@ -415,6 +415,29 @@ describe("undoing a pin", () => {
     expect(await savedUndo()).toBeNull();
   });
 
+  test("puts the tab back in its group when tabs before it have closed since", async () => {
+    const [x, y] = ["https://x.example/", "https://y.example/"];
+    const grouped = [ACME, BIRCH, CEDAR].map((url) => ({ url, group: TREES }));
+    await begin([x, y, ...grouped, DOGWOOD, MAIL]);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    await pretend.person.close(await idOf(x));
+    await pretend.person.close(await idOf(y));
+
+    expect(await undo(id)).toEqual(done);
+    expect((await live(BIRCH)).group?.id).toBe((await live(CEDAR)).group?.id);
+  });
+
+  test("keeps who pinned it when the marks can't be saved", async () => {
+    await begin(forest);
+    const { key } = await openRecord(BIRCH);
+    const id = await act({ do: "pin", key, pinned: true });
+    pretend.fail("save", undefined, 1);
+    expect(await undo(id)).toEqual({ ok: false, problem: "not-saved" });
+    expectLogged(1);
+    expect(await openRecord(BIRCH)).toMatchObject({ pinned: true, pinnedBy: "person" });
+  });
+
   test("pins a tab again, and says a rule had pinned it", async () => {
     await begin(forest);
     await put({ ...(await openRecord(MAIL)), pinnedBy: "rule" });

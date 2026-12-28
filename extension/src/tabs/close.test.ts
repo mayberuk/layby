@@ -193,6 +193,22 @@ describe("when the background code stops", () => {
   });
 });
 
+test("a tab that goes in the middle of a comparison keeps its reason", async () => {
+  await begin(ACME, FORM);
+  const tabId = idOf(FORM);
+  pretend.asksBeforeLeaving(tabId);
+  await close([FORM]);
+  const keeper = await making;
+  const away = keeper.store.away.bind(keeper.store);
+  vi.spyOn(keeper.store, "away").mockImplementationOnce(async (urls) => {
+    await pretend.answerLeaving(tabId, true);
+    return away(urls);
+  });
+  await keeper.inTurn(() => keeper.sync());
+  await pretend.settle();
+  expect(await listed()).toEqual([`${ACME} open`, `${FORM} unused`]);
+});
+
 describe("a tab that may no longer close when checked again", () => {
   test.each([
     ["pinned", () => setPinned(idOf(BIRCH), true)],
