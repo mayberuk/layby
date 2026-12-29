@@ -1,4 +1,16 @@
+import * as v from "valibot";
 import type { Answer, Ask } from "../tabs/messages";
+
+export type From = { page: number | null };
+
+const FromPageSchema = v.strictObject({
+  do: v.literal("card"),
+  key: v.string(),
+  answer: v.union([
+    v.picklist(["always", "once", "edit-rule", "another-copy", "gone"]),
+    v.strictObject({ move: v.string() }),
+  ]),
+});
 
 const failed: Answer = { ok: false, problem: "failed" };
 
@@ -11,11 +23,19 @@ export async function ask(message: Ask): Promise<Answer> {
   }
 }
 
-export function onAsk(handler: (message: Ask) => Promise<Answer>): void {
-  chrome.runtime.onMessage.addListener((message: Ask, _sender, sendResponse) => {
+export function onAsk(handler: (message: Ask, from: From) => Promise<Answer>): void {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     void (async () => {
       try {
-        sendResponse(await handler(message));
+        if (sender.origin === chrome.runtime.getURL("").slice(0, -1)) {
+          sendResponse(await handler(message as Ask, { page: null }));
+          return;
+        }
+        const read = v.safeParse(FromPageSchema, message);
+        const page = sender.tab?.id;
+        sendResponse(
+          read.success && page !== undefined ? await handler(read.output, { page }) : failed,
+        );
       } catch {
         sendResponse(failed);
       }

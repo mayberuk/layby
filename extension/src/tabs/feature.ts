@@ -1,4 +1,5 @@
 import type { Rules, Settings, Watch } from "@layby/shared";
+import type { From } from "../chrome/messages";
 import type { LiveTab } from "../chrome/tabs";
 import type { Keeper } from "./keeper";
 import type { Answer, Ask } from "./messages";
@@ -22,6 +23,8 @@ export type Feature = {
   listen?(): void;
   /** Runs after every comparison, inside `inTurn`. True when it changed Chrome or a record. */
   round?(round: Round): Promise<boolean>;
+  /** Outside inTurn so another profile can answer while this one keeps working. */
+  direct?(keeper: Keeper, message: Ask, from: From): Promise<Answer> | undefined;
   /** Runs inside `inTurn`. Undefined when the message isn't its own. */
   answer?(keeper: Keeper, message: Ask): Promise<Answer> | undefined;
 };

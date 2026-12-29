@@ -2,6 +2,7 @@ import type { Edit, Rule, Shared } from "@layby/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ask } from "../../chrome/messages";
+import { openWelcome } from "../../chrome/pages";
 import { LinksSection } from "../../features/links/LinksSection";
 import { saveQueue } from "../../features/links/links-step";
 import { OrderChips } from "../../features/order/OrderChips";
@@ -72,7 +73,7 @@ export function RulesPage() {
   const editing = open.at;
   const editingIn = (kind: Rule["when"]) => (open.kind === kind ? open.at : null);
   const closed = useClosedTabs(isEditor(editing), { optional: true });
-  const { shown, run, edit } = useAction();
+  const { shown, run, edit, say } = useAction();
   const [saves] = useState(saveQueue);
   const address = useSyncExternalStore(onHashChange, () => location.hash);
 
@@ -173,6 +174,13 @@ export function RulesPage() {
     if (!address || !location.hash || !shared || view.status !== "ready") return;
     history.replaceState(null, "", location.pathname + location.search);
     const asked = new URLSearchParams(address.slice(1));
+    const added = asked.get("added");
+    const id = asked.get("undo");
+    if (added && /^\d+$/.test(added) && id) {
+      undoPlace.current = NEW_RULE;
+      say(added === "1" ? "1 rule added." : `${added} rules added.`, id);
+      return;
+    }
     if (asked.has("links")) find("[data-links]")?.focus();
     const rule = shared.rules.find(({ id, when }) => id === asked.get("rule") && when === "tab");
     const tab = view.open.find(({ key }) => key === asked.get("tab"));
@@ -199,9 +207,18 @@ export function RulesPage() {
 
   return (
     <main ref={page} className={css.page} data-rules>
-      <h1 ref={heading} className={css.title} tabIndex={-1}>
-        Rules
-      </h1>
+      <header className={css.header}>
+        <h1 ref={heading} className={css.title} tabIndex={-1}>
+          Rules
+        </h1>
+        <Button
+          onClick={() =>
+            void openWelcome().catch(() => say("Couldn’t open suggestions. Try again."))
+          }
+        >
+          Suggest rules
+        </Button>
+      </header>
       {isFailed ? (
         <div className={css.failed}>
           <p role="alert">Layby couldn’t read your rules.</p>

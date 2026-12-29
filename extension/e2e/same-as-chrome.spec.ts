@@ -1,7 +1,43 @@
 import type { Page } from "@playwright/test";
+import { frameHasText } from "../src/chrome/typed.ts";
 import { chromeChecks } from "../src/testing/chrome-checks.ts";
 import { pretendChrome } from "../src/testing/pretend-chrome.ts";
 import { expect, stopBackground, test, loaded } from "./extension.ts";
+
+test("the injected check finds edits in documents and nested open and closed shadow roots", async ({
+  panel: page,
+}) => {
+  await page.setContent("");
+  await page.evaluate(() => {
+    const outer = document.body.attachShadow({ mode: "open" });
+    const host = document.createElement("div");
+    outer.append(host);
+    const inner = host.attachShadow({ mode: "closed" });
+    inner.innerHTML = "<textarea>draft</textarea>";
+  });
+  expect(await page.evaluate(frameHasText)).toBe(true);
+  for (const type of ["text", "search", "email", "tel", "url", "password", "number"]) {
+    await page.setContent(`<input type="${type}" value="1">`);
+    expect(await page.evaluate(frameHasText), type).toBe(true);
+  }
+  for (const [html, expected] of [
+    ["<input><textarea></textarea><input type=hidden value=1><input type=checkbox checked>", false],
+    ["<input value=' '>", true],
+    ["<textarea> </textarea>", true],
+    ["<div contenteditable>  <br></div>", false],
+    ["<div contenteditable><p>draft</p></div>", true],
+    ["<div contenteditable=false>article</div>", false],
+    ["<div contenteditable=plaintext-only>notes</div>", true],
+  ] as const) {
+    await page.setContent(html);
+    expect(await page.evaluate(frameHasText), html).toBe(expected);
+  }
+  await page.setContent("");
+  await page.evaluate(() => {
+    document.designMode = "on";
+  });
+  expect(await page.evaluate(frameHasText)).toBe(true);
+});
 
 const expected = Object.fromEntries(chromeChecks.map((check) => [check.name, check.expected]));
 

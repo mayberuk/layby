@@ -9,6 +9,7 @@ import {
   vi,
 } from "vite-plus/test";
 import * as links from "../chrome/links";
+import { features } from "../features";
 import { ask } from "../chrome/messages";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
@@ -549,6 +550,83 @@ describe("editing", () => {
     expect(answer.ok).toBe(true);
     expect((await shared()).linksJoinGroup).toBe(true);
   });
+});
+
+test("features run in the order that handles arriving tabs before outgoing links", () => {
+  expect(features.map(({ name }) => name)).toEqual([
+    "arriving",
+    "move",
+    "links",
+    "questions",
+    "welcome",
+    "rules",
+    "dormant",
+    "order",
+    "snooze",
+    "closing",
+  ]);
+});
+
+test("move and popup card answers can take a turn of their own", async () => {
+  const heard: unknown[] = [];
+  await begin({
+    name: "direct",
+    direct(keeper, message, from) {
+      return keeper.inTurn(async () => {
+        heard.push([message, from]);
+        return { ok: true, undo: null };
+      });
+    },
+  });
+  const move = { do: "move", key: "acme", to: "home" } as const;
+  const card = { do: "card", key: "acme", answer: "gone" } as const;
+  expect(await ask(move)).toEqual({ ok: true, undo: null });
+  expect(await ask(card)).toEqual({ ok: true, undo: null });
+  expect(heard).toEqual([
+    [move, { page: null }],
+    [card, { page: null }],
+  ]);
+});
+
+test("an unhandled direct message cannot fall through to a queued handler", async () => {
+  await begin({ name: "queued", answer: async () => ({ ok: true, undo: "wrong" }) });
+  expect(await ask({ do: "move", key: "acme", to: "home" })).toEqual({
+    ok: false,
+    problem: "failed",
+  });
+});
+
+test("only valid card answers for the sending tab reach a direct handler", async () => {
+  const heard: unknown[] = [];
+  await begin({
+    name: "cards",
+    direct(_, message, from) {
+      heard.push([message, from]);
+      return Promise.resolve({ ok: true, undo: null });
+    },
+  });
+  const tabs = await (await openStore()).open();
+  const { tabId, key } = tabs.find((tab) => tab.url === ACME)!;
+  const card = { do: "card", key, answer: "once" };
+  for (const invalid of [
+    null,
+    { do: "look" },
+    { do: "move", key, to: "home" },
+    { ...card, key: tabs.find((tab) => tab.url === BIRCH)!.key },
+    { ...card, key: "missing" },
+    { ...card, key: 2 },
+    { ...card, answer: "invalid" },
+    { ...card, answer: { move: 5 } },
+    { ...card, answer: { move: "home", extra: true } },
+    { ...card, extra: true },
+  ]) {
+    expect(await pretend.sendFrom(tabId, invalid)).toEqual({ ok: false, problem: "failed" });
+  }
+  const answers = ["once", "gone", "always", "edit-rule", "another-copy", { move: "home" }];
+  for (const answer of answers) {
+    expect(await pretend.sendFrom(tabId, { ...card, answer })).toEqual({ ok: true, undo: null });
+  }
+  expect(heard).toEqual(answers.map((answer) => [{ ...card, answer }, { page: tabId }]));
 });
 
 test("a message that isn't the background code's own goes to the first feature that takes it", async () => {

@@ -64,6 +64,15 @@ export const ArrivalSchema = v.object({
   at: v.number(),
 });
 
+export const QuestionSchema = v.object({
+  kind: v.picklist(["wrong", "moved", "rule-saved", "open-already"]),
+  url: v.string(),
+  at: v.number(),
+  to: v.optional(v.string()),
+  rule: v.optional(v.string()),
+  shown: v.optional(v.boolean()),
+});
+
 export const OpenTabSchema = v.object({
   ...common,
   state: v.literal("open"),
@@ -76,6 +85,14 @@ export const OpenTabSchema = v.object({
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
   arrival: v.optional(ArrivalSchema),
+  waiting: v.optional(
+    v.object({
+      at: v.number(),
+      url: v.string(),
+      why: v.picklist(["text", "unknown"]),
+    }),
+  ),
+  question: v.optional(QuestionSchema),
   /** Another profile was asked to open it. */
   sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });

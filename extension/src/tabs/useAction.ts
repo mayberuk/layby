@@ -12,6 +12,11 @@ const PROBLEMS: Record<Problem, string> = {
   "cannot-open": "Chrome won’t open this address.",
   "not-saved": "That couldn’t be saved, so nothing changed.",
   failed: "That didn’t work. Try again.",
+  "no-helper": "Moving a tab needs Layby’s helper.",
+  "no-answer": "The other profile didn’t answer. Try again.",
+  refused: "The other profile can’t open this page.",
+  "last-tab": "That’s your last open tab, so it stays.",
+  changed: "The tab changed, so it stays here.",
 };
 
 function editDone(edit: Edit): string {
@@ -116,8 +121,7 @@ export function useAction() {
   /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
   const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
 
-  /** A message about something the popup decided itself, so there's nothing to undo. */
-  const say = (text: string) => setShown({ text, undo: null });
+  const say = (text: string, undo: string | null = null) => setShown({ text, undo });
 
   return { shown, run, edit, say, hide: () => setShown(null) };
 }

@@ -1,7 +1,7 @@
 import { readRules, wokeLate } from "@layby/shared";
 import { now } from "../chrome/clock";
 import { onPageStart } from "../chrome/links";
-import { onAsk } from "../chrome/messages";
+import { type From, onAsk } from "../chrome/messages";
 import { loadSettings } from "../chrome/settings";
 import { onTabChange, refusal } from "../chrome/tabs";
 import { onTimer, setTimer, soon } from "../chrome/timers";
@@ -12,6 +12,7 @@ import { dropArrivals, noteStart } from "./arrivals";
 import { noticeStaying, resumeClosing } from "./close";
 import type { Feature, Round } from "./feature";
 import { createKeeper, type Keeper } from "./keeper";
+import type { Answer, Ask } from "./messages";
 import { forgetOldUndo } from "./undo";
 
 const FORGET_UNDO = "forget-undo";
@@ -213,10 +214,24 @@ export function startBackground(features: Feature[] = []): void {
         console.error("Layby couldn't forget the last undo.", error);
       });
   });
-  onAsk(async (message) => {
+
+  async function respond(keeper: Keeper, message: Ask, from: From): Promise<Answer> {
+    if (message.do !== "move" && message.do !== "card") return answer(keeper, message, features);
+    if (from.page !== null) {
+      const [tab] = await keeper.store.get([message.key]);
+      if (tab?.state !== "open" || tab.tabId !== from.page) return { ok: false, problem: "failed" };
+    }
+    for (const feature of features) {
+      const result = feature.direct?.(keeper, message, from);
+      if (result) return result;
+    }
+    return { ok: false, problem: "failed" };
+  }
+
+  onAsk(async (message, from) => {
     try {
       const keeper = await openKeeper();
-      const result = await answer(keeper, message, features);
+      const result = await respond(keeper, message, from);
       if (result.ok && result.undo !== null) void forgetUndoInTime(keeper);
       if (result.ok) void runSoon();
       return result;

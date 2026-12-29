@@ -1,5 +1,5 @@
 import { shownAddress } from "@layby/shared";
-import { AlarmClock, Pin, TimerOff } from "lucide-react";
+import { AlarmClock, ArrowRightLeft, Pin, TimerOff } from "lucide-react";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { Button } from "../../ui/Button";
@@ -14,6 +14,7 @@ export function CurrentTab(props: {
   onSnooze: () => void;
   onKeep: () => void;
   onPin: () => void;
+  onMove: () => void;
 }) {
   const { tab, line } = props;
   const title = tab.title || shownAddress(tab.url);
@@ -53,6 +54,9 @@ export function CurrentTab(props: {
           onClick={props.onPin}
         >
           {tab.pinned ? "Pinned" : "Pin"}
+        </Button>
+        <Button icon={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={props.onMove}>
+          Move
         </Button>
       </div>
     </section>
