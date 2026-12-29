@@ -127,7 +127,8 @@ const look = (panel: Page) => panel.evaluate(() => chrome.runtime.sendMessage({ 
 const openNames = (panel: Page) =>
   panel.evaluate(async () =>
     (await chrome.tabs.query({ url: "https://acme.example/*" }))
-      .map(({ url }) => decodeURIComponent(new URL(url!).search.slice(1)))
+      // A tab Undo is still reopening has only the address it was asked for.
+      .map(({ url, pendingUrl }) => decodeURIComponent(new URL(url || pendingUrl!).search.slice(1)))
       .sort((a, b) => a.localeCompare(b)),
   );
 
@@ -172,12 +173,12 @@ test(
     const kept = ["editor", "frame", "text box"];
     await expect.poll(() => openNames(popup)).toEqual(kept);
     await expect(popup.getByRole("heading", { name: "Ready to close 3" })).toBeVisible();
-    expect(await rowsOf(popup)).toEqual(kept.map((name) => [name, "Typed text"]));
+    await expect.poll(() => rowsOf(popup)).toEqual(kept.map((name) => [name, "Typed text"]));
     await expect(button(popup, "Close all")).toHaveCount(1);
     await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
     await expect(button(popup, "Keep all")).toHaveCount(1);
     await expect(button(popup, "Check for typed text")).toHaveCount(0);
-    expect(await badge(popup)).toBe("3");
+    await expect.poll(() => badge(popup)).toBe("3");
     await expect(pages.get("text box")!.locator("#box")).toHaveValue(DRAFT);
     await expect(pages.get("editor")!.locator("#box")).toContainText(DRAFT);
     const inFrame = pages.get("frame")!.frameLocator("iframe").locator("#box");
@@ -227,12 +228,12 @@ test.describe("without website access", () => {
   }) => {
     const { popup } = await letLimitPass(context, origin, both);
     await expect.poll(() => rowsOf(popup)).toEqual(both.map((name) => [name, "Can’t check"]));
-    expect(await openNames(popup)).toEqual(both);
-    expect(await badge(popup)).toBe("2");
+    await expect.poll(() => openNames(popup)).toEqual(both);
+    await expect.poll(() => badge(popup)).toBe("2");
 
     await button(popup, "Close all").press("Enter");
     await expect(waiting(popup)).toHaveCount(0);
-    expect(await openNames(popup)).toEqual([]);
+    await expect.poll(() => openNames(popup)).toEqual([]);
     await expect(button(popup, "Undo")).toBeFocused();
     await expect.poll(() => badge(popup)).toBe("");
     await popup.keyboard.press("Enter");
@@ -251,9 +252,9 @@ test.describe("without website access", () => {
     ).toBeFocused();
     await popup.evaluate(() => chrome.alarms.create("check", { when: Date.now() }));
     await look(popup);
-    expect(await openNames(popup)).toEqual(both);
+    await expect.poll(() => openNames(popup)).toEqual(both);
     await expect(waiting(popup)).toHaveCount(0);
-    expect(await badge(popup)).toBe("");
+    await expect.poll(() => badge(popup)).toBe("");
   });
 
   test("the popup explains website access before Continue asks Chrome during the click", async ({
@@ -309,6 +310,6 @@ test.describe("without website access", () => {
       [websites, true],
       [websites, true],
     ]);
-    expect(await openNames(popup)).toEqual(["text box"]);
+    await expect.poll(() => openNames(popup)).toEqual(["text box"]);
   });
 });
