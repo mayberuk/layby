@@ -16,7 +16,7 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Pinning and tab order are part of rules | The owner wants some sites, such as a calendar, always pinned | | Owner |
 | Links from other apps open in a chosen profile | Links from chat kept opening in the wrong one, which was the original complaint | | Owner |
 | "Wrong profile?" and "already open" show in a small card inside the page | In tests, the toolbar popup took the keyboard and closed at the first click. The card did neither | The toolbar popup | Owner |
-| Page access is asked for only when link handling is turned on | The card needs it, and the browser's warning is alarming, so people who don't use it shouldn't see it | | Suggested |
+| Page access is optional, and asked for only when a button is pressed: while turning on link handling, or **Check for typed text** | The card and the typed text check need it, and the browser's warning is alarming, so nobody sees it at install | Asking at install | Suggested |
 | A separate helper app connects profiles | Chrome keeps profiles apart, and there's no other way across | | Owner accepted |
 | Duplicates must match the whole address | What follows `?` often makes it a different page | | Suggested |
 | Half-typed text isn't saved in version 1 | It would mean reading what people type on every site | Saving it everywhere, as an earlier prototype did | Owner |
@@ -33,7 +33,15 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | First run is one page, with suggested rules already ticked | It's short, and nothing changes until the button is pressed | | Owner |
 | Clearing closed tabs can be undone, and doesn't ask first | It matches the rest of Layby | "Are you sure?" | Owner |
 | Layby never takes a tab out of your group | What people arrange by hand has to stay | Cleaning up left-over groups | Suggested |
-| Overdue pages are unloaded and then closed, though text typed in them is lost | Chrome can't say which pages hold text, Layby must never interrupt, and version 1 doesn't save half-typed text | Letting Chrome ask, going back to the earlier tab once it asks, or first moving the tab to a small window of its own | Suggested |
+| A tab with typed text is never closed without asking | Text typed in a closed page can't be got back | Closing quietly and losing the text, as before | Owner |
+| An overdue page with no typed text is unloaded and then closed | It can't ask "Leave site?", so Layby never interrupts | Letting Chrome ask, going back to the earlier tab once it asks, or first moving the tab to a small window of its own | Suggested |
+| Can't tell counts as typed text | A tab left open is a small cost, and a lost draft can't be got back | Treating a page Layby can't read as empty | Suggested |
+| Any non-empty text field counts as typed | Some sites keep the starting value equal to what was typed | Comparing each field with its starting value | Suggested |
+| One question covers all waiting tabs, in the popup | Several overdue tabs are answered at once | | Suggested |
+| Turning link handling off keeps website access | The typed text check uses it too | Giving it back | Suggested |
+| Only a link from another app goes to an open tab. Duplicates you browsed to are left alone | | Closing the less used copy after an hour, which isn't built | Suggested |
+| First run has no box to name the profile | The helper gives every profile Chrome's own name, and would overwrite a typed one | The name box in the mock | Suggested |
+| First run opens by itself only on a new install, and **Suggest rules** opens it later | | | Suggested |
 
 **Known risk, accepted by the owner:** a browser managed by a company may block the helper. Everything except sharing rules, links and moving between profiles works without it.
 

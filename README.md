@@ -2,9 +2,9 @@
 
 <img src="docs/logo.svg" alt="" width="64">
 
-Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. With its small helper installed, your Chrome profiles share one set of rules, and links from other apps can open in the profile you choose. Moving tabs between profiles by hand isn't built yet.
+Layby is a Chrome extension that groups and pins your tabs by rules, closes the ones you stop using, brings snoozed ones back and finds any closed tab again. With its small helper installed, your Chrome profiles share one set of rules, you can move a tab to another profile, and links from other apps can open in the profile you choose.
 
-Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. A tab it closes for being unused loses any text typed in it.
+Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. It asks before closing a tab with typed text, or one it can't check. It can check only with access to your websites, which is optional, so without it unused tabs wait for your answer.
 
 ![The Layby popup, listing tabs by when they close](docs/mocks/tabs.png)
 
@@ -22,6 +22,7 @@ The picture is from the clickable prototype.
 ## Known limits
 
 - After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
+- A page that draws its text on a canvas may look empty to Layby and close without asking. Ticked boxes, choices from lists, dates and chosen files aren't looked at.
 
 ## Set up
 
@@ -53,3 +54,5 @@ Set up the helper as above first.
 3. Click such a link in another app. It may show in the first profile for a moment, then opens in the one you chose.
 
 Without the helper, or if the other profile doesn't answer, the link stays where Chrome opened it.
+
+A link no rule covers asks "Wrong profile?". With access to your websites it asks in a small card on the page, and otherwise in the popup, with a mark on Layby's icon.

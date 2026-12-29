@@ -27,9 +27,9 @@ Vite+ docs for the installed version are in `node_modules/vite-plus/docs`. Impor
 ```text
 extension/
   src/
-    entrypoints/            thin entry files for the background, popup/ and rules/
-    features/               closed-tabs/, closing/, dormant/, first-week/, open-tabs/,
-                            order/, rules/, search/ and snooze/
+    entrypoints/            thin entry files for the background, card/, popup/, rules/ and welcome/
+    features/               closed-tabs/, closing/, dormant/, first-week/, links/, move/,
+                            open-tabs/, order/, questions/, rules/, search/, snooze/ and welcome/
     profiles/               sharing the rules with other profiles through the helper
     tabs/                   saved tab records, comparison with Chrome, moving, closing and undo
     ui/                     shared controls and the colours in tokens.css
