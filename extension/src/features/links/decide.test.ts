@@ -35,7 +35,7 @@ const tab = (key: string, url: string, lastUsed = 0) => ({ key, url, lastUsed })
 
 const leave: Fate = { do: "leave" };
 const send = (to: string): Fate => ({ do: "send", to });
-const go = (key: string): Fate => ({ do: "go", key });
+const go = (key: string) => ({ do: "go", key }) as const;
 const ask = (to = FREELANCE): Fate => ({ do: "ask", to });
 
 const decided = (rules: Rule[], given: Partial<Given> = {}, helper: HelperState = "here") =>
@@ -108,7 +108,12 @@ describe("a link from another app", () => {
   const toHere = [rule("birch.example", { profile: HERE })];
 
   test.each<[string, Rule[], Partial<Given>, Fate]>([
-    ["goes to a tab with the page it led to", [], { open: [tab("a", LANDED)] }, go("a")],
+    [
+      "goes to a tab with the landing page and keeps the clicked address",
+      [],
+      { open: [tab("a", LANDED)] },
+      { ...go("a"), closedUrl: CLICKED },
+    ],
     ["goes to a tab with the clicked address", [], { open: [tab("a", CLICKED)] }, go("a")],
     [
       "goes to the page it led to before the clicked address",
@@ -120,7 +125,7 @@ describe("a link from another app", () => {
       "goes to the one used last of two",
       [],
       { open: [tab("a", LANDED, 1), tab("b", LANDED, 9), tab("c", LANDED, 5)] },
-      go("b"),
+      { ...go("b"), closedUrl: CLICKED },
     ],
     [
       "isn't already open when only the part after ? differs",
@@ -138,13 +143,13 @@ describe("a link from another app", () => {
       "goes to its open tab when its rule names this profile",
       toHere,
       { open: [tab("a", LANDED)] },
-      go("a"),
+      { ...go("a"), closedUrl: CLICKED },
     ],
     [
       "goes to its open tab just after Chrome starts",
       [],
       { open: [tab("a", LANDED)], isStarting: true },
-      go("a"),
+      { ...go("a"), closedUrl: CLICKED },
     ],
     ["is sent by its rule just after Chrome starts", toHome, { isStarting: true }, send(HOME)],
     ["isn't asked about just after Chrome starts", [], { isStarting: true }, leave],
@@ -174,7 +179,10 @@ describe("a link from another app", () => {
     expect(decided([], {}, helper)).toEqual(leave);
   });
   test.each(away)("with the helper %s, still goes to its open tab", (helper) => {
-    expect(decided(toHome, { open: [tab("a", LANDED)] }, helper)).toEqual(go("a"));
+    expect(decided(toHome, { open: [tab("a", LANDED)] }, helper)).toEqual({
+      ...go("a"),
+      closedUrl: CLICKED,
+    });
   });
 });
 

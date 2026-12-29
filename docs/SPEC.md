@@ -81,7 +81,7 @@ Pinning, unpinning, snoozing and moving show a short message with **Undo**. If L
 
 **Move** lists your other profiles. Press one. It works whether link handling is on or off, and needs no website access.
 
-- **(new)** The other profile opens the page behind its current tab, or keeps a tab it already has at that address. A profile with no window is started.
+- **(new)** The other profile opens the page behind its current tab, or counts a tab it already has at that address as used now and leaves it where it is. A profile with no window is started.
 - The tab closes here only once the other profile says the page is open there. Closed tabs then says "Moved to" and that profile's name.
 - **(new)** **Undo** opens it here again. The other profile keeps its copy.
 - **(new)** Only web pages (`http` and `https`) move. Your last open tab stays.
@@ -134,6 +134,8 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 
 - **(new)** Typed text means anything in a text, search, email, phone, address, password or number field, in a larger text box, or in a rich text editor. Frames and shadow roots count. So does text the site filled in, because some sites make what you typed look like the starting value.
 - **(new)** **Can't tell counts as typed.** That covers no website access, a page Chrome has unloaded, a page that isn't `http` or `https`, a frame Layby can't look into, a failed check and no answer within 3 seconds.
+- **(new)** Some editors keep their drafts outside ordinary text boxes. Layby treats CodeMirror, an editor using EditContext, or a tiny or transparent text box that the page lays out as having typed text. An empty text box hidden from the page layout is ignored.
+- **(new)** If a tab comes to the front before the check looks at its page, it can't close on that check.
 - So without website access, nothing closes by itself.
 - **(new)** **One question covers all waiting tabs.** The popup lists them under **Ready to close**, each marked "Typed text" or "Can't check", with **Close all** and **Keep all**. The toolbar icon shows how many are waiting.
 - **(new)** **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
@@ -382,6 +384,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
 - **(new)** It isn't asked when the helper isn't answering, when there's no other profile, when a link rule names this profile, or when Chrome has just started.
 - It goes away after 8 seconds, and waits while you hover over it or use it. **(new)** Escape closes it too. Either way the question is gone. In the popup it waits for an answer.
+- **(new)** A question follows the page if its address changes in place. **Move** and **Always** still use the address that was clicked. Opening a new page in the tab clears the question, even at the same address.
 - **(new)** A page counts as one you can't open by its title, such as "You need access" or "Access denied".
 - After **Move**, the other profile opens the page in front and asks there whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
 
@@ -431,6 +434,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 - With link handling on, a link from another app to a page that's already open in this profile takes you to that tab. A card offers **Open another copy** for when you want two.
 - The whole address must match, including anything after `?`, because different values there often mean different pages. **(new)** The address clicked or the one it led to can match.
+- **(new)** When only the page the link led to is already open, Closed tabs keeps the clicked address so you can reopen it.
 - **(new)** A rule that names another profile comes first: the link goes there.
 - **Not built:** closing duplicates you browsed to. The plan was for the copy used less recently to close after an hour unused, unless pinned or kept. For now Layby leaves them alone.
 

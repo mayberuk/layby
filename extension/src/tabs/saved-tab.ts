@@ -12,7 +12,7 @@ export const WhySchema = v.variant("kind", [
   v.object({ kind: v.literal("person") }),
   v.object({ kind: v.literal("quit") }),
   v.object({ kind: v.literal("unused"), ms: v.number() }),
-  v.object({ kind: v.literal("duplicate") }),
+  v.object({ kind: v.literal("duplicate"), closedUrl: v.optional(v.string()) }),
   /** The other profile's id, and its name then. */
   v.object({ kind: v.literal("moved"), to: v.string(), name: v.string() }),
 ]);
@@ -66,8 +66,9 @@ export const ArrivalSchema = v.object({
 
 const QuestionSchema = v.object({
   kind: v.picklist(["wrong", "moved", "rule-saved", "open-already"]),
-  /** The page it's about. The question goes when the tab leaves it. */
   url: v.string(),
+  /** Chrome's id of the committed page, which survives changes to its address. */
+  documentId: v.optional(v.string()),
   /** The address that was clicked. A "moved" question lacks it until its page has started. */
   asked: v.optional(v.string()),
   at: v.number(),
@@ -103,13 +104,19 @@ export const OpenTabSchema = v.object({
   sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });
 
-export const ClosedTabSchema = v.object({
-  ...common,
-  state: v.literal("closed"),
-  closedAt: v.number(),
-  why: WhySchema,
-  reopening: v.optional(v.number()),
-});
+export const ClosedTabSchema = v.pipe(
+  v.object({
+    ...common,
+    state: v.literal("closed"),
+    closedAt: v.number(),
+    why: WhySchema,
+    reopening: v.optional(v.number()),
+  }),
+  v.transform((tab) => {
+    if (tab.why.kind !== "duplicate" || tab.why.closedUrl === undefined) return tab;
+    return { ...tab, url: tab.why.closedUrl, why: { kind: "duplicate" as const } };
+  }),
+);
 
 export const SnoozedTabSchema = v.object({
   ...common,

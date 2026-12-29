@@ -33,6 +33,7 @@ type Page = { url: string; title: string; type: string };
 
 type Tab = {
   id: number;
+  documentId: string;
   url: string;
   pendingUrl?: string;
   title: string;
@@ -238,11 +239,12 @@ export function createTabs(
       injected.delete(tab);
       results.delete(tab);
       hung.delete(tab);
-      Object.assign(tab, { url, title, status: "loading" });
+      Object.assign(tab, { url, title, status: "loading", documentId: crypto.randomUUID() });
       delete tab.pendingUrl;
       if (!how.isAgain) tab.history.push({ url, title, type: how.type });
       onCommitted.emit({
         ...page(url),
+        documentId: tab.documentId,
         transitionType: how.type,
         transitionQualifiers: how.qualifiers ?? [],
       });
@@ -285,6 +287,7 @@ export function createTabs(
 
   const newTab = (url: string, title = url): Tab => ({
     id: ++lastId,
+    documentId: crypto.randomUUID(),
     url,
     title,
     status: "complete",
@@ -930,7 +933,12 @@ export function createTabs(
         onlyOptions("webNavigation.getAllFrames", details, ["tabId"]);
         return reading("webNavigation.getAllFrames", () => {
           const { tab } = find(details.tabId);
-          return (results.get(tab) ?? [false]).map((_, frameId) => ({ frameId, url: tab.url }));
+          return (results.get(tab) ?? [false]).map((_, frameId) => ({
+            frameId,
+            url: tab.url,
+            documentId: frameId === 0 ? tab.documentId : `${tab.documentId}:${frameId}`,
+            documentLifecycle: "active",
+          }));
         });
       },
       onBeforeNavigate: onBeforeNavigate.api,
@@ -1026,6 +1034,11 @@ export function createTabs(
       navigate(id: number, url: string, title?: string) {
         const { tab } = find(id);
         if (!changeFragment(tab, url)) load(tab, TYPED, url, title);
+      },
+      rewrite(id: number, url: string): void {
+        const { tab } = find(id);
+        tab.url = url;
+        changed(tab, { url });
       },
       bookmark: (id: number, url: string) => load(find(id).tab, BOOKMARK, url),
       move(id: number, index: number): void {

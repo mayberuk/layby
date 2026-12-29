@@ -18,7 +18,7 @@ function withoutArrival(tab: OpenTab): OpenTab {
 
 function received(tab: OpenTab, url: string, reason: Reason): OpenTab {
   const rest = withoutArrival(tab);
-  if (reason === "move") return rest;
+  if (reason === "move") return { ...rest, lastUsed: now() };
   const arrived = { ...rest, fromApp: true };
   return reason === "card" ? { ...arrived, question: { kind: "moved", url, at: now() } } : arrived;
 }

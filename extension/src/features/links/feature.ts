@@ -23,7 +23,12 @@ async function turn(linksOn: boolean): Promise<Answer> {
 const isStaying = ({ url, pendingUrl }: LiveTab) => (pendingUrl ?? url) === url;
 
 /** Goes to the tab that already shows a link's page, and closes the link's own. */
-async function goToOpen(keeper: Keeper, link: OpenTab, other: OpenTab): Promise<void> {
+async function goToOpen(
+  keeper: Keeper,
+  link: OpenTab,
+  other: OpenTab,
+  closedUrl: string | undefined,
+): Promise<void> {
   const { store } = keeper;
   try {
     await goToTab(other.tabId);
@@ -34,7 +39,7 @@ async function goToOpen(keeper: Keeper, link: OpenTab, other: OpenTab): Promise<
   }
   let isThere = true;
   let refused: Refusal | null = null;
-  const leaving = { to: "closed", why: { kind: "duplicate" }, closedAt: now() } as const;
+  const leaving = { to: "closed", why: { kind: "duplicate", closedUrl }, closedAt: now() } as const;
   await closeTabs(
     keeper,
     [{ key: link.key, leaving }],
@@ -62,7 +67,7 @@ async function goToOpen(keeper: Keeper, link: OpenTab, other: OpenTab): Promise<
 type Plan = {
   put: OpenTab[];
   sends: { key: string; to: string; link: DecidedLink }[];
-  goes: { link: OpenTab; other: OpenTab }[];
+  goes: { link: OpenTab; other: OpenTab; closedUrl?: string }[];
 };
 
 /** What becomes of each link that has arrived, oldest first. `closed` is newest first. */
@@ -98,11 +103,11 @@ function plan(round: Round, view: ProfilesView, closed: ClosedTab[], started: nu
       },
     );
     const other = fate.do === "go" ? latest.get(fate.key) : undefined;
-    if (other) {
+    if (fate.do === "go" && other) {
       // It keeps its arrival until it closes, so that a stop in between decides about it again.
       const link = { ...decided, arrival };
       latest.set(tab.key, link);
-      goes.push({ link, other });
+      goes.push({ link, other, closedUrl: fate.closedUrl });
       // A second click on a link mustn't take away the question the first one raised.
       if (isStarting || other.question?.kind === "wrong") continue;
       const question = { kind: "open-already", url: other.url, at } as const;
@@ -140,7 +145,7 @@ async function round(given: Round): Promise<boolean> {
       console.error("Layby couldn't send a link to another profile.", error);
     });
   }
-  for (const { link, other } of goes) await goToOpen(keeper, link, other);
+  for (const { link, other, closedUrl } of goes) await goToOpen(keeper, link, other, closedUrl);
   return true;
 }
 

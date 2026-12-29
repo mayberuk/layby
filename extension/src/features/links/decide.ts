@@ -10,7 +10,7 @@ export type Fate =
   | { do: "leave" }
   | { do: "send"; to: string }
   /** Goes to the tab with this key, which already shows the page. */
-  | { do: "go"; key: string }
+  | { do: "go"; key: string; closedUrl?: string }
   /** Asks "Wrong profile?", offering this one first. */
   | { do: "ask"; to: string };
 
@@ -43,8 +43,13 @@ export function decide(link: Link, given: Given): Fate {
 
   const profile = namedProfile(link, rules);
   if (profile !== null && isKnown(profile)) return { do: "send", to: profile };
-  const same = openAt(link.url, open) ?? openAt(link.asked, open);
-  if (same) return { do: "go", key: same.key };
+  const clicked = openAt(link.asked, open);
+  const same = openAt(link.url, open) ?? clicked;
+  if (same) {
+    return clicked
+      ? { do: "go", key: same.key }
+      : { do: "go", key: same.key, closedUrl: link.asked };
+  }
   const [first] = others;
   if ((profile !== null && profile === me) || isStarting || !first) return { do: "leave" };
   return { do: "ask", to: lastSent !== null && isKnown(lastSent) ? lastSent : first.id };

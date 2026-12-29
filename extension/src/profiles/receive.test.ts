@@ -350,6 +350,9 @@ describe("a tab the person moved here", () => {
     await welcome();
     await pretend.person.open(ACME, { active: false });
     const forward = windowsBroughtForward();
+    const old = (await keeper.store.open()).find(({ url }) => url === ACME)!;
+    const elapsed = 60_000;
+    await pretend.tick(elapsed);
     const item = request(ACME, "move");
     await open(item);
     expect(answers()).toEqual([done(item)]);
@@ -362,6 +365,8 @@ describe("a tab the person moved here", () => {
       [BIRCH, false, undefined],
       [ACME, false, undefined],
     ]);
+    const moved = (await keeper.store.open()).find(({ url }) => url === ACME);
+    expect(moved?.lastUsed).toBe(old.lastUsed + elapsed);
   });
 
   test("is refused when Chrome won't open it", async () => {

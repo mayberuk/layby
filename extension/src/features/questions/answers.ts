@@ -1,6 +1,7 @@
 import { applyEdit } from "@layby/shared";
 import { dismissCard } from "../../chrome/card";
 import { now } from "../../chrome/clock";
+import { mainDocumentId } from "../../chrome/links";
 import { openRules } from "../../chrome/pages";
 import { loadSettings } from "../../chrome/settings";
 import { openInFront } from "../../chrome/tabs";
@@ -38,6 +39,22 @@ export function withoutQuestion(tab: OpenTab): OpenTab {
   return rest;
 }
 
+/** Null once the question's page is gone, undefined while Chrome can't identify the current page. */
+export async function currentQuestion(tab: OpenTab): Promise<Question | null | undefined> {
+  const { question } = tab;
+  if (!question) return null;
+  const documentId = await mainDocumentId(tab.tabId);
+  if (documentId === undefined) return undefined;
+  if (question.documentId !== undefined && question.documentId !== documentId) return null;
+  if (question.documentId === documentId && question.url === tab.url) return question;
+
+  const current = { ...question, url: tab.url, documentId };
+  if (question.kind === "wrong" || question.kind === "moved") {
+    current.asked ??= question.url;
+  }
+  return current;
+}
+
 async function drop({ store }: Keeper, tab: OpenTab): Promise<Answer> {
   await markTab(tab.tabId, false);
   await store.write({ put: [withoutQuestion(tab)] });
@@ -55,7 +72,13 @@ async function always(keeper: Keeper, tab: OpenTab, question: Question): Promise
   const next = applyEdit(shared, { type: "save-rule", rule }, at);
   const undo = next === shared ? null : { ...undoFor([], at), shared };
   if (undo) await saveShared(keeper, next, undo, at);
-  const saved: Question = { kind: "rule-saved", url: question.url, at, rule: id };
+  const saved: Question = {
+    kind: "rule-saved",
+    url: question.url,
+    documentId: question.documentId,
+    at,
+    rule: id,
+  };
   await keeper.store.write({ put: [{ ...tab, question: saved }] });
   dismissQuestion(tab);
   return { ok: true, undo: undo?.id ?? null };
@@ -78,9 +101,10 @@ async function openCopy(keeper: Keeper, tab: OpenTab, url: string): Promise<Answ
 export async function press(keeper: Keeper, key: string, answer: Pressed): Promise<Answer> {
   const { saved } = await keeper.sync();
   const tab = saved.find((each) => each.key === key);
-  const question = tab?.question;
-  if (answer === "gone") return question ? drop(keeper, tab) : done;
-  if (!tab || question?.kind !== ANSWERS[answer]) return refuse("gone");
+  if (answer === "gone") return tab?.question ? drop(keeper, tab) : done;
+  if (!tab) return refuse("gone");
+  const question = await currentQuestion(tab);
+  if (question?.kind !== ANSWERS[answer]) return refuse("gone");
   switch (answer) {
     case "always":
       return always(keeper, tab, question);
@@ -113,11 +137,12 @@ async function saveUndo(keeper: Keeper, before: OpenTab): Promise<string | null>
 
 /** Not inside `inTurn`, because the other profile can take a minute to answer. */
 export async function moveTo(keeper: Keeper, key: string, to: string): Promise<Answer> {
-  const tab = await keeper.inTurn(async () =>
-    (await keeper.sync()).saved.find((each) => each.key === key),
-  );
-  if (tab?.question?.kind !== "wrong") return refuse("gone");
-  const { url, asked = url } = tab.question;
+  const { tab, question } = await keeper.inTurn(async () => {
+    const tab = (await keeper.sync()).saved.find((each) => each.key === key);
+    return { tab, question: tab && (await currentQuestion(tab)) };
+  });
+  if (!tab || question?.kind !== "wrong") return refuse("gone");
+  const { url, asked = url } = question;
   const sent = await sendTab(keeper, key, to, { decided: url, asked }, "card");
   if (sent !== "moved") return refuse(problemOf(sent));
   return { ok: true, undo: await saveUndo(keeper, tab) };

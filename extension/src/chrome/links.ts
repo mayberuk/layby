@@ -17,6 +17,11 @@ export function startedBy(type: string, qualifiers: string[]): PageStart["by"] {
 const isMainPage = (page: { frameId: number; documentLifecycle: string }) =>
   page.frameId === 0 && page.documentLifecycle === "active";
 
+export async function mainDocumentId(tabId: number): Promise<string | undefined> {
+  const frames = await chrome.webNavigation.getAllFrames({ tabId }).catch(() => null);
+  return frames?.find(isMainPage)?.documentId;
+}
+
 export function onPageStart(listener: (start: PageStart) => void): void {
   const asked = new Map<number, string>();
   chrome.webNavigation.onBeforeNavigate.addListener((page) => {
