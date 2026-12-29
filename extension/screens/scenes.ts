@@ -219,7 +219,13 @@ const asking = (kind: "wrong" | "moved" | "rule-saved" | "open-already"): Scene 
   marks: {
     ...asleep,
     "!471 Retry backoff": {
-      question: { kind, url: "https://gitlab.acme.example/pay/471", at: NOW },
+      question: {
+        kind,
+        url: "https://gitlab.acme.example/pay/471",
+        at: NOW,
+        // Layby drops a "Rule saved" question whose rule is gone.
+        rule: kind === "rule-saved" ? "reviews" : undefined,
+      },
     },
   },
   profiles: { helper: "here", others: otherProfiles },
