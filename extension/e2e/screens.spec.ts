@@ -394,7 +394,7 @@ test("an untouched card goes after 8 seconds and says so", async ({ page }) => {
   await page.clock.fastForward(8_000);
 
   await expect(card(page)).toHaveCount(0);
-  expect(await sent(page)).toBe(answered("gone"));
+  await expect.poll(() => sent(page)).toBe(answered("gone"));
 });
 
 test("the card waits under the pointer", async ({ page }) => {
@@ -440,7 +440,7 @@ test("Escape dismisses the card only when the card has the focus", async ({ page
   await page.getByRole("combobox", { name: "Profile" }).focus();
   await page.keyboard.press("Escape");
   await expect(card(page)).toHaveCount(0);
-  expect(await sent(page)).toBe(answered("gone"));
+  await expect.poll(() => sent(page)).toBe(answered("gone"));
 });
 
 for (const [scene, button, answer] of [
@@ -455,7 +455,7 @@ for (const [scene, button, answer] of [
     await page.getByRole("button", { name: button }).click();
 
     await expect(card(page)).toHaveCount(0);
-    expect(await sent(page)).toBe(answered(answer));
+    await expect.poll(() => sent(page)).toBe(answered(answer));
   });
 }
 
@@ -468,7 +468,7 @@ test("Move sends the chosen profile", async ({ page }) => {
   await page.getByRole("button", { name: "Move" }).click();
 
   await expect(card(page)).toHaveCount(0);
-  expect(await sent(page)).toBe(answered({ move: "Home" }));
+  await expect.poll(() => sent(page)).toBe(answered({ move: "Home" }));
 });
 
 test("a second card takes the first one's place", async ({ page }) => {
@@ -514,7 +514,7 @@ test("Escape dismisses the card while its answer is still pending", async ({ pag
   await always.press("Escape");
 
   await expect(card(page)).toHaveCount(0);
-  expect(await sent(page)).toBe(answered("gone"));
+  await expect.poll(() => sent(page)).toBe(answered("gone"));
 });
 
 for (const scene of ["question-wrong", "question-moved", "question-saved", "question-open"]) {

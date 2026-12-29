@@ -527,11 +527,11 @@ test("with a helper, links turn on and off, and the rules stay", async ({ contex
   await button(page, "Turn on").click();
   await button(page, "Turn on without the card").click();
   await expect(button(page, "New link rule")).toBeVisible();
-  expect(await linksOn(page)).toBe(true);
+  await expect.poll(() => linksOn(page)).toBe(true);
   await button(page, "Turn off").click();
 
   await expect(button(page, "Turn on")).toBeVisible();
-  expect(await linksOn(page)).toBe(false);
+  await expect.poll(() => linksOn(page)).toBe(false);
   await expect(rows(page)).toHaveCount(2);
 });
 
