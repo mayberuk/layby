@@ -1,0 +1,52 @@
+name: Shots
+
+on:
+  push:
+    branches: [shots-rest-of-v1]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          run-install: false
+          cache: true
+      - name: Build 8d4231e
+        run: |
+          git worktree add "$RUNNER_TEMP/old" 8d4231e
+          cd "$RUNNER_TEMP/old"
+          vp install --frozen-lockfile
+          vp run build
+          vp run helper
+          cp -r extension/.output/chrome-mv3 "$RUNNER_TEMP/old-build"
+          cp helper/dist/layby-helper "$RUNNER_TEMP/old-helper"
+      - run: vp install --frozen-lockfile
+      - run: vp run build
+      - run: vp run helper
+      - run: vp -C extension exec playwright install --with-deps chromium
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Update check
+        run: |
+          export OLD_BUILD="$RUNNER_TEMP/old-build" OLD_HELPER="$RUNNER_TEMP/old-helper"
+          vp -C extension exec playwright test -c e2e/shots.config.ts update.spec.ts
+      - name: Screenshots
+        if: ${{ !cancelled() }}
+        run: vp -C extension exec playwright test -c e2e/shots.config.ts shots.spec.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: shots
+          path: extension/shots-out

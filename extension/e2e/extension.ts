@@ -284,6 +284,22 @@ async function copyWithAccess(): Promise<string> {
   return folder;
 }
 
+/** Gives a throwaway folder's two profiles made-up names, before Chromium next starts. */
+export async function nameProfiles(folder: string, names: [string, string]): Promise<void> {
+  const read = async (path: string) =>
+    JSON.parse(await readFile(path, "utf8")) as Record<string, any>;
+  const state = await read(join(folder, "Local State"));
+  for (const [at, profile] of ["Default", "Profile 1"].entries()) {
+    const entry = state.profile.info_cache[profile];
+    Object.assign(entry, { name: names[at], is_using_default_name: false });
+    const path = join(folder, profile, "Preferences");
+    const preferences = await read(path);
+    preferences.profile = { ...preferences.profile, name: names[at] };
+    await writeFile(path, JSON.stringify(preferences));
+  }
+  await writeFile(join(folder, "Local State"), JSON.stringify(state));
+}
+
 /** Runs two profiles of one browser, joined by the real helper. */
 export async function withTwoProfiles(
   { hasAccess }: { hasAccess: boolean },
@@ -292,6 +308,7 @@ export async function withTwoProfiles(
   const extension = hasAccess ? await copyWithAccess() : build;
   const pages = await servePages();
   const folder = await throwawayBrowserFolder(extension, ["Default", "Profile 1"]);
+  await nameProfiles(folder, ["Home", "Acme"]);
   execFileSync(helper, ["install", "--browser-folder", folder]);
   const environment = await screen();
   const context = await chromium.launchPersistentContext(folder, {
