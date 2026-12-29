@@ -200,7 +200,9 @@ export function pretendChrome(
       const before = background;
       if (wire.isStopped()) wire.begin();
       background = "running";
-      if (before === "never started") runtime.onInstalled.emit({ reason: "install" });
+      if (before === "never started" && !local.has("settings")) {
+        runtime.onInstalled.emit({ reason: "install" });
+      }
       if (before === "after restart") runtime.onStartup.emit();
       // Before the code runs, as in Chrome, so a listener added after an `await` misses them.
       for (let late = alarms.due(clock); late; late = alarms.due(clock)) alarms.fire(late);

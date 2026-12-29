@@ -443,6 +443,23 @@ describe("when something goes wrong", () => {
     expect(await typed.typedText(birch)).toBe("text");
   });
 
+  test("a brief visit invalidates only that tab's answer", async () => {
+    await begin([BIRCH, CEDAR]);
+    const birch = idOf(BIRCH);
+    const cedar = idOf(CEDAR);
+    whileAsking(async () => {
+      await chromeTabs.goToTab(birch);
+      pretend.frames(birch, [true]);
+      await chromeTabs.goToTab(idOf(ACME));
+    });
+
+    await pretend.tick(LIMIT);
+
+    expect(urls()).toEqual([ACME, BIRCH]);
+    const checks = vi.mocked(typed.typedText).mock.calls;
+    expect(checks.filter(([id]) => id === cedar)).toHaveLength(1);
+  });
+
   test("a page that opened in the tab after the look isn't closed on the old answer", async () => {
     await begin([BIRCH]);
     const unloading = vi.spyOn(chromeTabs, "unloadTab");

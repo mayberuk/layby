@@ -1,7 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Card } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { cantOpen, cardText, countdown, popupCard } from "./card-state";
+import { LinkCard } from "./LinkCard";
 
 describe("the countdown", () => {
   beforeEach(() => {
@@ -27,8 +30,8 @@ describe("the countdown", () => {
     expect(end).toHaveBeenCalledTimes(1);
   });
 
-  test.each(["pointer", "focus"] as const)(
-    "waits while the %s is on the card, then runs what was left",
+  test.each(["pointer", "focus", "answer"] as const)(
+    "resumes with the time left after a hold for %s",
     (by) => {
       const { end, clock } = start();
 
@@ -98,6 +101,13 @@ const wrong: Card = {
   to: "f",
   stays: false,
 };
+
+test("the page card announces its question as a status", () => {
+  const markup = renderToStaticMarkup(
+    createElement(LinkCard, { card: wrong, onAnswer: async () => null }),
+  );
+  expect(markup).toMatch(/<section\b[^>]*role="status"/);
+});
 
 test.each<[string, Card, string, string]>([
   ["wrong", wrong, "Wrong profile?", "This opened in Acme. Move it to:"],

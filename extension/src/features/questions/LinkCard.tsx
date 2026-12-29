@@ -62,6 +62,7 @@ export function LinkCard(props: {
   return (
     <section
       className={counting ? css.card : `${css.card} ${css.still}`}
+      role={counting ? "status" : undefined}
       aria-labelledby={titleId}
       aria-busy={isBusy}
       onPointerEnter={() => clock.current?.hold("pointer", true)}
@@ -80,12 +81,10 @@ export function LinkCard(props: {
         void answer("gone");
       }}
     >
-      <div role={counting ? "status" : undefined}>
-        <h2 id={titleId} className={css.title}>
-          {title}
-        </h2>
-        <p className={css.line}>{line}</p>
-      </div>
+      <h2 id={titleId} className={css.title}>
+        {title}
+      </h2>
+      <p className={css.line}>{line}</p>
       <div className={css.actions}>
         {card.kind === "wrong" && (
           <>

@@ -16,6 +16,12 @@ test.each([
   expect(linksSetupFrom(new URLSearchParams(fragment))).toBe(setup);
 });
 
+test("after adding rules, the Links section shows the next setup step", () => {
+  const setup = linksSetupFrom(new URLSearchParams("added=2&links"));
+  expect(linksStep(false, "not-installed", setup, false)).toBe("helper");
+  expect(linksStep(false, "here", setup, false)).toBe("access");
+});
+
 test.each([
   [false, "connecting", false, false, "off"],
   [false, "here", false, false, "off"],

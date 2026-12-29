@@ -416,6 +416,16 @@ describe("stopping and starting the background code", () => {
     expect(heard).toEqual(["install", "startup"]);
   });
 
+  test("a profile with saved settings is already installed on its first start", async () => {
+    await chrome.storage.local.set({ settings: { installedAt: NOON - MINUTE } });
+    const heard: string[] = [];
+    await pretend.start(() => {
+      chrome.runtime.onInstalled.addListener(({ reason }) => heard.push(reason));
+    });
+    await pretend.update();
+    expect(heard).toEqual(["update"]);
+  });
+
   test("a connection opened before the stop says to reopen it", async () => {
     const db = await openNotes();
     pretend.stop();
