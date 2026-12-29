@@ -11,7 +11,7 @@ import {
 const HOUR = 3_600_000;
 const MOST = 4;
 
-export type OpenPage = { url: string; title: string; windowId: number; index: number };
+type OpenPage = { url: string; title: string; windowId: number; index: number };
 
 /** A rule to tick, the group it would make, and how many open tabs it speaks for. */
 export type Offer = { rule: Rule; group?: RuleGroup; open: number };

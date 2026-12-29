@@ -108,7 +108,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
-  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment.
+  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer.
 - Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as the Rules page, which also never go dormant.
 - **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
 - **(new)** A tab playing sound stays, and its time starts when the sound stops.
@@ -453,7 +453,7 @@ One page opens after a new install, in each profile. **(new)** Once the Rules pa
 - **(new)** The introduction explains that unused tabs close automatically and can be found again, and that the first week only shows what would have closed. It appears with or without suggested rules.
 - **(new)** There's no box to name the profile. The helper gives every profile [Chrome's own name](#sharing-between-profiles), and would overwrite a typed one.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start". With none ticked, it says "Start without rules".
-- **(new)** A site with two or more tabs gets its own group, closing after 3 days. A `localhost` tab closes after 12 hours, search results after 2 hours, and a calendar is pinned. Tabs a tab rule already covers aren't counted.
+- **(new)** A site with two or more tabs gets its own group, closing after 3 days. A `localhost` tab closes after 12 hours, search results after 2 hours, and a calendar is pinned. A site is left out when a tab rule already covers any of its tabs.
 - **Links from other apps** is a checkbox, off to begin with. If ticked, the Links section opens next, at its next step.
 - **(new)** The Rules page then says how many rules were added, with **Undo**.
 - Closing the page adds nothing, and Layby still works.
@@ -538,7 +538,7 @@ A small trial build of this stack worked in Chromium 161 on Linux, with Vite+ 1.
 layby/
   extension/
     src/
-      entrypoints/   what Chrome starts: background, popup, rules page. Thin files only
+      entrypoints/   background, popup, Rules page, welcome page and card. Thin files only
       features/      one folder per feature
       tabs/          saved tab records, comparison with Chrome, actions and undo
       ui/            shared buttons, dropdowns and colours
