@@ -14,7 +14,17 @@ export function frameHasText(): boolean {
         // A number box gives no value for text it can't read, such as "1e".
         if (element.value || element.validity.badInput) return true;
       }
-      if (element instanceof HTMLTextAreaElement && element.value) return true;
+      if (element.classList.contains("CodeMirror")) return true;
+      if ("editContext" in element && element.editContext) return true;
+      if (element instanceof HTMLTextAreaElement) {
+        if (element.value) return true;
+        if (element.checkVisibility({ visibilityProperty: true })) {
+          const { width, height } = element.getBoundingClientRect();
+          if (width <= 4 || height <= 4 || !element.checkVisibility({ opacityProperty: true })) {
+            return true;
+          }
+        }
+      }
       if (element.isContentEditable && element.textContent.trim()) return true;
       const shadow = element.shadowRoot ?? chrome.dom.openOrClosedShadowRoot(element);
       if (shadow) roots.push(shadow);
@@ -23,10 +33,15 @@ export function frameHasText(): boolean {
   return false;
 }
 
-async function inspect(tabId: number): Promise<TextResult> {
+async function inspect(tabId: number, skipActive: boolean): Promise<TextResult> {
   if (!(await hasPageAccess())) return "unknown";
   const tab = await chrome.tabs.get(tabId);
-  if (tab.discarded || tab.status === "unloaded" || !/^https?:\/\//.test(tab.url ?? ""))
+  if (
+    (skipActive && tab.active) ||
+    tab.discarded ||
+    tab.status === "unloaded" ||
+    !/^https?:\/\//.test(tab.url ?? "")
+  )
     return "unknown";
 
   const [frames, results] = await Promise.all([
@@ -42,13 +57,13 @@ async function inspect(tabId: number): Promise<TextResult> {
   return results.some(({ result }) => result) ? "text" : "none";
 }
 
-export async function typedText(tabId: number): Promise<TextResult> {
+export async function typedText(tabId: number, { skipActive = false } = {}): Promise<TextResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<TextResult>((resolve) => {
     timer = setTimeout(() => resolve("unknown"), 3000);
   });
   try {
-    return await Promise.race([inspect(tabId), timeout]);
+    return await Promise.race([inspect(tabId, skipActive), timeout]);
   } catch {
     return "unknown";
   } finally {

@@ -8,6 +8,7 @@ import type { Card } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { answering } from "../../tabs/undo";
 import {
+  currentQuestion,
   dismissQuestion,
   moveTo,
   press,
@@ -27,12 +28,6 @@ const tried = new Map<string, "showing" | "refused">();
 
 // Until its page starts, a new tab only has the address it was asked for.
 const hasStarted = ({ url, pendingUrl }: LiveTab) => pendingUrl === undefined && url !== "";
-
-/** Follows a page another profile sent to where it first leads, such as past a redirect. */
-function landed(question: Question, url: string): Question {
-  if (question.kind !== "moved" || question.asked !== undefined) return question;
-  return { ...question, url, asked: question.url };
-}
 
 /** Only the mark is lost when this fails, and the next round sets it again. */
 async function mark(tabId: number, on: boolean): Promise<void> {
@@ -80,14 +75,15 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
   for (const tab of saved) {
     const shown = byId.get(tab.tabId);
     if (!tab.question || !shown || !hasStarted(shown)) continue;
-    const question = landed(tab.question, tab.url);
-    const isUndone = question.kind === "rule-saved" && !rules.has(question.rule ?? "");
-    if (question.url !== tab.url || isUndone) {
+    const question = await currentQuestion(tab);
+    const isUndone = tab.question.kind === "rule-saved" && !rules.has(tab.question.rule ?? "");
+    if (question === null || isUndone) {
       await mark(tab.tabId, false);
       dropped.push(tab);
       put.push(withoutQuestion(tab));
       continue;
     }
+    if (!question) continue;
     if (question !== tab.question) put.push({ ...tab, question });
     // Nobody would see a card behind another tab, and it goes away by itself.
     if (question.shown || tab.sending || !shown.active || !shown.loaded) continue;

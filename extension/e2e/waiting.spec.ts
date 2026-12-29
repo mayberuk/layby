@@ -174,6 +174,7 @@ test(
     await expect(popup.getByRole("heading", { name: "Ready to close 3" })).toBeVisible();
     expect(await rowsOf(popup)).toEqual(kept.map((name) => [name, "Typed text"]));
     await expect(button(popup, "Close all")).toHaveCount(1);
+    await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
     await expect(button(popup, "Keep all")).toHaveCount(1);
     await expect(button(popup, "Check for typed text")).toHaveCount(0);
     expect(await badge(popup)).toBe("3");
@@ -255,7 +256,7 @@ test.describe("without website access", () => {
     expect(await badge(popup)).toBe("");
   });
 
-  test("the button asks Chrome for websites during the click, and goes once they're allowed", async ({
+  test("the popup explains website access before Continue asks Chrome during the click", async ({
     context,
     origin,
   }) => {
@@ -281,15 +282,33 @@ test.describe("without website access", () => {
     });
     const { popup } = await letLimitPass(context, origin, ["text box"]);
     const check = button(popup, "Check for typed text");
+    const explanation = waiting(popup).getByRole("group", {
+      name: "Chrome will ask to read all websites",
+    });
+    const proceed = explanation.getByRole("button", { name: "Continue", exact: true });
     const asked = () => popup.evaluate(() => (window as unknown as { asked: unknown[] }).asked);
     const websites = { origins: ["http://*/*", "https://*/*"] };
 
     await check.click();
+    await expect(explanation).toBeVisible();
+    expect(await asked()).toEqual([]);
+    await expect(waiting(popup).getByText("Closing loses typed text")).toHaveCount(0);
+    await explanation.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(explanation).toHaveCount(0);
+    expect(await asked()).toEqual([]);
+
+    await check.click();
+    await proceed.click();
     expect(await asked()).toEqual([[websites, true]]);
     await expect(check).toBeVisible();
     await check.click();
+    await proceed.click();
+    await expect(explanation).toHaveCount(0);
     await expect(check).toHaveCount(0);
-    expect(await asked()).toHaveLength(2);
+    expect(await asked()).toEqual([
+      [websites, true],
+      [websites, true],
+    ]);
     expect(await openNames(popup)).toEqual(["text box"]);
   });
 });

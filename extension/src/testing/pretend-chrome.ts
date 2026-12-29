@@ -70,6 +70,7 @@ export type PretendChrome = {
     openWindow(urls: string[]): Promise<number>;
     go(tabId: number): Promise<void>;
     navigate(tabId: number, url: string, title?: string): Promise<void>;
+    rewrite(tabId: number, url: string): Promise<void>;
     move(tabId: number, index: number): Promise<void>;
     close(tabId: number): Promise<void>;
     closeWindow(windowId: number): Promise<void>;
@@ -262,6 +263,7 @@ export function pretendChrome(
       openWindow: (urls) => byHand(() => tabs.person.openWindow(urls)),
       go: (tabId) => byHand(() => tabs.person.go(tabId)),
       navigate: (tabId, url, title) => byHand(() => tabs.person.navigate(tabId, url, title)),
+      rewrite: (tabId, url) => byHand(() => tabs.person.rewrite(tabId, url)),
       move: (tabId, index) => byHand(() => tabs.person.move(tabId, index)),
       close: (tabId) => byHand(() => tabs.person.close(tabId)),
       closeWindow: (windowId) => byHand(() => tabs.person.closeWindow(windowId)),

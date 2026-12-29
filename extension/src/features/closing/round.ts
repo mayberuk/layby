@@ -87,7 +87,7 @@ async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: 
           before?.key === tab.key && before.url === tab.url && before.lastUsed === tab.lastUsed;
         if (isUntouched && !loaded.has(tab.tabId)) return "none";
         foundEmpty.delete(tab.tabId);
-        return typedText(tab.tabId);
+        return typedText(tab.tabId, { skipActive: true });
       }),
     );
 

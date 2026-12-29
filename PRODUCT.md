@@ -34,7 +34,7 @@ Layby sends links from other apps to the right Chrome profile, and groups, place
 - Nothing closes in the first week. Layby shows what it would have closed, so people can fix their rules first.
 - Pinned, kept, current and playing tabs never close, and neither does the last open tab.
 - Nothing leaves the computer: no account, server, network requests or usage tracking.
-- Access to web pages is asked for only when someone turns on link handling, after a plain explanation.
+- Access to web pages is asked for only when someone turns on link handling or checks for typed text, after a plain explanation.
 - Half-typed text isn't saved in version 1.
 - **Undecided:** how Layby knows a pipeline has finished, and how it recognises a "You need access" page.
 - **Unchecked:** spotting links from other apps works on Linux, but hasn't been tried on a Mac.

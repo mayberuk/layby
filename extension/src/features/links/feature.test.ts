@@ -328,6 +328,7 @@ describe("a page the person opened in Chrome never moves", () => {
 
 describe("a link no rule names a profile for", () => {
   const wrong = (url: string, at: number, to = HOME, asked = url) => ({
+    documentId: expect.any(String),
     kind: "wrong",
     url,
     asked,
@@ -430,7 +431,12 @@ describe("a link no rule names a profile for", () => {
 
 describe("a link that's already open", () => {
   const DRAGGING = "Tabs cannot be edited right now (user may be dragging a tab).";
-  const already = (at = NOON + STARTING) => ({ kind: "open-already", url: ACME, at });
+  const already = (at = NOON + STARTING) => ({
+    kind: "open-already",
+    url: ACME,
+    at,
+    documentId: expect.any(String),
+  });
   const twoTabs = [{ url: ACME }, { url: BIRCH, active: true }];
   const front = () => pretend.tabs().filter(({ active }) => active);
   const beginOpen = (how: Parameters<typeof begin>[0] = {}) =>
@@ -473,6 +479,15 @@ describe("a link that's already open", () => {
     expect(pretend.tabs().map(({ url }) => url)).toEqual([ACME, BIRCH]);
     expect(front().map(({ tabId }) => tabId)).toEqual([before]);
     expect(await records(CEDAR)).toEqual([duplicate]);
+  });
+
+  test("keeps the clicked address in Closed tabs when only the landing page is open", async () => {
+    await beginOpen({ tabs: [{ url: CEDAR }, { url: BIRCH, active: true }] });
+    const before = oldTab();
+    await pretend.person.fromApp(ACME, { leadsTo: CEDAR });
+    expect(urls()).toEqual([CEDAR, BIRCH]);
+    expect(front().map(({ tabId }) => tabId)).toEqual([before]);
+    expect(await closed()).toMatchObject([{ url: ACME, why: { kind: "duplicate" } }]);
   });
 
   test("stays when the addresses differ only after ?", async () => {

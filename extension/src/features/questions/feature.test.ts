@@ -171,6 +171,7 @@ describe("with website access, a question", () => {
       at: LATER,
       to: HOME,
       shown: true,
+      documentId: expect.any(String),
     });
     expect(pretend.badge(tabId)).toBe("");
 
@@ -181,13 +182,20 @@ describe("with website access, a question", () => {
     expect(pretend.cards()).toHaveLength(1);
   });
 
-  test("disappears when the address changes in the same document", async () => {
+  test("stays on the page after a fragment change and can still move it", async () => {
     await begin();
     const tabId = await pretend.person.fromApp(ACME);
+    const address = ACME + "#details";
+    await pretend.person.navigate(tabId, address);
+    expect(await questionOn(address)).toMatchObject({ url: address, asked: ACME, shown: true });
     expect(pretend.cardOn(tabId)?.kind).toBe("wrong");
-    await pretend.person.navigate(tabId, ACME + "#details");
-    expect(await questionOn(ACME + "#details")).toBeUndefined();
-    expect(pretend.cardOn(tabId)).toBeUndefined();
+
+    const answering = pretend.answerCard(tabId, { move: HOME });
+    await pretend.settle();
+    expect(said("open")).toMatchObject([{ url: ACME, reason: "card" }]);
+    await reply("done");
+    expect(await answering).toMatchObject({ ok: true });
+    expect(urls()).toEqual([BIRCH]);
   });
 
   test("can be dismissed even when the record that it was shown failed to save", async () => {
@@ -278,7 +286,36 @@ describe("without website access", () => {
       asked: ACME,
       at: LATER,
       to: HOME,
+      documentId: expect.any(String),
     });
+  });
+
+  test("the popup can move the clicked address after the page rewrites its address", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    const address = ACME + "?section=4";
+    pretend.stop();
+    await start();
+    await welcome();
+    await pretend.person.rewrite(tabId, address);
+    expect(await questionOn(address)).toMatchObject({ url: address, asked: ACME });
+    expect(pretend.badge(tabId)).toBe("•");
+
+    const { key } = (await recordOf(address))!;
+    const answering = ask({ do: "card", key, answer: { move: HOME } });
+    await pretend.settle();
+    expect(said("open")).toMatchObject([{ url: ACME, reason: "card" }]);
+    await reply("done");
+    expect(await answering).toMatchObject({ ok: true });
+    expect(urls()).toEqual([BIRCH]);
+  });
+
+  test("a new page at the very same address clears the question", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    await pretend.person.navigate(tabId, ACME);
+    expect(await questionOn(ACME)).toBeUndefined();
+    expect(pretend.badge(tabId)).toBe("");
   });
 
   test("a link rule still sends", async () => {
@@ -441,7 +478,11 @@ describe("a page another profile's card sent here", () => {
     expect(pretend.badge(tab.tabId)).toBe("");
 
     expect(await questionsFeature.round!({ ...given, live: [shown] })).toBe(true);
-    expect(await questionOn(ACME)).toEqual({ ...question, asked: ACME });
+    expect(await questionOn(ACME)).toEqual({
+      ...question,
+      asked: ACME,
+      documentId: expect.any(String),
+    });
   });
 
   test("asks whether to do that every time", async () => {
@@ -455,6 +496,7 @@ describe("a page another profile's card sent here", () => {
       asked: ACME,
       at: LATER,
       shown: true,
+      documentId: expect.any(String),
     });
   });
 
@@ -535,6 +577,17 @@ describe("a page another profile's card sent here", () => {
     expect(kinds()).toEqual(["moved"]);
   });
 
+  test("keeps the moved question after a rewrite and saves a rule for the clicked address", async () => {
+    await begin();
+    await receive();
+    const tabId = idOf(ACME);
+    const address = ACME + "?section=4";
+    await pretend.person.rewrite(tabId, address);
+    expect(await questionOn(address)).toMatchObject({ kind: "moved", url: address, asked: ACME });
+    expect(await pretend.answerCard(tabId, "always")).toMatchObject({ ok: true });
+    expect(await savedRules()).toMatchObject([{ conditions: [{ value: "acme.example/report" }] }]);
+  });
+
   test("still asks when it led to another page, and Always means the clicked address", async () => {
     await begin();
     const requestId = crypto.randomUUID();
@@ -546,6 +599,7 @@ describe("a page another profile's card sent here", () => {
       asked: ACME,
       at: LATER,
       shown: true,
+      documentId: expect.any(String),
     });
     await pretend.answerCard(tabId, "always");
     expect(await savedRules()).toMatchObject([{ conditions: [{ value: "acme.example/report" }] }]);

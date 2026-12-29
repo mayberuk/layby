@@ -112,8 +112,8 @@ function watchAsking(): () => number[] {
 function whileAsking(act: () => unknown): void {
   const real = typed.typedText;
   let isDone = false;
-  vi.spyOn(typed, "typedText").mockImplementation(async (tabId) => {
-    const answer = await real(tabId);
+  vi.spyOn(typed, "typedText").mockImplementation(async (tabId, options) => {
+    const answer = await real(tabId, options);
     if (!isDone) {
       isDone = true;
       await act();
@@ -441,6 +441,28 @@ describe("when something goes wrong", () => {
     expect(unloading).not.toHaveBeenCalled();
     expect(urls()).toEqual([ACME, BIRCH]);
     expect(await typed.typedText(birch)).toBe("text");
+  });
+
+  test("a tab brought forward after the snapshot stays open when a draft is typed", async () => {
+    await begin([BIRCH]);
+    const birch = idOf(BIRCH);
+    const acme = idOf(ACME);
+    const liveTabs = chromeTabs.liveTabs;
+    const unloading = vi.spyOn(chromeTabs, "unloadTab");
+    vi.spyOn(chromeTabs, "liveTabs").mockImplementationOnce(async () => {
+      const snapshot = await liveTabs();
+      await chromeTabs.goToTab(birch);
+      return snapshot;
+    });
+    whileAsking(async () => {
+      pretend.frames(birch, [true]);
+      await chromeTabs.goToTab(acme);
+    });
+
+    await pretend.tick(LIMIT);
+
+    expect(unloading).not.toHaveBeenCalled();
+    expect(urls()).toEqual([ACME, BIRCH]);
   });
 
   test("a brief visit invalidates only that tab's answer", async () => {

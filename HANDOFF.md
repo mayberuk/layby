@@ -35,8 +35,6 @@ Left for after version 1:
 - A hand rename of a group, lost when a save fails and Chrome stops the code.
 - Link rules can't look at the page's title yet.
 - A page that draws its text on a canvas may show as holding nothing, and then closes. Ticked boxes, choices from lists, dates and chosen files aren't looked at.
-- The popup's **Check for typed text** button opens Chrome's question about all websites without Layby's explanation first. The [spec](docs/SPEC.md#8-links-from-other-apps) says the warning never appears before it.
-- The first-run page says "First week: nothing closes" even when **Suggest rules** opens it later.
 - A page that redirects itself, by script or meta refresh, is decided on the first page and can end up open in both profiles.
 - A redirecting link can end up open in both profiles when the other profile has no window and its Links switch is off. Nothing is lost.
 - When a link redirects and only the clicked address matched its rule, that rule's group, pin and time limit aren't applied in the other profile.
@@ -91,7 +89,6 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 - **How does Layby know a pipeline has finished?** See [open question 2](docs/SPEC.md#open-questions). It's built last, so it can wait.
 - **Is the title enough to recognise a "You need access" page?** See open question 3. It hasn't been tried on real sites.
 - **Does asking for page access while running feel all right?** This hasn't been tried.
-- **Should Check for typed text explain first?** The Rules page does, and the popup's button doesn't.
 
 ## Building the rest
 

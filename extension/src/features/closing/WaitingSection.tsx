@@ -1,5 +1,5 @@
 import { shownAddress } from "@layby/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { askPageAccess, hasPageAccess, onPageAccess } from "../../chrome/access";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
@@ -30,8 +30,33 @@ export function WaitingSection(props: {
 }) {
   const { tabs, onOpen, run } = props;
   const hasAccess = usePageAccess();
+  const [isExplaining, setExplaining] = useState(false);
+  const [requestFailed, setRequestFailed] = useState(false);
   const section = useRef<HTMLElement>(null);
+  const explanation = useRef<HTMLDivElement>(null);
+  const explanationTitle = useId();
+  const showExplanation = isExplaining && hasAccess === false && tabs.length > 0;
+
+  useLayoutEffect(() => {
+    if (showExplanation) explanation.current?.focus();
+  }, [showExplanation]);
+
   if (tabs.length === 0) return null;
+  const hasTypedText = tabs.some((tab) => tab.waiting?.why === "text");
+
+  function dismissExplanation() {
+    setExplaining(false);
+    section.current?.focus({ preventScroll: true });
+  }
+
+  function continueToChrome() {
+    const request = askPageAccess();
+    dismissExplanation();
+    void request.catch((error: unknown) => {
+      console.warn("Layby couldn't ask for website access.", error);
+      setRequestFailed(true);
+    });
+  }
 
   async function answer(message: "close-waiting" | "keep-waiting", done: string) {
     const popup = section.current?.closest("[data-popup]");
@@ -42,7 +67,7 @@ export function WaitingSection(props: {
   }
 
   return (
-    <section ref={section} aria-label="Ready to close">
+    <section ref={section} aria-label="Ready to close" tabIndex={-1}>
       <h2>
         Ready to close <span className={css.count}>{tabs.length}</span>
       </h2>
@@ -57,17 +82,42 @@ export function WaitingSection(props: {
           </Button>
           <Button onClick={() => void answer("keep-waiting", "")}>Keep all</Button>
         </div>
-        {hasAccess === false && (
-          <Button
-            wide
-            onClick={() => {
-              askPageAccess().catch((error: unknown) => {
-                console.warn("Layby couldn't ask for website access.", error);
-              });
-            }}
+        {hasTypedText && <p className={css.warning}>Closing loses typed text</p>}
+        {showExplanation ? (
+          <div
+            ref={explanation}
+            className={css.explanation}
+            role="group"
+            aria-labelledby={explanationTitle}
+            tabIndex={-1}
           >
-            Check for typed text
-          </Button>
+            <p id={explanationTitle}>Chrome will ask to read all websites</p>
+            <div className={css.both}>
+              <Button main onClick={continueToChrome}>
+                Continue
+              </Button>
+              <Button onClick={dismissExplanation}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          hasAccess === false && (
+            <>
+              {requestFailed && (
+                <p className={css.warning} role="alert">
+                  Couldn’t ask Chrome
+                </p>
+              )}
+              <Button
+                wide
+                onClick={() => {
+                  setRequestFailed(false);
+                  setExplaining(true);
+                }}
+              >
+                Check for typed text
+              </Button>
+            </>
+          )
         )}
       </div>
       <RowList

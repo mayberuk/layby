@@ -81,7 +81,7 @@ Pinning, unpinning, snoozing and moving show a short message with **Undo**. If L
 
 **Move** lists your other profiles. Press one. It works whether link handling is on or off, and needs no website access.
 
-- **(new)** The other profile opens the page behind its current tab, or keeps a tab it already has at that address. A profile with no window is started.
+- **(new)** The other profile opens the page behind its current tab, or counts a tab it already has at that address as used now and leaves it where it is. A profile with no window is started.
 - The tab closes here only once the other profile says the page is open there. Closed tabs then says "Moved to" and that profile's name.
 - **(new)** **Undo** opens it here again. The other profile keeps its copy.
 - **(new)** Only web pages (`http` and `https`) move. Your last open tab stays.
@@ -134,11 +134,13 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 
 - **(new)** Typed text means anything in a text, search, email, phone, address, password or number field, in a larger text box, or in a rich text editor. Frames and shadow roots count. So does text the site filled in, because some sites make what you typed look like the starting value.
 - **(new)** **Can't tell counts as typed.** That covers no website access, a page Chrome has unloaded, a page that isn't `http` or `https`, a frame Layby can't look into, a failed check and no answer within 3 seconds.
+- **(new)** Some editors keep their drafts outside ordinary text boxes. Layby treats CodeMirror, an editor using EditContext, or a tiny or transparent text box that the page lays out as having typed text. An empty text box hidden from the page layout is ignored.
+- **(new)** If a tab comes to the front before the check looks at its page, it can't close on that check.
 - So without website access, nothing closes by itself.
 - **(new)** **One question covers all waiting tabs.** The popup lists them under **Ready to close**, each marked "Typed text" or "Can't check", with **Close all** and **Keep all**. The toolbar icon shows how many are waiting.
-- **(new)** **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
+- **(new)** If any waiting tab has typed text, the popup says “Closing loses typed text” beside **Close all**. **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
 - **(new)** Using a waiting tab, or taking it to another page, takes it off the list.
-- **(new)** Without website access, **Check for typed text** in the popup asks Chrome for it. It asks straight away, without the [explanation](#8-links-from-other-apps) the Rules page shows first. When access changes, Layby checks the waiting tabs again.
+- **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to read all websites”. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
 - **Known limits:** a page that draws its text on a canvas may show as holding nothing, and then closes. **(new)** Ticked boxes, choices from lists, dates and chosen files aren't looked at.
 
 ## 3. Finding closed tabs
@@ -382,6 +384,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
 - **(new)** It isn't asked when the helper isn't answering, when there's no other profile, when a link rule names this profile, or when Chrome has just started.
 - It goes away after 8 seconds, and waits while you hover over it or use it. **(new)** Escape closes it too. Either way the question is gone. In the popup it waits for an answer.
+- **(new)** A question follows the page if its address changes in place. **Move** and **Always** still use the address that was clicked. Opening a new page in the tab clears the question, even at the same address.
 - **(new)** A page counts as one you can't open by its title, such as "You need access" or "Access denied".
 - After **Move**, the other profile opens the page in front and asks there whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
 
@@ -421,7 +424,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - A tab you opened inside Chrome never triggers the question.
 - Typing in the page while the card is showing goes to the page.
 - Without the helper, everything else in Layby still works.
-- Chrome's warning never appears before Layby's explanation. **Not met** by the popup's **Check for typed text** button.
+- Chrome's warning never appears before Layby's explanation, including when starting from [**Check for typed text**](#typed-text).
 
 ## 9. No duplicates
 
@@ -431,6 +434,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 - With link handling on, a link from another app to a page that's already open in this profile takes you to that tab. A card offers **Open another copy** for when you want two.
 - The whole address must match, including anything after `?`, because different values there often mean different pages. **(new)** The address clicked or the one it led to can match.
+- **(new)** When only the page the link led to is already open, Closed tabs keeps the clicked address so you can reopen it.
 - **(new)** A rule that names another profile comes first: the link goes there.
 - **Not built:** closing duplicates you browsed to. The plan was for the copy used less recently to close after an hour unused, unless pinned or kept. For now Layby leaves them alone.
 
@@ -444,8 +448,9 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 [Open this mock](mocks/first-run.html)
 
-One page opens after a new install, in each profile. **(new)** **Suggest rules** on the Rules page opens it again later.
+One page opens after a new install, in each profile. **(new)** Once the Rules page has loaded, **Suggest rules** opens the page again.
 
+- **(new)** The introduction explains that unused tabs close automatically and can be found again, and that the first week only shows what would have closed. It appears with or without suggested rules.
 - **(new)** There's no box to name the profile. The helper gives every profile [Chrome's own name](#sharing-between-profiles), and would overwrite a typed one.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start". With none ticked, it says "Start without rules".
 - **(new)** A site with two or more tabs gets its own group, closing after 3 days. A `localhost` tab closes after 12 hours, search results after 2 hours, and a calendar is pinned. Tabs a tab rule already covers aren't counted.
@@ -577,7 +582,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 
 **Access to web pages is optional.**
 
-- **(new)** It's never asked for at install, only when you press a button: while turning on link handling, or **Check for typed text** in the popup.
+- **(new)** Layby explains website access before you can continue to Chrome's warning. This can happen during link setup, when you choose to show the card, or when you choose [**Check for typed text**](#typed-text) in the popup. It never happens at install.
 - Chrome describes it as being able to read and change your data on all websites. The card needs it, and so does closing a tab without asking.
 - Layby adds the card to a page only when it has something to ask. **(new)** Otherwise it looks into a page only to check for typed text before closing it.
 - If you say no, tab rules, snoozing, sharing, link rules and Move still work. Questions appear as a mark on the toolbar icon, and overdue tabs [wait for you](#typed-text).

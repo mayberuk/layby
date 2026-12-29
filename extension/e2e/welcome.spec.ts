@@ -46,6 +46,10 @@ const sites = (page: Page) =>
 const untouched = (urls: string[]) =>
   urls.toSorted().map((url) => ({ url, pinned: false, group: null }));
 
+const introduction =
+  "Tabs you stop using close by themselves, and you can find them again. " +
+  "For the first week, Layby only shows what it would have closed.";
+
 test(
   "only the ticked rules are added, and one Undo takes them back",
   { tag: "@smoke" },
@@ -53,6 +57,7 @@ test(
     const all = [...GITLAB, ...BIRCH, CALENDAR];
     const page = await firstRun(context, all);
 
+    await expect(page.getByText(introduction, { exact: true })).toBeVisible();
     await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(3);
     await expect(button(page, "Add 3 rules and start")).toBeVisible();
     await expect(tick(page, "Links from other apps")).not.toBeChecked();
@@ -114,6 +119,7 @@ test("by keyboard, ticked links are carried on to the Rules page", async ({ cont
 test("with no tabs to suggest from, the button reads Start", async ({ context }) => {
   const page = await firstRun(context, []);
 
+  await expect(page.getByText(introduction, { exact: true })).toBeVisible();
   await expect(button(page, "Start")).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(1);
   await button(page, "Start").click();
