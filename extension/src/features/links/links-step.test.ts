@@ -5,7 +5,16 @@ import { loadSettings, saveSettings } from "../../chrome/settings";
 import { type PretendChrome, pretendChrome } from "../../testing/pretend-chrome";
 import { startBackground } from "../../tabs/start";
 import { linksFeature } from "./feature";
-import { linksStep, saveQueue } from "./links-step";
+import { linksSetupFrom, linksStep, saveQueue } from "./links-step";
+
+test.each([
+  ["links", "links"],
+  ["added=2&undo=new-rules&links", "links"],
+  ["helper", "helper"],
+  ["added=2&undo=new-rules", null],
+])("the Rules fragment %s opens setup %s", (fragment, setup) => {
+  expect(linksSetupFrom(new URLSearchParams(fragment))).toBe(setup);
+});
 
 test.each([
   [false, "connecting", false, false, "off"],
@@ -33,9 +42,18 @@ test.each([
 ] as const)(
   "links on %s, helper %s, Turn on pressed %s, website access %s: %s",
   (linksOn, helper, pressed, access, step) => {
-    expect(linksStep(linksOn, helper, pressed, access)).toBe(step);
+    expect(linksStep(linksOn, helper, pressed ? "turn-on" : null, access)).toBe(step);
   },
 );
+
+test.each([
+  [false, "not-installed", "helper"],
+  [true, "not-installed", "helper"],
+  [false, "here", "off"],
+  [true, "here", "on"],
+] as const)("helper setup with links on %s and helper %s shows %s", (linksOn, helper, step) => {
+  expect(linksStep(linksOn, helper, "helper", false)).toBe(step);
+});
 
 test("turning links on waits for every save still unanswered, and isn't dropped", async () => {
   const saves = saveQueue();

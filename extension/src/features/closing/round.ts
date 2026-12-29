@@ -1,7 +1,7 @@
 import { dormantAt, LATE, nextCheck, type Watch, wokeLate } from "@layby/shared";
 import { onPageAccess } from "../../chrome/access";
 import { now } from "../../chrome/clock";
-import type { Refusal } from "../../chrome/tabs";
+import { onTabChange, type Refusal } from "../../chrome/tabs";
 import { clearTimer, onTimer, setTimer, soon } from "../../chrome/timers";
 import { markWaiting } from "../../chrome/toolbar";
 import { typedText } from "../../chrome/typed";
@@ -25,7 +25,9 @@ let shownCount: number | null = null;
  * Tabs found to hold no text that Chrome then wouldn't close. Layby has unloaded them, so they can't
  * be asked again. Forgetting them is safe: the person is asked instead.
  */
-let foundEmpty = new Map<string, Pick<OpenTab, "url" | "lastUsed">>();
+type EmptyCheck = Pick<OpenTab, "url" | "lastUsed"> & { revision: number };
+let foundEmpty = new Map<string, EmptyCheck>();
+let tabRevision = 0;
 
 /** The soonest time still ahead at which a tab closes or goes dormant. */
 function nextTime(tabs: OpenTab[], round: Round): number | null {
@@ -84,7 +86,10 @@ async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: 
     const answers = await Promise.all(
       overdue.map(async ({ tab }) => {
         const before = foundEmpty.get(tab.key);
-        const isUntouched = before?.url === tab.url && before.lastUsed === tab.lastUsed;
+        const isUntouched =
+          before?.url === tab.url &&
+          before.lastUsed === tab.lastUsed &&
+          before.revision === tabRevision;
         return isUntouched && !loaded.has(tab.tabId) ? "none" : typedText(tab.tabId);
       }),
     );
@@ -122,6 +127,7 @@ async function round(given: Round): Promise<boolean> {
   if (wokeLate(watch, at)) await wakeAt(at);
   const current: Round = { ...given, watch };
 
+  const checkedAt = tabRevision;
   const { empty, isChanged } = await askOverdue(current);
   if (empty.length === 0) {
     await setNextCheck(watch, nextTime(saved, current));
@@ -136,11 +142,25 @@ async function round(given: Round): Promise<boolean> {
   });
   const asked = new Map(empty.map(({ tab }) => [tab.key, tab]));
   const isUnused = mayCloseUnused(current);
-  // Another page in the same tab was never asked.
-  const mayClose: MayClose = (tab, ...rest) =>
-    asked.get(tab.key)?.url === tab.url && isUnused(tab, ...rest);
+  const readyToUnload = new Set<string>();
+  const inspected = new Map<string, EmptyCheck>();
+  const mayClose: MayClose = (tab, live, all, time) => {
+    const before = asked.get(tab.key);
+    if (before?.url !== tab.url || before.lastUsed !== tab.lastUsed) return false;
+    if (!isUnused(tab, live, all, time)) return false;
+    // Tab changes can arrive while the keeper's turn prevents recording a brief visit.
+    if (checkedAt !== tabRevision && (live.loaded || !readyToUnload.has(tab.key))) return false;
+    if (tab.leaving) readyToUnload.add(tab.key);
+    if (!live.loaded) inspected.set(tab.key, { ...before, revision: tabRevision });
+    return true;
+  };
   const { stayed } = await closeTabs(keeper, wanted, mayClose, hear, "quietly");
-  foundEmpty = new Map(stayed.map((key) => [key, asked.get(key)!]));
+  foundEmpty = new Map(
+    stayed.flatMap((key) => {
+      const checked = inspected.get(key);
+      return checked ? [[key, checked]] : [];
+    }),
+  );
   if (now() - at > LATE) await wakeAt(now());
   const left = await keeper.store.open();
   await setNextCheck(watch, nextTime(left, { ...given, watch }));
@@ -157,6 +177,10 @@ export const closingFeature: Feature = {
     isAccessNew = false;
     shownCount = null;
     foundEmpty = new Map();
+    tabRevision = 0;
+    onTabChange(() => {
+      tabRevision++;
+    });
     onTimer((name) => {
       // It's gone now, and the clock may have been put back since it was set.
       if (name === TIMER) timerAt = null;

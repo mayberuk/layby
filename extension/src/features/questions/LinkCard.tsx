@@ -20,19 +20,26 @@ export function LinkCard(props: {
   const counts = counting && !(card.kind === "wrong" && card.stays);
   const [to, setTo] = useState(card.kind === "wrong" ? card.to : "");
   const [isBusy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const clock = useRef<ReturnType<typeof countdown>>(null);
   const titleId = useId();
   const { title, line } = cardText(card);
 
   async function answer(value: CardAnswer): Promise<void> {
+    if (value === "gone") {
+      clock.current?.stop();
+      setDismissed(true);
+      await props.onAnswer(value);
+      return;
+    }
     if (isBusy) return;
-    // A card whose answer failed stays, so the failure can be read.
-    clock.current?.stop();
+    clock.current?.hold("answer", true);
     setBusy(true);
     setProblem(null);
     setProblem(await props.onAnswer(value));
     setBusy(false);
+    clock.current?.hold("answer", false);
   }
 
   const expire = useEffectEvent(() => void answer("gone"));
@@ -42,6 +49,8 @@ export function LinkCard(props: {
     clock.current = running;
     return () => running.stop();
   }, [counts]);
+
+  if (dismissed) return null;
 
   const press = (value: CardAnswer, label: string, main = false) => (
     // Not disabled while busy: Chrome would move the focus out of the card.
@@ -71,10 +80,12 @@ export function LinkCard(props: {
         void answer("gone");
       }}
     >
-      <h2 id={titleId} className={css.title}>
-        {title}
-      </h2>
-      <p className={css.line}>{line}</p>
+      <div role={counting ? "status" : undefined}>
+        <h2 id={titleId} className={css.title}>
+          {title}
+        </h2>
+        <p className={css.line}>{line}</p>
+      </div>
       <div className={css.actions}>
         {card.kind === "wrong" && (
           <>
@@ -107,7 +118,13 @@ export function LinkCard(props: {
           {PROBLEMS[problem] ?? "That didn’t work. Try again."}
         </p>
       )}
-      {counts && !isBusy && !problem && <i className={css.tick} aria-hidden="true" />}
+      {counts && (
+        <i
+          className={css.tick}
+          style={isBusy ? { animationPlayState: "paused" } : undefined}
+          aria-hidden="true"
+        />
+      )}
     </section>
   );
 }

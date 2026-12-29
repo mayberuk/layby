@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { ask } from "../../chrome/messages";
 import { openWelcome } from "../../chrome/pages";
 import { LinksSection } from "../../features/links/LinksSection";
-import { saveQueue } from "../../features/links/links-step";
+import { type LinksSetup, linksSetupFrom, saveQueue } from "../../features/links/links-step";
 import { OrderChips } from "../../features/order/OrderChips";
 import { AnyOtherTab } from "../../features/rules/AnyOtherTab";
 import { type Editing, RuleList } from "../../features/rules/RuleList";
@@ -76,6 +76,13 @@ export function RulesPage() {
   const { shown, run, edit, say } = useAction();
   const [saves] = useState(saveQueue);
   const address = useSyncExternalStore(onHashChange, () => location.hash);
+  const [seenAddress, setSeenAddress] = useState("");
+  const [linksSetup, setLinksSetup] = useState<LinksSetup>(null);
+  if (address !== seenAddress) {
+    setSeenAddress(address);
+    const setup = linksSetupFrom(new URLSearchParams(address.slice(1)));
+    if (setup) setLinksSetup(setup);
+  }
 
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -174,6 +181,8 @@ export function RulesPage() {
     if (!address || !location.hash || !shared || view.status !== "ready") return;
     history.replaceState(null, "", location.pathname + location.search);
     const asked = new URLSearchParams(address.slice(1));
+    if (linksSetupFrom(asked)) find("[data-links]")?.focus();
+
     const added = asked.get("added");
     const id = asked.get("undo");
     if (added && /^\d+$/.test(added) && id) {
@@ -181,7 +190,7 @@ export function RulesPage() {
       say(added === "1" ? "1 rule added." : `${added} rules added.`, id);
       return;
     }
-    if (asked.has("links")) find("[data-links]")?.focus();
+
     const rule = shared.rules.find(({ id, when }) => id === asked.get("rule") && when === "tab");
     const tab = view.open.find(({ key }) => key === asked.get("tab"));
     if (rule) onEditing({ rule: rule.id });
@@ -233,6 +242,8 @@ export function RulesPage() {
             <LinksSection
               linksOn={linksOn}
               helper={known.helper}
+              setup={linksSetup}
+              onSetup={setLinksSetup}
               onLinks={turnLinks}
               onNewRule={named && (() => onEditing({ from: "" }, "link"))}
             >

@@ -148,6 +148,20 @@ test("Cancel leaves links off, and links can go on without the card", async ({
   expect(await asked(page)).toEqual([]);
 });
 
+for (const on of [false, true]) {
+  test(`the Move link opens helper setup with links ${on ? "on" : "off"}`, async ({
+    rules: { page },
+  }) => {
+    if (on) await send(page, { do: "links", on });
+
+    await page.goto(`${page.url()}#helper`);
+
+    await expect(page.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
+    await expect(button(page, "Check now")).toBeVisible();
+    expect(await asked(page)).toEqual([]);
+  });
+}
+
 test("links already on without access offer the card", async ({ rules: { page } }) => {
   await send(page, { do: "links", on: true });
   await page.reload();

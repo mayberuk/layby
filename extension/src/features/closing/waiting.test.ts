@@ -73,6 +73,7 @@ async function begin(
   pretend.pageAccess(access);
   for (const url of texts) pretend.frames(idOf(url), [true]);
   await save();
+  await pretend.start(() => {});
   await start();
 }
 
@@ -416,6 +417,30 @@ describe("when something goes wrong", () => {
     await pretend.tick(LIMIT);
     const others = (await listed()).filter((each) => !each.startsWith(ACME));
     expect(others).toEqual([...birch, `${CEDAR} unused`]);
+  });
+
+  test("a brief visit with a new draft invalidates a pending empty answer", async () => {
+    await begin([BIRCH]);
+    const birch = idOf(BIRCH);
+    const acme = idOf(ACME);
+    const unloading = vi.spyOn(chromeTabs, "unloadTab");
+    const before = (await recordOf(BIRCH)).lastUsed;
+    whileAsking(async () => {
+      await chromeTabs.goToTab(birch);
+      pretend.frames(birch, [true]);
+      await chromeTabs.goToTab(acme);
+
+      expect((await recordOf(BIRCH)).lastUsed).toBe(before);
+      expect((await chromeTabs.liveTabs()).find(({ tabId }) => tabId === birch)?.active).toBe(
+        false,
+      );
+    });
+
+    await pretend.tick(LIMIT);
+
+    expect(unloading).not.toHaveBeenCalled();
+    expect(urls()).toEqual([ACME, BIRCH]);
+    expect(await typed.typedText(birch)).toBe("text");
   });
 
   test("a page that opened in the tab after the look isn't closed on the old answer", async () => {

@@ -6,7 +6,7 @@ import type { HelperState } from "../../chrome/session";
 import { Button } from "../../ui/Button";
 import { Section } from "../../ui/Section";
 import css from "./LinksSection.module.css";
-import { linksStep } from "./links-step";
+import { type LinksSetup, linksStep } from "./links-step";
 
 // The page can't know where that folder is, so the text names it instead of giving a path.
 const COMMAND = "./layby-helper install";
@@ -29,6 +29,8 @@ export function LinksSection(props: {
   linksOn: boolean;
   /** The helper's last answer, and "connecting" only before the first one. */
   helper: HelperState;
+  setup: LinksSetup;
+  onSetup: (setup: LinksSetup) => void;
   /** Resolves false when the setting wasn't saved. */
   onLinks: (on: boolean) => Promise<boolean>;
   /** Missing while this profile has no id, so no link rule can name it. */
@@ -36,8 +38,8 @@ export function LinksSection(props: {
   /** The link rules. */
   children: ReactNode;
 }) {
-  const { linksOn, helper } = props;
-  const [isPressed, setPressed] = useState(false);
+  const { linksOn, helper, setup, onSetup } = props;
+  const isTurningOn = setup === "turn-on";
   const [copied, setCopied] = useState("Copy");
   const [isCardAsked, setCardAsked] = useState(false);
   const access = usePageAccess();
@@ -46,25 +48,33 @@ export function LinksSection(props: {
   const explanationTitle = useId();
   const isActed = useRef(false);
   const isSent = useRef(false);
-  const step = linksStep(linksOn, helper, isPressed, access);
+  const step = linksStep(linksOn, helper, setup, access);
   const isAsking = step === "helper";
-  const isOn = step === "on" || step === "lost";
-  const isExplaining = step === "access" || (isOn && isCardAsked && access === false);
+  const isExplaining = step === "access" || (linksOn && isCardAsked && access === false);
 
-  // Else turning links off later would turn them straight back on.
-  if (linksOn && isPressed) setPressed(false);
+  useEffect(() => {
+    if ((isTurningOn || setup === "links") && linksOn) {
+      isSent.current = false;
+      onSetup(null);
+    }
+    if (setup === "helper" && helper === "here") onSetup(null);
+  }, [helper, isTurningOn, linksOn, onSetup, setup]);
+
   if (isCardAsked && (!linksOn || access)) setCardAsked(false);
 
   function turnLinksOn() {
     isSent.current = true;
     void props.onLinks(true).then((isSaved) => {
-      if (!isSaved) setPressed(false);
+      if (!isSaved) {
+        isSent.current = false;
+        onSetup(null);
+      }
     });
   }
 
   // With access given already there's nothing to explain.
   useEffect(() => {
-    if (!isPressed || linksOn || helper !== "here" || !access || isSent.current) return;
+    if (!isTurningOn || linksOn || helper !== "here" || !access || isSent.current) return;
     turnLinksOn();
   });
 
@@ -99,11 +109,11 @@ export function LinksSection(props: {
   function turnOn() {
     isSent.current = false;
     setCopied("Copy");
-    setPressed(true);
+    onSetup("turn-on");
   }
 
   function turnOff() {
-    setPressed(false);
+    onSetup(null);
     void props.onLinks(false);
   }
 
@@ -118,7 +128,7 @@ export function LinksSection(props: {
   }
 
   function cancel() {
-    setPressed(false);
+    onSetup(null);
     setCardAsked(false);
   }
 
@@ -134,7 +144,7 @@ export function LinksSection(props: {
       <Section
         title="Links from other apps"
         action={
-          isOn && (
+          linksOn && (
             <div className={css.actions}>
               <button type="button" className={css.quiet} onClick={() => press(turnOff)}>
                 Turn off
@@ -172,7 +182,7 @@ export function LinksSection(props: {
               <Button main onClick={connect}>
                 Check now
               </Button>
-              <Button onClick={() => press(() => setPressed(false))}>Cancel</Button>
+              <Button onClick={() => press(cancel)}>Cancel</Button>
             </div>
           </div>
         )}
@@ -214,8 +224,8 @@ export function LinksSection(props: {
             </div>
           </div>
         )}
-        {isOn && props.children}
-        {isOn && access === false && !isExplaining && (
+        {linksOn && props.children}
+        {linksOn && access === false && !isExplaining && (
           <p className={css.noCard}>
             Questions show on Layby’s icon
             <button

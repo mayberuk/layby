@@ -380,6 +380,8 @@ async function openCard(page: Page, scene: string): Promise<void> {
 test("typing carries on in the page while the card shows", async ({ page }) => {
   await openCard(page, "card-wrong");
 
+  await expect(page.getByRole("status")).toContainText("Wrong profile?");
+  await expect(page.getByRole("textbox", { name: "Notes" })).toBeFocused();
   await page.keyboard.type("bring snacks");
 
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("bring snacks");
@@ -476,20 +478,43 @@ test("a second card takes the first one's place", async ({ page }) => {
   await expect(card(page)).toContainText("This was already open");
 });
 
-test("a refused answer stays on the card with why", async ({ page }) => {
+test("a refused answer shows why and resumes the countdown when the card is left", async ({
+  page,
+}) => {
   await openCard(page, "card-refused");
 
   const always = page.getByRole("button", { name: "Always" });
   await always.click();
   await expect(page.getByRole("alert")).toHaveText("The other profile can’t open this page.");
   await expect(always).toBeFocused();
+  await page.clock.fastForward(60_000);
+  await expect(card(page)).toBeVisible();
+
   await page.mouse.move(5, 500);
   await page.getByRole("textbox", { name: "Notes" }).focus();
-  await page.clock.fastForward(60_000);
-
-  await expect(card(page)).toBeVisible();
-  await always.press("Escape");
+  await page.clock.fastForward(8_000);
   await expect(card(page)).toHaveCount(0);
+});
+
+test("Escape dismisses the card while its answer is still pending", async ({ page }) => {
+  await openCard(page, "card-moved");
+  await page.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    Object.assign(chrome.runtime, {
+      sendMessage(message: { do: string; answer: string }) {
+        if (message.do === "card" && message.answer === "always") return new Promise(() => {});
+        return send(message);
+      },
+    });
+  });
+
+  const always = page.getByRole("button", { name: "Always" });
+  await always.click();
+  await expect(card(page)).toHaveAttribute("aria-busy", "true");
+  await always.press("Escape");
+
+  await expect(card(page)).toHaveCount(0);
+  expect(await sent(page)).toBe(answered("gone"));
 });
 
 for (const scene of ["question-wrong", "question-moved", "question-saved", "question-open"]) {

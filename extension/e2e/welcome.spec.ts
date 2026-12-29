@@ -107,6 +107,8 @@ test("by keyboard, ticked links are carried on to the Rules page", async ({ cont
 
   await expect(page.getByText("1 rule added.", { exact: true })).toBeVisible();
   expect(visited[0]).toMatch(/\/rules\.html#added=1&undo=[\w-]+&links$/);
+  await expect(button(page, "Undo")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
 });
 
 test("with no tabs to suggest from, the button reads Start", async ({ context }) => {

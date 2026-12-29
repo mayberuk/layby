@@ -5,7 +5,7 @@ import type { OpenTab } from "../../tabs/saved-tab";
 /** How long the spec gives a card before it goes away. */
 const COUNTDOWN_MS = 8_000;
 
-type Hold = "pointer" | "focus";
+type Hold = "pointer" | "focus" | "answer";
 
 /** Calls `onEnd` after 8 seconds, not counting the time anything holds it. */
 export function countdown(onEnd: () => void) {
@@ -45,11 +45,11 @@ export function countdown(onEnd: () => void) {
 
 // "Not found" and sign-in pages are left out: the page may simply be gone, or want a password.
 const NO_ACCESS =
-  /^(you need access|you need permission|request access|access denied|permission denied|forbidden|401|403)\b/i;
+  /^(?:you need access|you need permission|request access|access denied|permission denied|(?:403 )?forbidden|(?:401 )?unauthorized)[.!]?$/i;
 
 /** Whether this profile was refused the page. */
 export function cantOpen(page: { title: string; status: number | null }): boolean {
-  return page.status === 401 || page.status === 403 || NO_ACCESS.test(page.title);
+  return page.status === 401 || page.status === 403 || NO_ACCESS.test(page.title.trim());
 }
 
 /** The card's heading and the line under it. `here` is empty when this profile's name isn't known. */
