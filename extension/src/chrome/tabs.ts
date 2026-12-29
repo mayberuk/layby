@@ -192,6 +192,13 @@ export function refusal(error: unknown): Refusal {
   return REFUSED_ADDRESS.test(message) ? "cannot-open" : "failed";
 }
 
+export function onTabUse(listener: (tabId: number) => void): void {
+  chrome.tabs.onActivated.addListener(({ tabId }) => listener(tabId));
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.audible !== undefined) listener(tabId);
+  });
+}
+
 export function onTabChange(listener: (change: TabChange) => void): void {
   const changed = () => listener({});
   const moved = (tabId: number) => listener({ moved: tabId });

@@ -2,8 +2,9 @@ import type { Edit, Rule, Shared } from "@layby/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ask } from "../../chrome/messages";
+import { openWelcome } from "../../chrome/pages";
 import { LinksSection } from "../../features/links/LinksSection";
-import { saveQueue } from "../../features/links/links-step";
+import { type LinksSetup, linksSetupFrom, saveQueue } from "../../features/links/links-step";
 import { OrderChips } from "../../features/order/OrderChips";
 import { AnyOtherTab } from "../../features/rules/AnyOtherTab";
 import { type Editing, RuleList } from "../../features/rules/RuleList";
@@ -72,9 +73,16 @@ export function RulesPage() {
   const editing = open.at;
   const editingIn = (kind: Rule["when"]) => (open.kind === kind ? open.at : null);
   const closed = useClosedTabs(isEditor(editing), { optional: true });
-  const { shown, run, edit } = useAction();
+  const { shown, run, edit, say } = useAction();
   const [saves] = useState(saveQueue);
   const address = useSyncExternalStore(onHashChange, () => location.hash);
+  const [seenAddress, setSeenAddress] = useState("");
+  const [linksSetup, setLinksSetup] = useState<LinksSetup>(null);
+  if (address !== seenAddress) {
+    setSeenAddress(address);
+    const setup = linksSetupFrom(new URLSearchParams(address.slice(1)));
+    if (setup) setLinksSetup(setup);
+  }
 
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -173,10 +181,19 @@ export function RulesPage() {
     if (!address || !location.hash || !shared || view.status !== "ready") return;
     history.replaceState(null, "", location.pathname + location.search);
     const asked = new URLSearchParams(address.slice(1));
-    if (asked.has("links")) find("[data-links]")?.focus();
-    const rule = shared.rules.find(({ id, when }) => id === asked.get("rule") && when === "tab");
+    if (linksSetupFrom(asked)) find("[data-links]")?.focus();
+
+    const added = asked.get("added");
+    const id = asked.get("undo");
+    if (added && /^\d+$/.test(added) && id) {
+      undoPlace.current = NEW_RULE;
+      say(added === "1" ? "1 rule added." : `${added} rules added.`, id);
+      return;
+    }
+
+    const rule = shared.rules.find(({ id }) => id === asked.get("rule"));
     const tab = view.open.find(({ key }) => key === asked.get("tab"));
-    if (rule) onEditing({ rule: rule.id });
+    if (rule) onEditing({ rule: rule.id }, rule.when);
     else if (tab) onEditing({ from: tab.key });
   });
 
@@ -192,16 +209,41 @@ export function RulesPage() {
       returnTo.current = null;
     }
     if (wasEditing.current && editing === null && document.activeElement === document.body) {
-      find(newRuleOf(open.kind))?.focus();
+      (find(newRuleOf(open.kind)) ?? find("[data-links]"))?.focus();
     }
     wasEditing.current = isEditor(editing);
   });
 
+  const linkRules = shared && view.status === "ready" && (
+    <RuleList
+      kind="link"
+      shared={shared}
+      tabs={view.open}
+      closed={closed}
+      editing={editingIn("link")}
+      editorOnly={!linksOn}
+      onEditing={(next) => onEditing(next, "link")}
+      onEdit={onListEdit}
+      profiles={named}
+    />
+  );
+
   return (
     <main ref={page} className={css.page} data-rules>
-      <h1 ref={heading} className={css.title} tabIndex={-1}>
-        Rules
-      </h1>
+      <header className={css.header}>
+        <h1 ref={heading} className={css.title} tabIndex={-1}>
+          Rules
+        </h1>
+        {isReady && (
+          <Button
+            onClick={() =>
+              void openWelcome().catch(() => say("Couldn’t open suggestions. Try again."))
+            }
+          >
+            Suggest rules
+          </Button>
+        )}
+      </header>
       {isFailed ? (
         <div className={css.failed}>
           <p role="alert">Layby couldn’t read your rules.</p>
@@ -216,20 +258,15 @@ export function RulesPage() {
             <LinksSection
               linksOn={linksOn}
               helper={known.helper}
+              setup={linksSetup}
+              onSetup={setLinksSetup}
               onLinks={turnLinks}
               onNewRule={named && (() => onEditing({ from: "" }, "link"))}
             >
-              <RuleList
-                kind="link"
-                shared={shared}
-                tabs={view.open}
-                closed={closed}
-                editing={editingIn("link")}
-                onEditing={(next) => onEditing(next, "link")}
-                onEdit={onListEdit}
-                profiles={named}
-              />
+              {linkRules}
             </LinksSection>
+            {/* A receiving profile can save a rule even with link handling off here. */}
+            {!linksOn && isEditor(editingIn("link")) && <div data-links>{linkRules}</div>}
             <div data-tabs>
               <Section
                 title="Tabs"

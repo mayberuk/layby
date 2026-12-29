@@ -1,5 +1,15 @@
 import { goToTab } from "./tabs";
 
+export async function openWelcome(): Promise<void> {
+  await chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+}
+
+export function onInstalled(listener: () => void): void {
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === "install") listener();
+  });
+}
+
 /** The Rules page is one, and what's typed there is lost when it closes. */
 export const isOwnPage = (url: string): boolean => url.startsWith(chrome.runtime.getURL("/"));
 

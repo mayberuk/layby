@@ -30,6 +30,7 @@ export function createStorage(wire: Wire) {
   }
 
   return {
+    has: (name: string) => Object.hasOwn(kept, name),
     empty: () => void (kept = {}),
     api: {
       get: (wanted?: string | string[] | Items | null) =>

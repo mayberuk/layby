@@ -1,8 +1,8 @@
 import { newShared } from "@layby/shared";
-import type { Expected } from "@layby/shared/protocol";
-import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import type { Expected, Reason } from "@layby/shared/protocol";
+import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { saveSettings } from "../chrome/settings";
-import { liveTabs } from "../chrome/tabs";
+import * as chromeTabs from "../chrome/tabs";
 import type { Round } from "../tabs/feature";
 import { startBackground } from "../tabs/start";
 import { pretendChrome } from "../testing/pretend-chrome";
@@ -12,10 +12,10 @@ import { sendTab } from "./send-tab";
 const ACME = "https://acme.example/work#top";
 const BIRCH = "http://birch.example/";
 const FROM = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
-const request = (url: string): Expected => ({
+const request = (url: string, reason: Reason = "rule"): Expected => ({
   from: FROM,
   requestId: crypto.randomUUID(),
-  reason: "rule",
+  reason,
   url,
 });
 const done = ({ requestId }: Expected) => ({ type: "answer", requestId, result: "done" });
@@ -181,7 +181,7 @@ test("an expectation can match a loading address while the previous page still s
   expect(answers()).toEqual([]);
   await keeper.inTurn(async () => {
     const back = pretend.person.back(id);
-    const live = await liveTabs();
+    const live = await chromeTabs.liveTabs();
     expect(live).toMatchObject([{ url: BIRCH, pendingUrl: ACME }]);
     expect(await arrivingFeature.round!({ ...round(), live })).toBe(true);
     expect(answers()).toEqual([done(item)]);
@@ -310,4 +310,143 @@ test("a page that redirects as soon as it opens is still confirmed", async () =>
     [BIRCH, false, undefined],
     [signIn, true, undefined],
   ]);
+});
+
+describe("a tab the person moved here", () => {
+  const listed = async (keeper: Awaited<ReturnType<typeof begin>>["keeper"]) =>
+    (await keeper.store.open()).map(({ url, fromApp, question }) => [url, fromApp, question]);
+
+  /** Watches both calls that bring a window forward. */
+  function windowsBroughtForward() {
+    const going = vi.spyOn(chromeTabs, "goToTab");
+    const opening = vi.spyOn(chromeTabs, "openInFront");
+    onTestFinished(() => {
+      going.mockRestore();
+      opening.mockRestore();
+    });
+    return () => [...going.mock.calls, ...opening.mock.calls];
+  }
+
+  test("opens behind, and doesn't bring its window forward", async () => {
+    const { keeper, welcome, open, answers, tabs } = await begin();
+    await welcome();
+    const forward = windowsBroughtForward();
+    const item = request(ACME, "move");
+    await open(item);
+    expect(answers()).toEqual([done(item)]);
+    expect(tabs()).toEqual([
+      [BIRCH, true],
+      [ACME, false],
+    ]);
+    expect(forward()).toEqual([]);
+    expect(await listed(keeper)).toEqual([
+      [BIRCH, false, undefined],
+      [ACME, false, undefined],
+    ]);
+  });
+
+  test("uses a tab already at that address, and leaves it behind", async () => {
+    const { pretend, keeper, welcome, open, answers, tabs } = await begin();
+    await welcome();
+    await pretend.person.open(ACME, { active: false });
+    const forward = windowsBroughtForward();
+    const old = (await keeper.store.open()).find(({ url }) => url === ACME)!;
+    const elapsed = 60_000;
+    await pretend.tick(elapsed);
+    const item = request(ACME, "move");
+    await open(item);
+    expect(answers()).toEqual([done(item)]);
+    expect(tabs()).toEqual([
+      [BIRCH, true],
+      [ACME, false],
+    ]);
+    expect(forward()).toEqual([]);
+    expect(await listed(keeper)).toEqual([
+      [BIRCH, false, undefined],
+      [ACME, false, undefined],
+    ]);
+    const moved = (await keeper.store.open()).find(({ url }) => url === ACME);
+    expect(moved?.lastUsed).toBe(old.lastUsed + elapsed);
+  });
+
+  test("is refused when Chrome won't open it", async () => {
+    const { pretend, welcome, open, answers, tabs } = await begin();
+    await welcome();
+    pretend.fail("tabs.create");
+    const item = request(ACME, "move");
+    await open(item);
+    expect(answers()).toEqual([refused(item)]);
+    expect(tabs()).toEqual([[BIRCH, true]]);
+  });
+
+  test.each(["before", "after"] as const)(
+    "isn't taken for a link when its profile was started, and the page opened %s the helper said so",
+    async (when) => {
+      const { pretend, keeper, welcome, answers, marks } = await begin({ linksOn: true });
+      const item = request(ACME, "move");
+      if (when === "before") await pretend.person.fromApp(ACME);
+      await welcome([item]);
+      if (when === "after") await pretend.person.fromApp(ACME);
+      expect(answers()).toEqual([done(item)]);
+      expect(await marks()).toEqual([
+        [BIRCH, false, undefined],
+        [ACME, false, undefined],
+      ]);
+      expect((await listed(keeper))[1]).toEqual([ACME, false, undefined]);
+    },
+  );
+});
+
+test("a moved page confirmed while it loads isn't taken for a link once it starts", async () => {
+  const { pretend, welcome, answers, round, keeper, marks } = await begin({ linksOn: true });
+  await welcome();
+  const item = request(ACME, "move");
+  await pretend.helper.say({ type: "expect", ...item });
+  await keeper.inTurn(async () => {
+    const opened = pretend.person.fromApp(ACME);
+    const { saved, live } = await keeper.sync();
+    expect(await arrivingFeature.round!({ ...round(), saved, live })).toBe(true);
+    await opened;
+  });
+  await pretend.settle();
+  expect(answers()).toEqual([done(item)]);
+  expect(await marks()).toEqual([
+    [BIRCH, false, undefined],
+    [ACME, false, undefined],
+  ]);
+});
+
+describe("a tab the card moved here", () => {
+  const NOW = Date.UTC(2026, 11, 29, 14, 10);
+  const question = { kind: "moved", url: ACME, at: NOW };
+  const saved = async (keeper: Awaited<ReturnType<typeof begin>>["keeper"]) =>
+    (await keeper.store.open()).map(({ url, fromApp, question: asked }) => [url, fromApp, asked]);
+
+  test("comes to the front and asks whether to do this every time", async () => {
+    const { keeper, welcome, open, answers, tabs } = await begin();
+    await welcome();
+    const item = request(ACME, "card");
+    await open(item);
+    expect(answers()).toEqual([done(item)]);
+    expect(tabs()).toEqual([
+      [BIRCH, false],
+      [ACME, true],
+    ]);
+    expect(await saved(keeper)).toEqual([
+      [BIRCH, false, undefined],
+      [ACME, true, question],
+    ]);
+  });
+
+  test("asks when its profile was started for it", async () => {
+    const { pretend, keeper, welcome, answers } = await begin({ linksOn: true });
+    const item = request(ACME, "card");
+    await welcome([item]);
+    await pretend.person.fromApp(ACME);
+    expect(answers()).toEqual([done(item)]);
+    expect(await saved(keeper)).toEqual([
+      [BIRCH, false, undefined],
+      [ACME, true, question],
+    ]);
+  });
 });

@@ -9,6 +9,111 @@ export type ChromeCheck = {
 /** One list, run against both real Chromium and the pretend Chrome. */
 export const chromeChecks: ChromeCheck[] = [
   {
+    name: "web access starts off and both permission events accept listeners",
+    run: async () => {
+      const changed = () => {};
+      const events = [
+        chrome.permissions.onAdded,
+        chrome.permissions.onRemoved,
+        chrome.runtime.onInstalled,
+      ];
+      const listening = events.map((event) => {
+        event.addListener(changed);
+        const before = event.hasListener(changed);
+        event.removeListener(changed);
+        return [before, event.hasListener(changed)];
+      });
+      const access = await chrome.permissions.contains({ origins: ["http://*/*", "https://*/*"] });
+      return { access, listening };
+    },
+    expected: {
+      access: false,
+      listening: [
+        [true, false],
+        [true, false],
+        [true, false],
+      ],
+    },
+  },
+  {
+    name: "a loaded page has a main frame and no message receiver before injection",
+    run: async () => {
+      const url = "data:text/html,Acme";
+      const { id } = await chrome.tabs.create({ url, active: false });
+      const tabId = id!;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          function loaded(id: number, change: { status?: string }) {
+            if (id !== tabId || change.status !== "complete") return;
+            chrome.tabs.onUpdated.removeListener(loaded);
+            resolve();
+          }
+          chrome.tabs.onUpdated.addListener(loaded);
+          void chrome.tabs.get(tabId).then((tab) => loaded(tabId, tab), reject);
+        });
+        const frames = await chrome.webNavigation.getAllFrames({ tabId });
+        const sent = await chrome.tabs
+          .sendMessage(tabId, { kind: "open-already", key: "orders" })
+          .then(
+            () => "sent",
+            (error: Error) => error.message,
+          );
+        return { frames: frames?.map((frame) => [frame.frameId, frame.url === url]), sent };
+      } finally {
+        await chrome.tabs.remove(tabId);
+      }
+    },
+    expected: {
+      frames: [[0, true]],
+      sent: "Could not establish connection. Receiving end does not exist.",
+    },
+  },
+  {
+    name: "Chrome's own pages refuse script injection",
+    run: async () => {
+      const { id } = await chrome.tabs.create({ url: "chrome://version/", active: false });
+      const tabId = id!;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          function loaded(id: number, change: { status?: string }) {
+            if (id !== tabId || change.status !== "complete") return;
+            chrome.tabs.onUpdated.removeListener(loaded);
+            resolve();
+          }
+          chrome.tabs.onUpdated.addListener(loaded);
+          void chrome.tabs.get(tabId).then((tab) => loaded(tabId, tab), reject);
+        });
+        return await chrome.scripting
+          .executeScript({ target: { tabId, allFrames: true }, func: () => false })
+          .then(
+            () => "injected",
+            (error: Error) => error.message,
+          );
+      } finally {
+        await chrome.tabs.remove(tabId);
+      }
+    },
+    expected: "Cannot access a chrome:// URL",
+  },
+  {
+    name: "leaving out the tab's badge text restores the global badge",
+    run: async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tabId = tab!.id!;
+      await chrome.action.setBadgeText({ text: "3" });
+      await chrome.action.setBadgeText({ tabId, text: "•" });
+      const marked = [
+        await chrome.action.getBadgeText({ tabId }),
+        await chrome.action.getBadgeText({}),
+      ];
+      await chrome.action.setBadgeText({ tabId });
+      const after = await chrome.action.getBadgeText({ tabId });
+      await chrome.action.setBadgeText({ text: "" });
+      return { marked, after };
+    },
+    expected: { marked: ["•", "3"], after: "3" },
+  },
+  {
     name: "a new tab gives its address as pendingUrl first, then as url",
     run: async () => {
       const address = chrome.runtime.getURL("icon/16.png?new");

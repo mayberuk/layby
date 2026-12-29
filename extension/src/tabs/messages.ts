@@ -1,7 +1,12 @@
-import type { Edit } from "@layby/shared";
+import type { Edit, Rule, RuleGroup } from "@layby/shared";
 
 export type Ask =
   | { do: "look" }
+  | { do: "move"; key: string; to: string }
+  | { do: "close-waiting" }
+  | { do: "keep-waiting" }
+  | { do: "card"; key: string; answer: CardAnswer }
+  | { do: "begin"; rules: { rule: Rule; group?: RuleGroup }[] }
   | { do: "go"; key: string }
   | { do: "pin"; key: string; pinned: boolean }
   | { do: "keep"; key: string; kept: boolean }
@@ -23,6 +28,32 @@ export type Ask =
 /** A profile a link rule can name. */
 export type OtherName = { id: string; name: string };
 
-export type Problem = "gone" | "moved" | "dragging" | "cannot-open" | "not-saved" | "failed";
+export type CardAnswer =
+  | { move: string }
+  | "always"
+  | "once"
+  | "edit-rule"
+  | "another-copy"
+  | "gone";
+
+export type Card = { key: string } & (
+  | { kind: "wrong"; here: string; others: OtherName[]; to: string; stays: boolean }
+  | { kind: "moved"; here: string }
+  | { kind: "rule-saved"; here: string }
+  | { kind: "open-already" }
+);
+
+export type Problem =
+  | "gone"
+  | "moved"
+  | "dragging"
+  | "cannot-open"
+  | "not-saved"
+  | "failed"
+  | "no-helper"
+  | "no-answer"
+  | "refused"
+  | "last-tab"
+  | "changed";
 
 export type Answer = { ok: true; undo: string | null } | { ok: false; problem: Problem };

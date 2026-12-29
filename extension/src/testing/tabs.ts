@@ -1,4 +1,5 @@
-import { onlyOptions } from "./covered";
+import type { Card, CardMessage } from "../chrome/card";
+import { onlyOptions, refuse } from "./covered";
 import { createEvent } from "./events";
 import { extensionOrigin } from "./runtime";
 import { matchesPattern } from "./url-pattern";
@@ -32,6 +33,7 @@ type Page = { url: string; title: string; type: string };
 
 type Tab = {
   id: number;
+  documentId: string;
   url: string;
   pendingUrl?: string;
   title: string;
@@ -89,7 +91,22 @@ const NO_SCRIPTS =
   "JavaScript URLs are not allowed in API based extension navigations. Use chrome.scripting.executeScript instead.";
 const QUITTING = "The browser is shutting down.";
 
-export function createTabs(wire: Wire, now: () => number, start: PretendTab[][]) {
+type Injection = {
+  target: { tabId: number; allFrames?: boolean };
+  files?: string[];
+  func?: () => boolean;
+};
+
+export function createTabs(
+  wire: Wire,
+  now: () => number,
+  start: PretendTab[][],
+  hasAccess: () => boolean,
+) {
+  const results = new WeakMap<Tab, (boolean | null | undefined)[]>();
+  const hung = new WeakSet<Tab>();
+  const injected = new WeakMap<Tab, CardMessage | null>();
+  const cards: { tabId: number; card: Card }[] = [];
   let lastId = 1000;
   let windows: Window[] = [];
   let groups = new Map<number, Group>();
@@ -219,11 +236,15 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     });
     const arrive = () => {
       if (!here()) return;
-      Object.assign(tab, { url, title, status: "loading" });
+      injected.delete(tab);
+      results.delete(tab);
+      hung.delete(tab);
+      Object.assign(tab, { url, title, status: "loading", documentId: crypto.randomUUID() });
       delete tab.pendingUrl;
       if (!how.isAgain) tab.history.push({ url, title, type: how.type });
       onCommitted.emit({
         ...page(url),
+        documentId: tab.documentId,
         transitionType: how.type,
         transitionQualifiers: how.qualifiers ?? [],
       });
@@ -266,6 +287,7 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
 
   const newTab = (url: string, title = url): Tab => ({
     id: ++lastId,
+    documentId: crypto.randomUUID(),
     url,
     title,
     status: "complete",
@@ -522,6 +544,9 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
   function discard(tab: Tab) {
     if (tab.status === "unloaded") throw new Error(`Cannot discard tab with id: ${tab.id}.`);
     const before = tab.id;
+    injected.delete(tab);
+    results.delete(tab);
+    hung.delete(tab);
     // What was typed in the page is lost, so it no longer asks.
     Object.assign(tab, { id: ++lastId, status: "unloaded", asksBeforeLeaving: false });
     onReplaced.emit(tab.id, before);
@@ -531,15 +556,16 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     return describe(tab);
   }
 
+  function changeFragment(tab: Tab, url: string): boolean {
+    if (!url.includes("#") || url.split("#")[0] !== tab.url.split("#")[0]) return false;
+    tab.url = url;
+    changed(tab, { url });
+    return true;
+  }
+
   function goTo(tab: Tab, address: string): void {
     const { href } = new URL(address, extensionOrigin);
-    const page = (url: string) => url.split("#")[0];
-    // A new fragment stays on the same page, so nothing loads.
-    if (href.includes("#") && page(href) === page(tab.url)) {
-      tab.url = href;
-      changed(tab, { url: href });
-      return;
-    }
+    if (changeFragment(tab, href)) return;
     tab.pendingUrl = href;
     load(tab, LINK, href);
   }
@@ -736,7 +762,51 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
   }
 
   return {
+    url: (id: number) => find(id).tab.url,
+    frames: (id: number, values: (boolean | null | undefined)[] | "hung") => {
+      const { tab } = find(id);
+      if (values === "hung") hung.add(tab);
+      else results.set(tab, [...values]);
+    },
+    cards: () => structuredClone(cards),
+    cardOn: (id: number) => structuredClone(injected.get(find(id).tab)?.card ?? undefined),
+    scriptingApi: {
+      executeScript(injection: Injection) {
+        onlyOptions("chrome.scripting.executeScript", injection, ["target", "files", "func"]);
+        const { target, files, func } = injection;
+        onlyOptions("target", target, ["tabId", "allFrames"]);
+        return reading("scripting.executeScript", () => {
+          const { tab } = find(target.tabId);
+          if (tab.url.startsWith("chrome://")) throw new Error("Cannot access a chrome:// URL");
+          if (!hasAccess() || !/^https?:\/\//.test(tab.url) || tab.status === "unloaded") {
+            throw new Error("Cannot access this page.");
+          }
+          if (files?.length === 1 && files[0] === "card.js" && !func && !target.allFrames) {
+            if (!injected.has(tab)) injected.set(tab, null);
+            return [{ frameId: 0 }];
+          }
+          if (files || typeof func !== "function" || !target.allFrames)
+            refuse("this script injection");
+          if (hung.has(tab)) return new Promise<never>(() => {});
+          return (results.get(tab) ?? [false]).flatMap((result, frameId) =>
+            result === null ? [] : [{ frameId, result }],
+          );
+        });
+      },
+    },
     tabsApi: {
+      sendMessage: (tabId: number, message: CardMessage) =>
+        reading("tabs.sendMessage", () => {
+          const { tab } = find(tabId);
+          if (!injected.has(tab)) {
+            throw new Error("Could not establish connection. Receiving end does not exist.");
+          }
+          const { id, card } = structuredClone(message);
+          if (card) {
+            cards.push({ tabId, card });
+            injected.set(tab, { id, card });
+          } else if (injected.get(tab)?.id === id) injected.set(tab, null);
+        }),
       TAB_ID_NONE: NONE,
       TAB_INDEX_NONE: NONE,
       query(wanted: Query) {
@@ -859,6 +929,18 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
     },
 
     navigationApi: {
+      getAllFrames(details: { tabId: number }) {
+        onlyOptions("webNavigation.getAllFrames", details, ["tabId"]);
+        return reading("webNavigation.getAllFrames", () => {
+          const { tab } = find(details.tabId);
+          return (results.get(tab) ?? [false]).map((_, frameId) => ({
+            frameId,
+            url: tab.url,
+            documentId: frameId === 0 ? tab.documentId : `${tab.documentId}:${frameId}`,
+            documentLifecycle: "active",
+          }));
+        });
+      },
       onBeforeNavigate: onBeforeNavigate.api,
       onCommitted: onCommitted.api,
     },
@@ -949,7 +1031,15 @@ export function createTabs(wire: Wire, now: () => number, start: PretendTab[][])
         activate(tab);
         focus(window.id);
       },
-      navigate: (id: number, url: string, title?: string) => load(find(id).tab, TYPED, url, title),
+      navigate(id: number, url: string, title?: string) {
+        const { tab } = find(id);
+        if (!changeFragment(tab, url)) load(tab, TYPED, url, title);
+      },
+      rewrite(id: number, url: string): void {
+        const { tab } = find(id);
+        tab.url = url;
+        changed(tab, { url });
+      },
       bookmark: (id: number, url: string) => load(find(id).tab, BOOKMARK, url),
       move(id: number, index: number): void {
         const { tab, window } = find(id);

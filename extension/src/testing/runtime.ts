@@ -7,7 +7,7 @@ export const extensionOrigin = `chrome-extension://${extensionId}/`;
 const iconStore = `${extensionOrigin}_favicon/`;
 
 type Reply = (answer?: unknown) => void;
-type Sender = { id: string; url: string };
+type Sender = { id: string; url: string; origin: string; tab?: { id: number } };
 
 const asSent = (value: unknown): unknown => JSON.parse(JSON.stringify(value) ?? "null");
 
@@ -63,6 +63,11 @@ export function createRuntime(wire: Wire) {
   // review screens run the page and the background code in one page.
   function sendMessage(message: unknown, ...others: unknown[]): Promise<unknown> {
     if (others.length > 0) refuse("chrome.runtime.sendMessage with more than a message");
+    const url = `${extensionOrigin}popup.html`;
+    return deliver(message, { id: extensionId, url, origin: extensionOrigin.slice(0, -1) });
+  }
+
+  function deliver(message: unknown, sender: Sender): Promise<unknown> {
     return new Promise((resolve, reject) => {
       let answered = false;
       const settle = (deliver: () => void) => {
@@ -84,7 +89,6 @@ export function createRuntime(wire: Wire) {
         let answersLater = false;
         for (const listener of listeners) {
           try {
-            const sender = { id: extensionId, url: `${extensionOrigin}popup.html` };
             const result = listener(asSent(message), sender, reply);
             if (result instanceof Promise) {
               throw new Error("Chrome 121 ignores a promise from onMessage. Use sendResponse.");
@@ -118,6 +122,8 @@ export function createRuntime(wire: Wire) {
     onStartup,
     onInstalled,
     duringError,
+    sendFrom: (tabId: number, url: string, message: unknown) =>
+      deliver(message, { id: extensionId, url, origin: new URL(url).origin, tab: { id: tabId } }),
     api: Object.assign(api, {
       sendMessage,
       getURL(path: string) {

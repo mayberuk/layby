@@ -1,173 +1,39 @@
-import {
-  type BrowserContext,
-  chromium,
-  expect,
-  type Page,
-  test as base,
-  type Worker,
-} from "@playwright/test";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { rmSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { expect, test as base } from "@playwright/test";
 
 import {
-  chromiumProgram,
-  idFromKey,
-  screen,
-  throwawayBrowserFolder,
-} from "../../helper/e2e/chromium.ts";
-import { servePages } from "../../helper/e2e/page-server.ts";
-
-const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
-const helper = fileURLToPath(new URL("../../helper/dist/layby-helper", import.meta.url));
+  copies,
+  hasLoaded,
+  notJustStarted,
+  openPage,
+  otherProfile,
+  send,
+  type TwoProfiles,
+  wait,
+  withTwoProfiles,
+} from "./extension";
 
 const REPORT = "http://acme.example/report";
 const INVOICES = "http://acme.example/invoices";
-
-// Waits end with the test's own time limit, not a shorter one.
-const wait = expect.configure({ timeout: 0 });
-
-type Profiles = {
-  /** The Rules page in each profile. */
-  first: Page;
-  second: Page;
-  /** Closes every window of the second profile, and waits until Chrome has unloaded it. */
-  closeSecond: () => Promise<void>;
-  /** Waits for the second profile to start, and opens the Rules page in it. */
-  secondStarts: (start: () => void) => Promise<Page>;
-  /** Starts Chromium again with an address, as another app does. The first profile gets it. */
-  openFromApp: (url: string) => void;
-};
-
-/** Opens the Rules page in the profile whose background code this is. */
-async function openRules(context: BrowserContext, worker: Worker): Promise<Page> {
-  const known = new Set(context.pages());
-  const address = `chrome-extension://${idFromKey(build)}/rules.html`;
-  const create = () =>
-    worker
-      .evaluate((url) => chrome.tabs.create({ url }), address)
-      .then(() => true)
-      // A profile that has only just started may not have its window yet.
-      .catch(() => false);
-  await wait.poll(create).toBe(true);
-  const opened = () => context.pages().find((page) => !known.has(page) && page.url() === address);
-  await wait.poll(opened).toBeDefined();
-  return opened()!;
-}
-
-async function send(page: Page, message: object): Promise<void> {
-  const answer = await page.evaluate(
-    (asked) => chrome.runtime.sendMessage<object, unknown>(asked),
-    message,
-  );
-  expect(answer).toMatchObject({ ok: true });
-}
-
-type View = { profiles?: { others: { id: string; here: boolean }[] } };
-
-/** The other profile as this one's helper last listed it, once it is or isn't open. */
-async function otherProfile(page: Page, here: boolean): Promise<string> {
-  const others = () =>
-    page.evaluate(
-      async () => (await chrome.storage.session.get<View>("profiles")).profiles?.others ?? [],
-    );
-  await wait.poll(others).toEqual([expect.objectContaining({ here })]);
-  return (await others())[0]!.id;
-}
-
-/** How many tabs a profile has at an address, loaded or not. */
-const copies = (page: Page, url: string) =>
-  page.evaluate(
-    async (address) =>
-      (await chrome.tabs.query({})).filter((tab) => (tab.pendingUrl ?? tab.url) === address).length,
-    url,
-  );
-
-const hasLoaded = (page: Page, url: string) =>
-  page.evaluate(
-    async (address) =>
-      (await chrome.tabs.query({ status: "complete" })).some((tab) => tab.url === address),
-    url,
-  );
+const NOTES = "http://birch.example/notes";
 
 /** Links are on in the first profile, and a rule opens those to acme.example in the second. */
-const test = base.extend<{ profiles: Profiles }>({
+const test = base.extend<{ profiles: TwoProfiles }>({
   profiles: async ({}, use) => {
-    const pages = await servePages();
-    const folder = await throwawayBrowserFolder(build, ["Default", "Profile 1"]);
-    execFileSync(helper, ["install", "--browser-folder", folder]);
-    const environment = await screen();
-    const context = await chromium.launchPersistentContext(folder, {
-      executablePath: chromiumProgram,
-      headless: false,
-      ignoreDefaultArgs: ["--disable-extensions"],
-      args: [
-        // Without this, the profile installed last is the one that opens.
-        "--profile-directory=Default",
-        // The made-up site is the local page server, and no other address leaves the computer.
-        `--host-resolver-rules=MAP *.example ${new URL(pages.address("/")).host},MAP * ~NOTFOUND`,
-        // Playwright's own list keeps a profile loaded after its last window closes. The last of
-        // each switch wins. The page server has no https.
-        "--disable-features=HttpsUpgrades",
-        "--enable-features=DestroyProfileOnBrowserClose",
-      ],
-      env: environment,
-    });
-    const starts: ChildProcess[] = [];
-    function startAgain(profile: string, ...rest: string[]): void {
-      // No sandbox, as Playwright starts the first one, where the system forbids Chromium's.
-      const args = ["--no-sandbox", `--user-data-dir=${folder}`, `--profile-directory=${profile}`];
-      starts.push(
-        spawn(chromiumProgram, [...args, ...rest], { stdio: "ignore", env: environment }),
-      );
-    }
-    async function secondStarts(start: () => void): Promise<Page> {
-      const coming = context.waitForEvent("serviceworker", { timeout: 0 });
-      start();
-      return openRules(context, await coming);
-    }
-
-    try {
-      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-      const first = await openRules(context, worker);
-      const second = await secondStarts(() => startAgain("Profile 1"));
-      const profile = await otherProfile(first, true);
+    await withTwoProfiles({ hasAccess: false }, async (profiles) => {
+      const { first } = profiles;
       const rule = {
         id: "acme",
         when: "link",
         any: false,
         conditions: [{ look: "site", value: "acme.example" }],
-        then: { profile },
+        then: { profile: (await otherProfile(first, true)).id },
       };
       await send(first, { do: "edit", edit: { type: "save-rule", rule } });
-      await first.getByRole("button", { name: "Turn on" }).press("Enter");
+      await first.getByRole("button", { name: "Turn on", exact: true }).press("Enter");
+      await first.getByRole("button", { name: "Turn on without the card" }).press("Enter");
       await wait(first.getByRole("button", { name: "Turn off" })).toBeVisible();
-
-      await use({
-        first,
-        second,
-        secondStarts,
-        openFromApp: (url) => startAgain("Default", url),
-        async closeSecond() {
-          await second
-            .evaluate(async () => {
-              for (const { id } of await chrome.windows.getAll()) await chrome.windows.remove(id!);
-            })
-            .catch((error: Error) => {
-              // The page goes with its window, perhaps before it replies.
-              if (!error.message.includes("closed")) throw error;
-            });
-          // Its background code goes only when Chrome has unloaded the profile.
-          await wait.poll(() => context.serviceWorkers().length).toBe(1);
-          await otherProfile(first, false);
-        },
-      });
-    } finally {
-      for (const start of starts) start.kill();
-      await context.close();
-      rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
-      await pages.close();
-    }
+      await use(profiles);
+    });
   },
 });
 
@@ -212,4 +78,32 @@ test("with links turned off, a link stays where it landed", async ({
 
   expect(await copies(first, REPORT)).toBe(1);
   expect(await copies(second, REPORT)).toBe(0);
+});
+
+test("without website access, a link with no rule marks the icon and is asked about in the popup", async ({
+  profiles: { context, first, second, openFromApp },
+}) => {
+  const { name } = await otherProfile(first, true);
+  await notJustStarted(first);
+  const popup = await openPage(context, first, "popup.html");
+  openFromApp(NOTES);
+
+  const badges = () =>
+    popup.evaluate(async (url) => {
+      const tabs = await chrome.tabs.query({});
+      const about = tabs.find((tab) => tab.url === url);
+      const other = tabs.find((tab) => tab.url?.endsWith("/popup.html"));
+      if (!about || !other) return null;
+      const textOn = (tabId?: number) => chrome.action.getBadgeText({ tabId });
+      return [await textOn(about.id), await textOn(other.id)];
+    }, NOTES);
+  await wait.poll(badges).toEqual(["•", ""]);
+  const question = popup.getByRole("region", { name: "Wrong profile?" });
+  await wait(question).toBeVisible();
+  expect(await copies(first, NOTES)).toBe(1);
+
+  await question.getByRole("button", { name: "Move", exact: true }).press("Enter");
+  await wait(popup.getByRole("status")).toContainText(`Moved to ${name}.`);
+  await wait.poll(() => copies(first, NOTES)).toBe(0);
+  expect(await copies(second, NOTES)).toBe(1);
 });

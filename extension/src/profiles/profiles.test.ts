@@ -189,17 +189,17 @@ describe("requests between profiles", () => {
   test("only a welcomed line sends, and answers belong to their own request", async () => {
     const { profiles } = await line();
     expect(profiles.view()).toEqual({ helper: "connecting", others: [] });
-    expect(await profiles.open(OTHER, ACME)).toBe("no-helper");
+    expect(await profiles.open(OTHER, ACME, "move")).toBe("no-helper");
     await welcome();
-    const first = profiles.open(OTHER, ACME);
-    const second = profiles.open(OTHER, BIRCH);
+    const first = profiles.open(OTHER, ACME, "rule");
+    const second = profiles.open(OTHER, BIRCH, "move");
     const opens = pretend.helper.received().filter((message) => message.type === "open");
     const a = opens[0]!.requestId;
     const b = opens[1]!.requestId;
     expect(a).not.toBe(b);
     expect(opens).toEqual([
       { type: "open", requestId: a, to: OTHER, url: ACME, reason: "rule" },
-      { type: "open", requestId: b, to: OTHER, url: BIRCH, reason: "rule" },
+      { type: "open", requestId: b, to: OTHER, url: BIRCH, reason: "move" },
     ]);
     await pretend.helper.say({ type: "answer", requestId: b, result: "refused" });
     await pretend.helper.say({ type: "answer", requestId: b, result: "done" });
@@ -242,7 +242,7 @@ describe("requests between profiles", () => {
     const { profiles, changed } = await line({ hasArrival: true });
     expect(profiles.view()).toEqual({ helper: "not-installed", others: [] });
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(await profiles.open(OTHER, ACME)).toBe("no-helper");
+    expect(await profiles.open(OTHER, ACME, "move")).toBe("no-helper");
   });
 
   test("every change to the helper wakes a round while a tab's arrival is undecided", async () => {
@@ -276,7 +276,7 @@ describe("requests between profiles", () => {
     const { profiles } = await line();
     await welcome();
     await pretend.helper.say({ type: "expect", ...request });
-    const pending = [profiles.open(OTHER, ACME), profiles.open(OTHER, BIRCH)];
+    const pending = [profiles.open(OTHER, ACME, "rule"), profiles.open(OTHER, BIRCH, "move")];
     await welcome();
     expect(await Promise.all(pending)).toEqual(["no-answer", "no-answer"]);
     expect(profiles.expected()).toEqual([]);

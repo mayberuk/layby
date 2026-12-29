@@ -1,6 +1,6 @@
 import { newShared, readRules } from "@layby/shared";
-import type { Result } from "@layby/shared/protocol";
-import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import type { Reason, Result } from "@layby/shared/protocol";
+import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import * as chromeTabs from "../chrome/tabs";
 import { closingOf } from "../features/closing/may-close";
 import { createKeeper } from "../tabs/keeper";
@@ -34,15 +34,15 @@ async function begin(url = ACME, installed = true) {
     });
   if (installed) await welcome();
 
-  const send = () => sendTab(keeper, tab.key, HOME);
+  const send = (reason?: Reason) => sendTab(keeper, tab.key, HOME, undefined, reason);
   const opens = () => pretend.helper.received().filter((message) => message.type === "open");
   const urls = () => pretend.tabs().map((live) => live.url);
   const record = async () => (await keeper.store.open()).find((each) => each.key === tab.key);
-  async function waiting() {
-    const sent = send();
+  async function waiting(reason?: Reason) {
+    const sent = send(reason);
     await pretend.settle();
     const requestId = opens()[0]!.requestId;
-    expect(opens()).toEqual([{ type: "open", requestId, to: HOME, url, reason: "rule" }]);
+    expect(opens()).toEqual([{ type: "open", requestId, to: HOME, url, reason: reason ?? "rule" }]);
     const answer = (result: Result) => pretend.helper.say({ type: "answer", requestId, result });
     return { sent, answer };
   }
@@ -84,6 +84,42 @@ test("a move waits for done, names the destination and can be reopened here", as
   expect(urls()).toEqual([BIRCH, "http://acme.example/"]);
   expect(await keeper.store.closed()).toEqual([]);
   expect((await record())?.sending).toBeUndefined();
+});
+
+test.each(["rule", "card", "move"] as const)(
+  "the other profile is told why: %s",
+  async (reason) => {
+    const { waiting, urls } = await begin();
+    const { sent, answer } = await waiting(reason);
+    await answer("done");
+    expect(await sent).toBe("moved");
+    expect(urls()).toEqual([BIRCH]);
+  },
+);
+
+describe("the profile's only tab", () => {
+  test("isn't sent by a move, before or after the others close", async () => {
+    const { pretend, keeper, tab, send, waiting, urls, opens, record } = await begin();
+    const { sent, answer } = await waiting("move");
+    await pretend.person.close(pretend.tabs()[0]!.tabId);
+    await answer("done");
+    expect(await sent).toBe("last-tab");
+    expect(await send("move")).toBe("last-tab");
+    expect(opens()).toHaveLength(1);
+    expect(urls()).toEqual([ACME]);
+    expect(await record()).toMatchObject({ key: tab.key, state: "open", leaving: null });
+    expect((await record())?.sending).toBeUndefined();
+    expect((await keeper.store.closed()).map(({ url }) => url)).toEqual([BIRCH]);
+  });
+
+  test.each(["rule", "card"] as const)("is sent by a %s", async (reason) => {
+    const { pretend, waiting, urls } = await begin();
+    await pretend.person.close(pretend.tabs()[0]!.tabId);
+    const { sent, answer } = await waiting(reason);
+    await answer("done");
+    expect(await sent).toBe("moved");
+    expect(urls()).toEqual([]);
+  });
 });
 
 test.each(["refused", "no-such-profile", "cannot-start", "no-answer", "disconnect"] as const)(

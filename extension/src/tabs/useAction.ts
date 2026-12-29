@@ -12,6 +12,11 @@ const PROBLEMS: Record<Problem, string> = {
   "cannot-open": "Chrome won’t open this address.",
   "not-saved": "That couldn’t be saved, so nothing changed.",
   failed: "That didn’t work. Try again.",
+  "no-helper": "Moving a tab needs Layby’s helper.",
+  "no-answer": "The other profile didn’t answer. Try again.",
+  refused: "The other profile can’t open this page.",
+  "last-tab": "That’s your last open tab, so it stays.",
+  changed: "The tab changed, so it stays here.",
 };
 
 function editDone(edit: Edit): string {
@@ -45,11 +50,18 @@ type Shown = { text: string; undo: string | null; extra?: Extra };
 const failed: Answer = { ok: false, problem: "failed" };
 // A Chrome call can hang for good, and every later press waits on this one.
 const GIVE_UP_AFTER = 10_000;
+// The helper gives a profile it has to start 60 seconds to answer.
+const GIVE_UP_MOVING_AFTER = 70_000;
+
+const isMoving = (message: Ask) =>
+  message.do === "move" || (message.do === "card" && typeof message.answer === "object");
 
 const answerTo = (message: Ask) =>
   Promise.race([
     ask(message),
-    new Promise<Answer>((resolve) => setTimeout(resolve, GIVE_UP_AFTER, failed)),
+    new Promise<Answer>((resolve) =>
+      setTimeout(resolve, isMoving(message) ? GIVE_UP_MOVING_AFTER : GIVE_UP_AFTER, failed),
+    ),
   ]);
 
 export function useAction() {
@@ -109,15 +121,22 @@ export function useAction() {
     return mine;
   }
 
-  /** False when the action failed, or was dropped because another is still waiting. */
-  const run = (message: () => Ask | Promise<Ask>, done: string, extra?: Extra): Promise<boolean> =>
-    waiting.current ? Promise.resolve(false) : inTurn(message, done, extra);
+  /**
+   * False when the action failed, or was dropped because another is still waiting. With `isSlow`,
+   * later actions don't wait for this one.
+   */
+  const run = (
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+    isSlow = false,
+  ): Promise<boolean> =>
+    waiting.current ? Promise.resolve(false) : (isSlow ? send : inTurn)(message, done, extra);
 
   /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
   const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
 
-  /** A message about something the popup decided itself, so there's nothing to undo. */
-  const say = (text: string) => setShown({ text, undo: null });
+  const say = (text: string, undo: string | null = null) => setShown({ text, undo });
 
   return { shown, run, edit, say, hide: () => setShown(null) };
 }

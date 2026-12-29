@@ -9,8 +9,17 @@
   background: var(--surface);
 }
 
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
 .title {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 21px;
   font-weight: 650;
   line-height: 1.25;

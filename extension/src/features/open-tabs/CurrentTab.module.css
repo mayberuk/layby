@@ -18,8 +18,10 @@
   gap: 8px;
 }
 
-.actions > * {
-  flex: 1;
+.actions > button {
+  flex: 1 auto;
+  gap: 5px;
+  padding: 0 6px;
 }
 
 .under {

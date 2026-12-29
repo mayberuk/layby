@@ -4,6 +4,7 @@ import {
   type FromHelper,
   type OtherProfile,
   PROTOCOL,
+  type Reason,
   type Result,
   type SharedCopy,
 } from "@layby/shared/protocol";
@@ -27,7 +28,7 @@ export type Profiles = {
   /** Does nothing while connected or connecting. */
   connect(): void;
   view(): ProfilesView;
-  open(to: string, url: string): Promise<Result | "no-helper">;
+  open(to: string, url: string, reason: Reason): Promise<Result | "no-helper">;
   expected(): Expected[];
   answer(requestId: string, result: "done" | "refused"): void;
   /** Adds this profile to an edit's members while there's a helper to send it to. */
@@ -137,7 +138,7 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
         const source = line;
         void keeper.inTurn(async () => {
           if (source !== line) return;
-          const result = await receivePage(keeper, message.url);
+          const result = await receivePage(keeper, message.url, message.reason);
           if (source === line) answer(message.requestId, result);
         });
         break;
@@ -194,13 +195,13 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     view: () => view ?? { helper: "connecting", others: [] },
     expected: () => [...expected.values()],
     answer,
-    open(to, url) {
+    open(to, url, reason) {
       const source = line;
       if (!source || view?.helper !== "here") return Promise.resolve("no-helper" as const);
       return new Promise<Result>((resolve) => {
         const requestId = crypto.randomUUID();
         pending.set(requestId, resolve);
-        source.send({ type: "open", requestId, to, url, reason: "rule" });
+        source.send({ type: "open", requestId, to, url, reason });
       });
     },
     signed: (shared) =>

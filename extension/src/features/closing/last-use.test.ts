@@ -120,6 +120,7 @@ async function run(seed: number) {
       }),
     ),
   }));
+  pretend.pageAccess(true);
   const start = () => pretend.start(() => background.main());
   const reopenLast = () => person.reopenLast();
   await saveSettings({

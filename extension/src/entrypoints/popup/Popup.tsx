@@ -8,7 +8,9 @@ import { openRules } from "../../chrome/pages";
 import { currentWindowId } from "../../chrome/tabs";
 import { popupView } from "../../chrome/toolbar";
 import { ClosedTabs } from "../../features/closed-tabs/ClosedTabs";
+import { WaitingSection } from "../../features/closing/WaitingSection";
 import { WouldHaveClosed } from "../../features/first-week/WouldHaveClosed";
+import { MoveView } from "../../features/move/MoveView";
 import { CurrentTab } from "../../features/open-tabs/CurrentTab";
 import { OpenTabs } from "../../features/open-tabs/OpenTabs";
 import {
@@ -17,6 +19,7 @@ import {
   type SectionsInput,
   wouldHaveClosed,
 } from "../../features/open-tabs/sections";
+import { QuestionPanel } from "../../features/questions/QuestionPanel";
 import { SearchResults } from "../../features/search/SearchResults";
 import { SnoozeView } from "../../features/snooze/SnoozeView";
 import type { Ask } from "../../tabs/messages";
@@ -38,7 +41,7 @@ export function Popup() {
   const settings = useSettings();
   const [query, setQuery] = useState("");
   const isSearching = query.trim() !== "";
-  const [list, setList] = useState<"closed" | "first-week" | null>(null);
+  const [list, setList] = useState<"closed" | "first-week" | "move" | null>(null);
   const closed = useClosedTabs(isSearching || list === "closed");
   const { shown, run, edit, say, hide } = useAction();
   /** The key of the tab the snooze view is for. */
@@ -80,7 +83,11 @@ export function Popup() {
       : null;
   const current = input?.open.find((tab) => tab.tabId === input.currentTabId);
   const described = input && current ? describeCurrent(current, input.shared, input.linksOn) : null;
-  const headings = input ? sections(input) : [];
+  const waiting =
+    input?.open.filter((tab) => tab.waiting && tab.tabId !== input.currentTabId) ?? [];
+  const headings = input
+    ? sections({ ...input, open: input.open.filter((tab) => !tab.waiting) })
+    : [];
   const week = input ? wouldHaveClosed(input) : null;
   const overdue = week?.tabs.length ?? 0;
   const away = input?.open.find((tab) => tab.key === snoozing);
@@ -103,9 +110,10 @@ export function Popup() {
     search.current?.focus();
   }
 
-  function show(wanted: "closed" | "first-week") {
+  function show(wanted: "closed" | "first-week" | "move") {
     hide();
     setList(wanted);
+    if (wanted === "move") search.current?.focus();
   }
 
   async function openAgain(message: () => Ask | Promise<Ask>, title: string) {
@@ -239,6 +247,8 @@ export function Popup() {
                   onReopen={reopen}
                 />
               </div>
+            ) : list === "move" && current ? (
+              <MoveView tab={current} run={run} onBack={() => setList(null)} />
             ) : list === "closed" ? (
               <ClosedTabs
                 tabs={closed}
@@ -274,6 +284,7 @@ export function Popup() {
               </>
             ) : (
               <>
+                {current && <QuestionPanel tab={current} run={run} />}
                 {current && described && (
                   <CurrentTab
                     tab={current}
@@ -288,10 +299,12 @@ export function Popup() {
                       void run(() => ({ do: "keep", key: current.key, kept: !current.kept }), "")
                     }
                     onPin={() => pin(current, described.site)}
+                    onMove={() => show("move")}
                   />
                 )}
-                {headings.length > 0 && (
+                {(waiting.length > 0 || headings.length > 0) && (
                   <div className={css.scroll}>
+                    <WaitingSection tabs={waiting} onOpen={goTo} run={run} />
                     <OpenTabs sections={headings} onOpen={goTo} onWake={wake} />
                   </div>
                 )}

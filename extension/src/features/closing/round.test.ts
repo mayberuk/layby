@@ -20,7 +20,7 @@ import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { extensionOrigin } from "../../testing/runtime";
-import { mayCloseUnused } from "./may-close";
+import { mayCloseUnused, mayCloseWaiting } from "./may-close";
 import { closingFeature } from "./round";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -66,12 +66,18 @@ function expectLogged(times: number): void {
 const start = (list?: Feature[]) =>
   pretend.start(() => (list ? startBackground(list) : background.main()));
 
-type Setup = { shared?: Partial<Shared>; installedAt?: number; list?: Feature[] };
+type Setup = {
+  shared?: Partial<Shared>;
+  installedAt?: number;
+  list?: Feature[];
+  /** Whether Layby has access to websites, which it needs to know that a page holds no text. */
+  access?: boolean;
+};
 
 /** Opens these windows at noon. The first tab of each is in front, and Layby was installed long ago. */
 async function begin(
   windows: (string | PretendTab)[][],
-  { shared = {}, installedAt = NOON - 30 * DAY, list }: Setup = {},
+  { shared = {}, installedAt = NOON - 30 * DAY, list, access = true }: Setup = {},
 ): Promise<void> {
   pretend = pretendChrome({
     now: NOON,
@@ -79,6 +85,7 @@ async function begin(
       tabs.map((tab) => (typeof tab === "string" ? { url: tab } : tab)),
     ),
   });
+  pretend.pageAccess(access);
   await saveSettings({
     ...newSettings(installedAt),
     shared: { ...newShared(), ...shared },
@@ -116,6 +123,12 @@ async function recordOf(url: string): Promise<OpenTab> {
 }
 
 const closedTabs = async () => (await openStore()).closed();
+
+/** The tabs Layby asks the person about, with the reason. */
+const waiting = async () =>
+  (await (await openStore()).open())
+    .flatMap((tab) => (tab.waiting ? [`${tab.url} ${tab.waiting.why}`] : []))
+    .sort();
 
 /** Does something straight before or after Chrome unloads the `nth` tab. */
 function atUnload(when: "before" | "after", act: () => unknown, nth = 1): void {
@@ -224,9 +237,13 @@ test("Layby's own pages never go dormant or close, whatever the rules say", asyn
     shared: { ...newShared(), rules: [closeRule(new URL(rules).hostname, 2 * HOUR)] },
   });
   await pretend.tick(30 * DAY);
-  expect(urls()).toEqual([ACME, rules]);
+  expect(urls()).toEqual([ACME, rules, BLANK]);
+  // Chrome lets nothing look inside its own pages.
+  expect(await waiting()).toEqual([`${BLANK} unknown`]);
 });
 
+// Chrome leaves these unloaded until someone looks at them, so when their time comes Layby can't
+// tell what they hold and asks.
 describe("tabs the person brings back with their window", () => {
   test.each([
     [
@@ -235,7 +252,7 @@ describe("tabs the person brings back with their window", () => {
     ],
     ["when it was the last one", [[ACME, BIRCH, { url: CEDAR, group: { title: "Trip" } }]]],
   ] as [string, (string | PretendTab)[][]][])(
-    "count as used then, so none closes for another 3 days (%s)",
+    "count as used then, so none is asked about for another 3 days (%s)",
     async (_, windows) => {
       await begin(windows);
       const closing = pretend.tabs().find(({ url }) => url === BIRCH)!.windowId;
@@ -245,10 +262,10 @@ describe("tabs the person brings back with their window", () => {
       const here = urls();
       expect(here).toEqual(expect.arrayContaining([ACME, BIRCH, CEDAR]));
       await pretend.tick(3 * DAY - 1);
-      expect(urls().toSorted()).toEqual(here.toSorted());
+      expect(await waiting()).toEqual([]);
       await pretend.tick(1);
-      expect(urls()).not.toContain(BIRCH);
-      expect(urls()).not.toContain(CEDAR);
+      expect(await waiting()).toEqual([`${BIRCH} unknown`, `${CEDAR} unknown`]);
+      expect(urls().toSorted()).toEqual(here.toSorted());
     },
   );
 
@@ -273,9 +290,10 @@ describe("tabs the person brings back with their window", () => {
     await pretend.tick(MINUTE);
     await pretend.person.reopenLast();
     await pretend.tick(2 * HOUR - 1);
-    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+    expect(await waiting()).toEqual([]);
     await pretend.tick(1);
-    expect(urls()).toEqual([ACME, BIRCH]);
+    expect(await waiting()).toEqual([`${CEDAR} unknown`]);
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
   });
 
   test("have their whole limit when Clear all has made Layby forget them", async () => {
@@ -287,9 +305,10 @@ describe("tabs the person brings back with their window", () => {
     await pretend.tick(4 * DAY);
     await pretend.person.reopenLast();
     await pretend.tick(3 * DAY - 1);
-    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+    expect(await waiting()).toEqual([]);
     await pretend.tick(1);
-    expect(urls()).toEqual([ACME, BIRCH]);
+    expect(await waiting()).toEqual([`${CEDAR} unknown`]);
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
   });
 });
 
@@ -322,14 +341,16 @@ describe("after Chrome starts", () => {
     await pretend.restart({ restore: true });
     await start();
 
+    // Chrome leaves the restored tabs unloaded, so Layby can't tell what they hold and asks.
     await pretend.tick(HOUR - 1);
+    expect(await waiting()).toEqual([]);
+    await pretend.tick(1);
+    expect(await waiting()).toEqual([`${CEDAR} unknown`]);
+    await pretend.tick(HOUR - 1);
+    expect(await waiting()).toEqual([`${CEDAR} unknown`]);
+    await pretend.tick(1);
+    expect(await waiting()).toEqual([`${BIRCH} unknown`, `${CEDAR} unknown`]);
     expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
-    await pretend.tick(1);
-    expect(urls()).toEqual([ACME, BIRCH]);
-    await pretend.tick(HOUR - 1);
-    expect(urls()).toEqual([ACME, BIRCH]);
-    await pretend.tick(1);
-    expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`, `${CEDAR} unused`]);
   });
 });
 
@@ -502,14 +523,19 @@ test.each([
   ["it is in front", { active: true }, false],
   ["it is playing", { audible: true }, false],
 ])("what Chrome shows decides over an older record, when %s", async (_, change, expected) => {
-  let mayClose: boolean | undefined;
+  let mayClose: boolean[] = [];
   const asking: Feature = {
     name: "asking",
     async round(round) {
       const tab = round.saved.find(({ url }) => url === BIRCH);
       const live = round.live.find(({ url }) => url === BIRCH);
       if (!tab || !live) throw new Error("Birch isn't open.");
-      mayClose = mayCloseUnused(round)(tab, { ...live, ...change }, round.live, round.now);
+      const shown = { ...live, ...change };
+      const waiting = { at: round.now, url: BIRCH, why: "text" as const };
+      mayClose = [
+        mayCloseUnused(round)(tab, shown, round.live, round.now),
+        mayCloseWaiting(round)({ ...tab, waiting }, shown, round.live, round.now),
+      ];
       return false;
     },
   };
@@ -517,7 +543,7 @@ test.each([
   await pretend.tick(2 * HOUR);
   await ask({ do: "look" });
   await pretend.settle();
-  expect(mayClose).toBe(expected);
+  expect(mayClose).toEqual([expected, expected]);
 });
 
 describe("a change to the limits that makes a tab overdue", () => {
@@ -557,20 +583,22 @@ describe("when something goes wrong", () => {
   });
 
   test.each([
-    ["saving", "save", "after", true],
-    ["unloading", "tabs.discard", "after", true],
-    ["removing", "tabs.remove", "after", false],
+    ["saving", "save", "after", true, "unused"],
+    // Nobody can look inside an unloaded page, so Layby has to ask about it.
+    ["unloading", "tabs.discard", "after", true, "open"],
+    ["removing", "tabs.remove", "after", false, "unused"],
   ] as const)(
     "a stop after %s shows each tab once, and the rest still close",
-    async (_, call, when, isLeft) => {
+    async (_, call, when, isLeft, birch) => {
       await begin([[ACME, BIRCH, CEDAR]], { shared: twoHours });
       pretend.stopAt(call, when);
       await pretend.tick(2 * HOUR);
       expect(urls()).toEqual(isLeft ? [ACME, BIRCH, CEDAR] : [ACME, CEDAR]);
 
       await start();
-      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} unused`, `${CEDAR} unused`]);
-      expect(urls()).toEqual([ACME]);
+      expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} ${birch}`, `${CEDAR} unused`]);
+      expect(urls()).toEqual(birch === "open" ? [ACME, BIRCH] : [ACME]);
+      expect(await waiting()).toEqual(birch === "open" ? [`${BIRCH} unknown`] : []);
     },
   );
 

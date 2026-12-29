@@ -1,5 +1,6 @@
 import { newShared, type Rule, type Shared } from "@layby/shared";
 import type { ProfilesView } from "../src/chrome/session";
+import type { Card } from "../src/tabs/messages";
 import type { ClosedTab, OpenTab, SnoozedTab, Why } from "../src/tabs/saved-tab";
 import type { PretendTab } from "../src/testing/pretend-chrome";
 
@@ -31,6 +32,8 @@ export type Scene = {
   snoozed?: SnoozedTab[];
   /** Set on the open tabs with these titles, for states that take time to reach. */
   marks?: Record<string, Partial<OpenTab>>;
+  /** Shows a page with these cards drawn on it in turn, rather than the popup. */
+  cards?: Card[];
   /** What the Rules page is asked to open, such as "rule=…". */
   at?: string;
   /** Text the screen holds once it shows what the scene is for. */
@@ -209,7 +212,54 @@ const otherProfiles = [otherProfile("Acme", true), otherProfile("Home", false)];
 /** What the popup's scenes show, as the prototype has it. */
 const usual = { windows: everyday, shared: everydayRules, marks: asleep };
 
+/** The popup with a question about the current tab. */
+const asking = (kind: "wrong" | "moved" | "rule-saved" | "open-already"): Scene => ({
+  ...usual,
+  closed: [],
+  marks: {
+    ...asleep,
+    "!471 Retry backoff": {
+      question: { kind, url: "https://gitlab.acme.example/pay/471", at: NOW },
+    },
+  },
+  profiles: { helper: "here", others: otherProfiles },
+  shows: {
+    wrong: "Wrong profile?",
+    moved: "Moved here",
+    "rule-saved": "Rule saved",
+    "open-already": "already open",
+  }[kind],
+});
+
+const onPage = (...cards: Card[]): Scene => ({ windows: everyday, closed: [], cards, shows: "" });
+
+const wrongCard = {
+  key: "offsite",
+  kind: "wrong" as const,
+  here: "Acme",
+  others: [
+    { id: "Freelance", name: "Freelance" },
+    { id: "Home", name: "Home" },
+  ],
+  to: "Freelance",
+  stays: false,
+};
+const movedCard: Card = { key: "offsite", kind: "moved", here: "Freelance" };
+const openCard: Card = { key: "offsite", kind: "open-already" };
+
 export const scenes: Record<string, Scene> = {
+  "question-wrong": asking("wrong"),
+  "question-moved": asking("moved"),
+  "question-saved": asking("rule-saved"),
+  "question-open": asking("open-already"),
+  "card-wrong": onPage(wrongCard),
+  "card-no-access": onPage({ ...wrongCard, stays: true }),
+  "card-moved": onPage(movedCard),
+  "card-saved": onPage({ key: "offsite", kind: "rule-saved", here: "Freelance" }),
+  "card-open": onPage(openCard),
+  "card-replaced": onPage(movedCard, openCard),
+  // The background code of this scene refuses this one.
+  "card-refused": onPage({ ...movedCard, key: "refused" }),
   tabs: { ...usual, closed: closedTabs(old), shows: "Closes today" },
   snooze: { ...usual, closed: closedTabs(old), press: ["Snooze"], shows: "Snooze until" },
   back: {

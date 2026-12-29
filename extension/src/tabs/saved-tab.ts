@@ -12,7 +12,7 @@ export const WhySchema = v.variant("kind", [
   v.object({ kind: v.literal("person") }),
   v.object({ kind: v.literal("quit") }),
   v.object({ kind: v.literal("unused"), ms: v.number() }),
-  v.object({ kind: v.literal("duplicate") }),
+  v.object({ kind: v.literal("duplicate"), closedUrl: v.optional(v.string()) }),
   /** The other profile's id, and its name then. */
   v.object({ kind: v.literal("moved"), to: v.string(), name: v.string() }),
 ]);
@@ -64,6 +64,22 @@ export const ArrivalSchema = v.object({
   at: v.number(),
 });
 
+const QuestionSchema = v.object({
+  kind: v.picklist(["wrong", "moved", "rule-saved", "open-already"]),
+  url: v.string(),
+  /** Chrome's id of the committed page, which survives changes to its address. */
+  documentId: v.optional(v.string()),
+  /** The address that was clicked. A "moved" question lacks it until its page has started. */
+  asked: v.optional(v.string()),
+  at: v.number(),
+  /** The profile "wrong" offers first. */
+  to: v.optional(v.string()),
+  /** The id of the rule that was saved. */
+  rule: v.optional(v.string()),
+  /** Its card has been on the page. */
+  shown: v.optional(v.boolean()),
+});
+
 export const OpenTabSchema = v.object({
   ...common,
   state: v.literal("open"),
@@ -76,17 +92,31 @@ export const OpenTabSchema = v.object({
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
   arrival: v.optional(ArrivalSchema),
+  waiting: v.optional(
+    v.object({
+      at: v.number(),
+      url: v.string(),
+      why: v.picklist(["text", "unknown"]),
+    }),
+  ),
+  question: v.optional(QuestionSchema),
   /** Another profile was asked to open it. */
   sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });
 
-export const ClosedTabSchema = v.object({
-  ...common,
-  state: v.literal("closed"),
-  closedAt: v.number(),
-  why: WhySchema,
-  reopening: v.optional(v.number()),
-});
+export const ClosedTabSchema = v.pipe(
+  v.object({
+    ...common,
+    state: v.literal("closed"),
+    closedAt: v.number(),
+    why: WhySchema,
+    reopening: v.optional(v.number()),
+  }),
+  v.transform((tab) => {
+    if (tab.why.kind !== "duplicate" || tab.why.closedUrl === undefined) return tab;
+    return { ...tab, url: tab.why.closedUrl, why: { kind: "duplicate" as const } };
+  }),
+);
 
 export const SnoozedTabSchema = v.object({
   ...common,

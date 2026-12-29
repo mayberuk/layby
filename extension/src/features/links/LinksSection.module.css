@@ -42,6 +42,14 @@
   font-weight: 650;
 }
 
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -80,4 +88,14 @@
 .why {
   flex: 1 1 320px;
   margin: 0;
+}
+
+.noCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
 }

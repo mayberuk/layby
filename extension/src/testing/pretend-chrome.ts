@@ -1,9 +1,11 @@
 import type { FromHelper, ToHelper } from "@layby/shared/protocol";
+import type { Answer, Card, CardAnswer } from "../tabs/messages";
 import { createAction } from "./action";
 import { createAlarms } from "./alarms";
 import { covered } from "./covered";
 import { createDatabase } from "./database";
 import { createHelper, type HelperInstall } from "./helper";
+import { createPermissions } from "./permissions";
 import { createRuntime, drawIcons } from "./runtime";
 import { createStorage } from "./storage";
 import { createTabs, type PretendTab } from "./tabs";
@@ -40,6 +42,20 @@ export type PretendChrome = {
     say(message: FromHelper): Promise<void>;
     end(): Promise<void>;
   };
+  update(): Promise<void>;
+  pageAccess(on: boolean): void;
+  refusePageAccess(on: boolean): void;
+  /**
+   * One result per frame. Null skips a frame, undefined means the script returned no value, and
+   * "hung" is a page that never answers.
+   */
+  frames(tabId: number, results: (boolean | null | undefined)[] | "hung"): void;
+  /** The text on the toolbar icon while this tab is in front, or where a tab has none of its own. */
+  badge(tabId?: number): string;
+  cards(): { tabId: number; card: Card }[];
+  cardOn(tabId: number): Card | undefined;
+  sendFrom(tabId: number, message: unknown): Promise<unknown>;
+  answerCard(tabId: number, answer: CardAnswer): Promise<Answer>;
   tabs(): {
     tabId: number;
     windowId: number;
@@ -54,6 +70,7 @@ export type PretendChrome = {
     openWindow(urls: string[]): Promise<number>;
     go(tabId: number): Promise<void>;
     navigate(tabId: number, url: string, title?: string): Promise<void>;
+    rewrite(tabId: number, url: string): Promise<void>;
     move(tabId: number, index: number): Promise<void>;
     close(tabId: number): Promise<void>;
     closeWindow(windowId: number): Promise<void>;
@@ -111,12 +128,14 @@ export function pretendChrome(
   let clock = start.now ?? DEFAULT_NOW;
   const now = () => clock;
   const wire = createWire();
-  const tabs = createTabs(wire, now, start.windows ?? [[{ url: "chrome://newtab/" }]]);
+  const permissions = createPermissions(wire);
+  const windows = start.windows ?? [[{ url: "chrome://newtab/" }]];
+  const tabs = createTabs(wire, now, windows, permissions.has);
   const alarms = createAlarms(wire, now);
   const local = createStorage(wire);
   const session = createStorage(wire);
   const runtime = createRuntime(wire);
-  const action = createAction(wire);
+  const action = createAction(wire, tabs.url);
   const helper = createHelper(wire, runtime.duringError);
   const timeouts = createTimeouts(now);
   let background: "never started" | "running" | "stopped" | "after restart" = "never started";
@@ -137,6 +156,8 @@ export function pretendChrome(
         Object.assign(runtime.api, { connectNative: helper.connectNative }),
       ),
       webNavigation: covered("chrome.webNavigation", tabs.navigationApi),
+      permissions: covered("chrome.permissions", permissions.api),
+      scripting: covered("chrome.scripting", tabs.scriptingApi),
       action: covered("chrome.action", action.actionApi),
       commands: covered("chrome.commands", action.commandsApi),
       storage: covered("chrome.storage", {
@@ -181,7 +202,9 @@ export function pretendChrome(
       const before = background;
       if (wire.isStopped()) wire.begin();
       background = "running";
-      if (before === "never started") runtime.onInstalled.emit({ reason: "install" });
+      if (before === "never started" && !local.has("settings")) {
+        runtime.onInstalled.emit({ reason: "install" });
+      }
       if (before === "after restart") runtime.onStartup.emit();
       // Before the code runs, as in Chrome, so a listener added after an `await` misses them.
       for (let late = alarms.due(clock); late; late = alarms.due(clock)) alarms.fire(late);
@@ -219,12 +242,28 @@ export function pretendChrome(
       say: (message) => byHand(() => helper.say(message)),
       end: () => byHand(() => helper.end()),
     },
+    update: () => byHand(() => runtime.onInstalled.emit({ reason: "update" })),
+    pageAccess: permissions.set,
+    refusePageAccess: permissions.refuse,
+    frames: tabs.frames,
+    badge: action.badge,
+    cards: tabs.cards,
+    cardOn: tabs.cardOn,
+    sendFrom: (tabId, message) => runtime.sendFrom(tabId, tabs.url(tabId), message),
+    async answerCard(tabId, answer) {
+      const card = tabs.cardOn(tabId);
+      if (!card) throw new Error(`Tab ${tabId} has no card to answer.`);
+      const result = await chrome.sendFrom(tabId, { do: "card", key: card.key, answer });
+      await wire.settle();
+      return result as Answer;
+    },
     tabs: tabs.list,
     person: {
       open: (url, how) => byHand(() => tabs.person.open(url, how)),
       openWindow: (urls) => byHand(() => tabs.person.openWindow(urls)),
       go: (tabId) => byHand(() => tabs.person.go(tabId)),
       navigate: (tabId, url, title) => byHand(() => tabs.person.navigate(tabId, url, title)),
+      rewrite: (tabId, url) => byHand(() => tabs.person.rewrite(tabId, url)),
       move: (tabId, index) => byHand(() => tabs.person.move(tabId, index)),
       close: (tabId) => byHand(() => tabs.person.close(tabId)),
       closeWindow: (windowId) => byHand(() => tabs.person.closeWindow(windowId)),

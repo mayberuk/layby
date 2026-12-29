@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { refusal } from "./tabs";
 
 const WISH = "popupView";
 const COMING = "comingBack";
@@ -14,12 +15,40 @@ export async function rememberComingBack(keys: string[]): Promise<void> {
   await chrome.storage.local.set({ [COMING]: keys });
 }
 
-export async function markToolbar(on: boolean): Promise<void> {
-  if (on) {
-    await chrome.action.setBadgeBackgroundColor({ color: "#0c0a08" });
-    await chrome.action.setBadgeTextColor({ color: "#e4f222" });
+async function colourBadge(): Promise<void> {
+  await chrome.action.setBadgeBackgroundColor({ color: "#0c0a08" });
+  await chrome.action.setBadgeTextColor({ color: "#e4f222" });
+}
+
+type Badge = { snoozeDot: boolean; waitingCount: number };
+
+async function updateBadge(change: Partial<Badge>): Promise<void> {
+  await chrome.storage.session.set<Badge>(change);
+  const { snoozeDot, waitingCount } = await chrome.storage.session.get<Partial<Badge>>([
+    "snoozeDot",
+    "waitingCount",
+  ]);
+  const text = waitingCount ? String(waitingCount) : snoozeDot ? "•" : "";
+  if (text) await colourBadge();
+  await chrome.action.setBadgeText({ text });
+}
+
+export function markToolbar(on: boolean): Promise<void> {
+  return updateBadge({ snoozeDot: on });
+}
+
+export function markWaiting(count: number): Promise<void> {
+  return updateBadge({ waitingCount: count });
+}
+
+export async function markTab(tabId: number, on: boolean): Promise<void> {
+  try {
+    if (on) await colourBadge();
+    // Omitting text restores the shared badge. An empty string would hide it.
+    await chrome.action.setBadgeText(on ? { tabId, text: "•" } : { tabId });
+  } catch (error) {
+    if (refusal(error) !== "gone") throw error;
   }
-  await chrome.action.setBadgeText({ text: on ? "•" : "" });
 }
 
 export function onSnoozeKey(listener: () => void): void {

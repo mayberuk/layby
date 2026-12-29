@@ -1,0 +1,82 @@
+.list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.list > li {
+  border-bottom: 1px solid var(--line);
+}
+
+/* The Rules page's columns, after one for the tick. */
+.row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 16px minmax(0, 0.85fr) 52px;
+  gap: 16px;
+  align-items: center;
+  min-height: 50px;
+  padding: 14px 8px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row > svg {
+  color: var(--muted);
+}
+
+.row input,
+.links input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-text);
+}
+
+.count {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 24px;
+  margin-top: 28px;
+  cursor: pointer;
+}
+
+.go {
+  display: flex;
+  margin-top: 26px;
+}
+
+@media (max-width: 820px) {
+  .row {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .row > svg {
+    display: none;
+  }
+
+  .row > :nth-child(4) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .count {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

@@ -1,31 +1,66 @@
 import { chromium, type Page } from "@playwright/test";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, loaded, test } from "./extension.ts";
+import { expect, loaded, test as base } from "./extension.ts";
 
 const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-const page = (name: string, body = "") => `data:text/html,<title>${name}</title>${body}`;
-const [ACME, BIRCH] = [page("Acme"), page("Birch")];
+const [ACME, BIRCH] = ["https://acme.example/", "https://birch.example/"];
 /** Asks "Leave site?" once something is typed in it. */
-const FORM = page(
-  "Form",
-  "<input autofocus><script>onbeforeunload = (event) => event.preventDefault()</script>",
-);
+const FORM = "https://form.example/";
 /** Plays a tone too quiet to hear, but not silence, which Chrome doesn't count as playing. */
-const TONE = page(
-  "Tone",
-  `<button>Play</button><script>onclick = () => {
+const TONE = "https://tone.example/";
+const BODIES: Record<string, string> = {
+  [FORM]: "<input autofocus><script>onbeforeunload = (event) => event.preventDefault()</script>",
+  [TONE]: `<button>Play</button><script>onclick = () => {
     const sound = new AudioContext();
     const tone = new OscillatorNode(sound);
     tone.connect(new GainNode(sound, { gain: 0.01 })).connect(sound.destination);
     tone.start();
-  }</script>`.replaceAll(/\s+/g, " "),
-);
+  }</script>`,
+};
 
-type Row = { url: string; state: string; why?: { kind: string; ms?: number } };
+/** Layby closes a page by itself only when it has access to look into it. No test can press Allow. */
+const test = base.extend<{ withSound: boolean }>({
+  withSound: [false, { option: true }],
+  context: async ({ withSound }, use) => {
+    const folder = await mkdtemp(join(tmpdir(), "layby-"));
+    try {
+      await cp(build, folder, { recursive: true });
+      const file = join(folder, "manifest.json");
+      const { optional_host_permissions: websites, ...manifest } = JSON.parse(
+        await readFile(file, "utf8"),
+      ) as Record<string, unknown>;
+      await writeFile(file, JSON.stringify({ ...manifest, host_permissions: websites }));
+      const context = await chromium.launchPersistentContext("", {
+        channel: "chromium",
+        // Playwright mutes Chromium, and then no tab is ever audible.
+        ignoreDefaultArgs: withSound ? ["--mute-audio"] : [],
+        args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`],
+      });
+      await context.route("https://*.example/", (route) => {
+        const body = BODIES[route.request().url()] ?? "";
+        return route.fulfill({ contentType: "text/html", body: `<!doctype html>${body}` });
+      });
+      await use(context);
+      await context.close();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+});
+
+type Row = {
+  url: string;
+  state: string;
+  why?: { kind: string; ms?: number };
+  waiting?: { why: string };
+};
 
 /** The saved records of the made-up pages. */
 async function records(panel: Page): Promise<Row[]> {
@@ -44,23 +79,41 @@ async function records(panel: Page): Promise<Row[]> {
       db.close();
     }
   });
-  return rows.filter(({ url }) => url.startsWith("data:"));
+  return rows.filter(({ url }) => url.startsWith("https:"));
 }
 
 const listed = async (panel: Page) =>
   Object.fromEntries(
-    (await records(panel)).map(({ url, state, why }) => [url, why ? [state, why] : state]),
+    (await records(panel)).map(({ url, state, why, waiting }) => [
+      url,
+      why ? [state, why] : waiting ? `waits: ${waiting.why}` : state,
+    ]),
   );
 
+/** Brings the panel to the front, and has Layby record that it is. */
+async function returnTo(panel: Page): Promise<void> {
+  await panel.bringToFront();
+  await expect
+    .poll(() => panel.evaluate(async () => (await chrome.tabs.getCurrent())?.active))
+    .toBe(true);
+  await panel.evaluate(() => chrome.runtime.sendMessage({ do: "look" }));
+}
+
 /** Opens these pages behind the panel, and waits until each has a record. */
-async function openAll(panel: Page, urls: string[]): Promise<void> {
+async function openAll(panel: Page, urls: string[]): Promise<Page[]> {
+  const pages: Page[] = [];
   for (const url of urls) {
-    await panel.evaluate((wanted) => chrome.tabs.create({ url: wanted, active: false }), url);
+    // A tab that Layby's own page opens starts loading before the made-up websites can answer it.
+    const page = await panel.context().newPage();
+    await page.goto(url);
+    pages.push(page);
   }
   await loaded(panel);
+  await returnTo(panel);
   await expect
     .poll(() => listed(panel))
     .toEqual(Object.fromEntries(urls.map((url) => [url, "open"])));
+  return pages;
 }
 
 /** Makes Layby and every wait 30 days old, and these pages unused for that many days. */
@@ -126,64 +179,56 @@ test(
   },
 );
 
-test("a page with typed text closes without a question, and the same tab stays in front", async ({
-  context,
-  panel,
-}) => {
-  await openAll(panel, [FORM]);
-  const form = context.pages().find((each) => each.url().includes("Form"))!;
-  // Real typing, because Chrome only lets a page ask once the person has touched it.
-  await form.bringToFront();
-  await form.locator("input").pressSequentially("half a thought");
-  const questions: string[] = [];
-  form.on("dialog", (dialog) => {
-    questions.push(dialog.type());
-    void dialog.accept();
-  });
-  await panel.bringToFront();
-  await expect
-    .poll(() => panel.evaluate(async () => (await chrome.tabs.getCurrent())?.active))
-    .toBe(true);
-  // Until this is recorded, the form is still the tab in front.
-  await panel.evaluate(() => chrome.runtime.sendMessage({ do: "look" }));
-
-  await watchFront(panel);
-  await backdate(panel, [FORM], 4);
-  await fireTimer(panel);
-  await expect.poll(() => listed(panel)).toEqual({ [FORM]: ["closed", unused] });
-  expect(questions).toEqual([]);
-  expect(await cameToFront(panel)).toEqual([]);
-});
-
-const withSound = test.extend({
-  context: async ({}, use) => {
-    const context = await chromium.launchPersistentContext("", {
-      channel: "chromium",
-      // Playwright mutes Chromium, and then no tab is ever audible.
-      ignoreDefaultArgs: ["--mute-audio"],
-      args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
+for (const { left, what, expected } of [
+  { left: "half a thought", what: "still has typed text stays open", expected: "waits: text" },
+  { left: "", what: "had typed text, now deleted, closes", expected: ["closed", unused] },
+]) {
+  test(`a page that ${what} without a question, and the same tab stays in front`, async ({
+    context,
+    panel,
+  }) => {
+    const [form] = (await openAll(panel, [FORM])) as [Page];
+    // Real typing, because Chrome only lets a page ask once the person has touched it.
+    await form.bringToFront();
+    await form.locator("input").pressSequentially("half a thought");
+    await form.locator("input").fill(left);
+    const questions: string[] = [];
+    form.on("dialog", (dialog) => {
+      questions.push(dialog.type());
+      void dialog.accept();
     });
-    await use(context);
-    await context.close();
-  },
-});
+    await returnTo(panel);
 
-withSound("a tab that is playing stays open", async ({ context, panel }) => {
-  await openAll(panel, [TONE, BIRCH]);
-  const tone = context.pages().find((each) => each.url().includes("Tone"))!;
-  await tone.bringToFront();
-  await tone.getByRole("button").click();
-  await panel.bringToFront();
-  await expect
-    .poll(() =>
-      panel.evaluate(async () =>
-        (await chrome.tabs.query({ audible: true })).map(({ title }) => title),
-      ),
-    )
-    .toEqual(["Tone"]);
-  await panel.evaluate(() => chrome.runtime.sendMessage({ do: "look" }));
+    await watchFront(panel);
+    await backdate(panel, [FORM], 4);
+    await fireTimer(panel);
+    await expect.poll(() => listed(panel)).toEqual({ [FORM]: expected });
+    expect(questions).toEqual([]);
+    expect(await cameToFront(panel)).toEqual([]);
+    expect(context.pages().includes(form)).toBe(left !== "");
+    if (left !== "") await expect(form.locator("input")).toHaveValue(left);
+  });
+}
 
-  await backdate(panel, [TONE, BIRCH], 4);
-  await fireTimer(panel);
-  await expect.poll(() => listed(panel)).toEqual({ [TONE]: "open", [BIRCH]: ["closed", unused] });
+test.describe("with sound", () => {
+  test.use({ withSound: true });
+
+  test("a tab that is playing stays open", async ({ panel }) => {
+    const [tone] = (await openAll(panel, [TONE, BIRCH])) as [Page, Page];
+    await tone.bringToFront();
+    await tone.getByRole("button").click();
+    await panel.bringToFront();
+    await expect
+      .poll(() =>
+        panel.evaluate(async () =>
+          (await chrome.tabs.query({ audible: true })).map(({ url }) => url),
+        ),
+      )
+      .toEqual([TONE]);
+    await panel.evaluate(() => chrome.runtime.sendMessage({ do: "look" }));
+
+    await backdate(panel, [TONE, BIRCH], 4);
+    await fireTimer(panel);
+    await expect.poll(() => listed(panel)).toEqual({ [TONE]: "open", [BIRCH]: ["closed", unused] });
+  });
 });

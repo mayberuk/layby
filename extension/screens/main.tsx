@@ -3,9 +3,12 @@ import { createRoot } from "react-dom/client";
 import { saveProfiles } from "../src/chrome/session";
 import { saveSettings } from "../src/chrome/settings";
 import { openStore } from "../src/chrome/store";
+import { mountCard } from "../src/entrypoints/card/mount";
 import { Popup } from "../src/entrypoints/popup/Popup";
 import { RulesPage } from "../src/entrypoints/rules/RulesPage";
 import { features } from "../src/features";
+import type { Feature } from "../src/tabs/feature";
+import type { Card } from "../src/tabs/messages";
 import { startBackground } from "../src/tabs/start";
 import { pretendChrome } from "../src/testing/pretend-chrome";
 import "../src/ui/base.css";
@@ -14,9 +17,9 @@ import { NOW, type Scene, scenes } from "./scenes";
 const root = createRoot(document.getElementById("root")!);
 const [name = "", theme] = location.pathname.split("/").filter(Boolean);
 
-function setTheme(isDark: boolean): void {
+function setTheme(isDark: boolean, sheets: StyleSheetList = document.styleSheets): void {
   document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  const rules = [...sheets].flatMap((sheet) => [...sheet.cssRules]);
   // Rules found inside others are added to the end, so they're visited too.
   for (const rule of rules) {
     if (rule instanceof CSSGroupingRule) rules.push(...rule.cssRules);
@@ -49,7 +52,51 @@ function typeInto(input: HTMLInputElement, text: string): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Keeps each answer a card sends where the browser tests can read it. */
+const cardAnswers: Feature = {
+  name: "card-answers",
+  direct(_keeper, message) {
+    const sent = (document.body.dataset.sent ?? "") + JSON.stringify(message);
+    document.body.dataset.sent = sent;
+    return Promise.resolve(
+      "key" in message && message.key === "refused"
+        ? { ok: false, problem: "refused" }
+        : { ok: true, undo: null },
+    );
+  },
+};
+
+/** A made-up page someone is typing in when the card arrives. */
+async function playOnPage(cards: Card[]): Promise<void> {
+  // The pretend Chrome holds long timeouts back, and the card's countdown has to run on the page's.
+  const timers = {
+    setTimeout: window.setTimeout.bind(window),
+    clearTimeout: window.clearTimeout.bind(window),
+  };
+  const realNow = Date.now;
+  const pretend = pretendChrome({ now: NOW, windows: [[{ url: "https://docs.example.com" }]] });
+  await pretend.start(() => startBackground([cardAnswers]));
+  await pretend.settle();
+  Object.assign(window, timers);
+  Date.now = realNow;
+  setTheme(theme === "dark");
+  document.body.style.cssText =
+    "background: var(--surface); padding: 48px; min-height: 100vh; box-sizing: border-box";
+  root.render(
+    <main>
+      <h1>Offsite ideas</h1>
+      <p>docs.example.com/offsite</p>
+      <textarea aria-label="Notes" rows={4} cols={40} />
+    </main>,
+  );
+  (await until(() => document.querySelector("textarea"))).focus();
+  for (const card of cards) setTheme(theme === "dark", mountCard(card, "open").styleSheets);
+  await document.fonts.ready;
+  document.documentElement.dataset.scene = name;
+}
+
 async function play(scene: Scene): Promise<void> {
+  if (scene.cards) return playOnPage(scene.cards);
   // Frames on "/" share an origin, so each scene needs channel names of its own.
   const Channel = BroadcastChannel;
   globalThis.BroadcastChannel = class extends Channel {

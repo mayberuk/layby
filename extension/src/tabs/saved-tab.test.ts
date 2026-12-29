@@ -48,6 +48,8 @@ const open = {
   leaving: { to: "closed", why: { kind: "unused", ms: 100 }, closedAt: 30 },
   moving: true,
   notBefore: 35,
+  waiting: { ...address, at: 36, why: "text" },
+  question: { ...address, at: 37, kind: "wrong", to: "home", rule: "orders", shown: true },
 } as const;
 const closed = {
   state: "closed",
@@ -70,6 +72,13 @@ test.each(fullRecords)("reads a full $state record unchanged", (raw) => {
   expect(raw).toStrictEqual(original);
 });
 
+test.each(["moved", "rule-saved", "open-already"])("reads a minimal %s question", (kind) => {
+  const waiting = { ...address, at: 36, why: "unknown" };
+  const question = { ...address, kind, at: 37 };
+  const raw = { ...full, ...open, waiting, question };
+  expect(readSavedTab(raw)).toStrictEqual(structuredClone(raw));
+});
+
 const openDefaults = { leaving: null, moving: false, notBefore: null };
 
 test.each([
@@ -86,6 +95,8 @@ test.each([
 });
 
 test.each([
+  ["invalid waiting reason", { ...full, ...open, waiting: { ...open.waiting, why: "none" } }],
+  ["unrecognised question", { ...full, ...open, question: { ...open.question, kind: "link" } }],
   ["version 0", { ...full, ...open, version: 0 }],
   ["version 2", { ...full, ...open, version: 2 }],
   ["version 1 as a string", { ...full, ...open, version: "1" }],

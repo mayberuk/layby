@@ -1,7 +1,8 @@
 import { newShared, readRules, type Rule } from "@layby/shared";
 import { describe, expect, test } from "vite-plus/test";
 import type { HelperState } from "../../chrome/session";
-import { decide } from "./decide";
+import type { ClosedTab } from "../../tabs/saved-tab";
+import { decide, type Fate, type Given, lastSentTo } from "./decide";
 
 const HOME = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
 const FREELANCE = "b1a62452-89df-4450-843c-4e4f82a57864";
@@ -28,68 +29,194 @@ const link = {
   title: "Birch",
   asked: "https://acme.example/report",
 };
-const decided = (rules: Rule[], helper: HelperState = "here") =>
-  decide(link, readRules({ ...newShared(), rules }, true), { helper, others });
+const LANDED = link.url;
+const CLICKED = link.asked;
+const tab = (key: string, url: string, lastUsed = 0) => ({ key, url, lastUsed });
+
+const leave: Fate = { do: "leave" };
+const send = (to: string): Fate => ({ do: "send", to });
+const go = (key: string) => ({ do: "go", key }) as const;
+const ask = (to = FREELANCE): Fate => ({ do: "ask", to });
+
+const decided = (rules: Rule[], given: Partial<Given> = {}, helper: HelperState = "here") =>
+  decide(link, {
+    rules: readRules({ ...newShared(), rules }, true),
+    view: { helper, others },
+    me: HERE,
+    open: [],
+    lastSent: null,
+    isStarting: false,
+    ...given,
+  });
 
 describe("a link from another app", () => {
-  test.each<[string, Rule[], string | null]>([
-    ["goes where a rule for its page says", [rule("birch.example", { profile: HOME })], HOME],
+  test.each<[string, Rule[], Fate]>([
+    ["goes where a rule for its page says", [rule("birch.example", { profile: HOME })], send(HOME)],
     [
       "goes where a rule for the clicked address says",
       [rule("acme.example", { profile: HOME })],
-      HOME,
+      send(HOME),
     ],
     [
       "goes by its page before the clicked address",
       [rule("acme.example", { profile: FREELANCE }), rule("birch.example", { profile: HOME })],
-      HOME,
+      send(HOME),
     ],
     [
       "stays when its page belongs here, whatever the clicked address says",
       [rule("acme.example", { profile: HOME }), rule("birch.example", { profile: HERE })],
-      null,
+      leave,
     ],
     [
       "goes where the higher of two rules says",
       [rule("birch.example", { profile: FREELANCE }), rule("birch.example", { profile: HOME })],
-      FREELANCE,
+      send(FREELANCE),
     ],
     [
       "goes where a lower rule says when the higher one names no profile",
       [rule("birch.example", { pin: true }), rule("birch.example", { profile: HOME })],
-      HOME,
+      send(HOME),
     ],
-    ["stays when no rule matches", [rule("cedar.example", { profile: HOME })], null],
-    ["stays when its rule names this profile", [rule("birch.example", { profile: HERE })], null],
+    ["stays when its rule names this profile", [rule("birch.example", { profile: HERE })], leave],
+    ["is asked about when no rule matches", [rule("cedar.example", { profile: HOME })], ask()],
     [
-      "stays when its rule names a profile that's gone",
+      "is asked about when its rule names a profile that's gone",
       [rule("birch.example", { profile: GONE }), rule("birch.example", { profile: HOME })],
-      null,
+      ask(),
     ],
     [
-      "stays when only a tab rule names a profile",
+      "is asked about when only a tab rule names a profile",
       [rule("birch.example", { profile: HOME }, "tab")],
-      null,
+      ask(),
     ],
-    ["stays when only a rule for its title matches", [titled("title", "birch")], null],
-    ["stays when only a regex for its title matches", [titled("title-regex", "^Birch$")], null],
+    ["is asked about when only a rule for its title matches", [titled("title", "birch")], ask()],
+    [
+      "is asked about when only a regex for its title matches",
+      [titled("title-regex", "^Birch$")],
+      ask(),
+    ],
     [
       "goes where a lower rule says when the higher one looks at the title",
       [titled("title", "birch"), rule("birch.example", { profile: FREELANCE })],
-      FREELANCE,
+      send(FREELANCE),
     ],
-  ])("%s", (_, rules, to) => {
-    expect(decided(rules)).toBe(to);
+  ])("%s", (_, rules, fate) => {
+    expect(decided(rules)).toEqual(fate);
   });
 
-  test.each<HelperState>([
+  const toHome = [rule("birch.example", { profile: HOME })];
+  const toHere = [rule("birch.example", { profile: HERE })];
+
+  test.each<[string, Rule[], Partial<Given>, Fate]>([
+    [
+      "goes to a tab with the landing page and keeps the clicked address",
+      [],
+      { open: [tab("a", LANDED)] },
+      { ...go("a"), closedUrl: CLICKED },
+    ],
+    ["goes to a tab with the clicked address", [], { open: [tab("a", CLICKED)] }, go("a")],
+    [
+      "goes to the page it led to before the clicked address",
+      [],
+      { open: [tab("a", CLICKED, 9), tab("b", LANDED, 1)] },
+      go("b"),
+    ],
+    [
+      "goes to the one used last of two",
+      [],
+      { open: [tab("a", LANDED, 1), tab("b", LANDED, 9), tab("c", LANDED, 5)] },
+      { ...go("b"), closedUrl: CLICKED },
+    ],
+    [
+      "isn't already open when only the part after ? differs",
+      [],
+      { open: [tab("a", `${LANDED}?page=2`)] },
+      ask(),
+    ],
+    [
+      "is sent by its rule even when it's open here",
+      toHome,
+      { open: [tab("a", LANDED)] },
+      send(HOME),
+    ],
+    [
+      "goes to its open tab when its rule names this profile",
+      toHere,
+      { open: [tab("a", LANDED)] },
+      { ...go("a"), closedUrl: CLICKED },
+    ],
+    [
+      "goes to its open tab just after Chrome starts",
+      [],
+      { open: [tab("a", LANDED)], isStarting: true },
+      { ...go("a"), closedUrl: CLICKED },
+    ],
+    ["is sent by its rule just after Chrome starts", toHome, { isStarting: true }, send(HOME)],
+    ["isn't asked about just after Chrome starts", [], { isStarting: true }, leave],
+    ["is offered the profile its site last went to", [], { lastSent: HOME }, ask(HOME)],
+    ["is offered the first profile when that one is gone", [], { lastSent: GONE }, ask(FREELANCE)],
+    [
+      "isn't asked about without another profile",
+      [],
+      { view: { helper: "here", others: [] } },
+      leave,
+    ],
+    ["isn't kept here by a rule while this profile has no id", [], { me: undefined }, ask()],
+  ])("%s", (_, rules, given, fate) => {
+    expect(decided(rules, given)).toEqual(fate);
+  });
+
+  const away: HelperState[] = [
     "connecting",
     "not-installed",
     "not-allowed",
     "stopped",
     "old-helper",
     "old-layby",
-  ])("stays while the helper is %s", (helper) => {
-    expect(decided([rule("birch.example", { profile: HOME })], helper)).toBeNull();
+  ];
+  test.each(away)("with the helper %s, stays without a question", (helper) => {
+    expect(decided(toHome, {}, helper)).toEqual(leave);
+    expect(decided([], {}, helper)).toEqual(leave);
+  });
+  test.each(away)("with the helper %s, still goes to its open tab", (helper) => {
+    expect(decided(toHome, { open: [tab("a", LANDED)] }, helper)).toEqual({
+      ...go("a"),
+      closedUrl: CLICKED,
+    });
+  });
+});
+
+describe("where a site last went", () => {
+  const closed = (url: string, why: ClosedTab["why"]) => ({ url, why }) as ClosedTab;
+  const to = (id: string) => ({ kind: "moved", to: id, name: "" }) as const;
+
+  test.each<[string, ClosedTab[], string | null]>([
+    [
+      "is where its newest tab was moved",
+      [
+        closed("https://birch.example/new", to(HOME)),
+        closed("https://birch.example/", to(FREELANCE)),
+      ],
+      HOME,
+    ],
+    [
+      "passes over tabs that closed another way",
+      [closed(LANDED, { kind: "person" }), closed("https://birch.example/", to(FREELANCE))],
+      FREELANCE,
+    ],
+    [
+      "passes over profiles that are gone",
+      [closed(LANDED, to(GONE)), closed("https://birch.example/", to(FREELANCE))],
+      FREELANCE,
+    ],
+    ["is the same on another port", [closed("https://birch.example:8443/", to(HOME))], HOME],
+    [
+      "isn't where another part of the site went",
+      [closed("https://docs.birch.example/", to(HOME))],
+      null,
+    ],
+    ["is nowhere when nothing was moved", [closed(LANDED, { kind: "duplicate" })], null],
+  ])("%s", (_, tabs, expected) => {
+    expect(lastSentTo(LANDED, tabs, others)).toBe(expected);
   });
 });

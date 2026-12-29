@@ -9,17 +9,31 @@ function rgba(color: string): number[] {
 }
 
 /** The toolbar button and the keyboard shortcuts. */
-export function createAction(wire: Wire) {
+export function createAction(wire: Wire, checkTab: (tabId: number) => void) {
+  const marks = new Map<number, string>();
   const badge = { text: "", background: [0, 0, 0, 0], color: [0, 0, 0, 0] };
   const onCommand = createEvent<[string]>(wire);
 
   return {
     command: (name: string) => onCommand.emit(name),
+    badge: (tabId?: number) => marks.get(tabId ?? -1) ?? badge.text,
     commandsApi: { onCommand: onCommand.api },
     actionApi: {
-      setBadgeText: ({ text }: { text: string }) =>
-        wire.request("action.setBadgeText", () => void (badge.text = text)),
-      getBadgeText: () => wire.request("action.getBadgeText", () => badge.text),
+      setBadgeText: ({ text, tabId }: { text?: string; tabId?: number }) =>
+        wire.request("action.setBadgeText", () => {
+          if (tabId === undefined) badge.text = text ?? "";
+          else {
+            checkTab(tabId);
+            if (text === undefined) marks.delete(tabId);
+            else marks.set(tabId, text);
+          }
+        }),
+      getBadgeText: ({ tabId }: { tabId?: number }) =>
+        wire.request("action.getBadgeText", () => {
+          if (tabId === undefined) return badge.text;
+          checkTab(tabId);
+          return marks.get(tabId) ?? badge.text;
+        }),
       setBadgeBackgroundColor: ({ color }: { color: string }) =>
         wire.request("action.setBadgeBackgroundColor", () => {
           badge.background = rgba(color);

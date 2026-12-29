@@ -13,6 +13,17 @@ export async function rememberSession(): Promise<void> {
   await chrome.storage.session.set({ session: true });
 }
 
+const STARTED = "startedAt";
+
+/** When Chrome started or Layby reloaded, as noted by the first call since. */
+export async function startedAt(now: number): Promise<number> {
+  const { [STARTED]: kept } = await chrome.storage.session.get(STARTED);
+  const read = v.safeParse(v.number(), kept);
+  if (read.success) return read.output;
+  await chrome.storage.session.set({ [STARTED]: now });
+  return now;
+}
+
 const DRAG = "drag";
 
 /** Chrome's ids of groups the person dragged, which the saved order hasn't followed yet. */
