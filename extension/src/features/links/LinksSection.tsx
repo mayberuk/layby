@@ -206,12 +206,13 @@ export function LinksSection(props: {
             <h3 id={explanationTitle} className={css.boxTitle}>
               Chrome will ask about all your websites
             </h3>
-            <span>Its words: “Read and change all your data on all websites”</span>
+            <span>Chrome will say: “Read and change all your data on all websites”</span>
             <ul className={css.facts}>
-              <li>For a small card on a link you just opened</li>
+              <li>For a small card on a link you just opened from another app</li>
               <li>Also checks for typed text before closing a tab, without saving it</li>
               <li>Nothing leaves your computer</li>
-              <li>Without it, questions show on Layby’s icon</li>
+              <li>Without it, unused tabs don’t close by themselves</li>
+              <li>Without it, questions about links show on Layby’s icon</li>
             </ul>
             <div className={css.row}>
               <Button main onClick={continueToChrome}>
