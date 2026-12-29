@@ -12,13 +12,15 @@ import {
 import { ask } from "../../chrome/messages";
 import { saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
-import { unloadTab } from "../../chrome/tabs";
+import { currentWindowId, unloadTab } from "../../chrome/tabs";
 import background from "../../entrypoints/background";
 import type { SavedTab } from "../../tabs/saved-tab";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
 const MINUTE = 60_000;
+/** Layby asks nothing for this long after Chrome starts. */
+const STARTING = 10_000;
 const ACME = "https://acme.example/report";
 const BIRCH = "https://birch.example/";
 const CEDAR = "https://cedar.example/signed-in";
@@ -102,6 +104,11 @@ async function connect(how: Parameters<typeof begin>[0] = {}, others = [home]): 
   await begin(how);
   await welcome(others);
 }
+/** The same, once Chrome has been running long enough for Layby to ask. */
+async function connectEarlier(...how: Parameters<typeof connect>): Promise<void> {
+  await connect(...how);
+  await pretend.tick(STARTING);
+}
 
 type Message<Type extends ToHelper["type"]> = Extract<ToHelper, { type: Type }>;
 const said = <Type extends ToHelper["type"]>(type: Type) =>
@@ -117,14 +124,15 @@ const recordOf = async (url: string) => (await open()).find((tab) => tab.url ===
 /** What the records say about every tab with this address, open or closed. */
 async function records(url: string) {
   const all = [...(await open()), ...(await closed())].filter((tab) => tab.url === url);
-  return all.map((tab) =>
-    tab.state === "open"
-      ? { state: tab.state, fromApp: tab.fromApp, arrival: tab.arrival, sending: tab.sending }
-      : { state: tab.state, why: tab.state === "closed" ? tab.why : undefined },
-  );
+  return all.map((tab) => {
+    if (tab.state !== "open") return { state: tab.state, why: "why" in tab ? tab.why : undefined };
+    const { state, fromApp, arrival, sending, question } = tab;
+    return { state, fromApp, arrival, sending, question };
+  });
 }
 const left = { state: "open", fromApp: true, arrival: undefined, sending: undefined };
 const moved = { state: "closed", why: { kind: "moved", to: HOME, name: "Home" } };
+const duplicate = { state: "closed", why: { kind: "duplicate" } };
 
 /** Makes Layby look at its tabs again. */
 async function lookAgain(): Promise<void> {
@@ -316,6 +324,327 @@ describe("a page the person opened in Chrome never moves", () => {
     expect(urls()).toEqual([BIRCH, ACME]);
     expect((await recordOf(ACME))?.fromApp).toBe(false);
   });
+});
+
+describe("a link no rule names a profile for", () => {
+  const wrong = (url: string, at: number, to = HOME, asked = url) => ({
+    kind: "wrong",
+    url,
+    asked,
+    at,
+    to,
+  });
+
+  test("stays, and is asked about once Chrome has run for 10 seconds", async () => {
+    await connect({ rules: [] });
+    await pretend.tick(STARTING - 1);
+    await pretend.person.fromApp(ACME);
+    await pretend.tick(1);
+    await pretend.person.fromApp(CEDAR);
+    expect(await records(ACME)).toEqual([left]);
+    expect(await records(CEDAR)).toEqual([{ ...left, question: wrong(CEDAR, NOON + STARTING) }]);
+    expect(urls()).toEqual([BIRCH, ACME, CEDAR]);
+    expect(said("open")).toEqual([]);
+  });
+
+  test("is asked about although Layby's code has just started", async () => {
+    await connectEarlier({ rules: [] });
+    pretend.stop();
+    await start();
+    await welcome();
+    await pretend.person.fromApp(ACME);
+    expect(await records(ACME)).toEqual([{ ...left, question: wrong(ACME, NOON + STARTING) }]);
+  });
+
+  test("isn't asked about when Chrome starts again, for 10 seconds", async () => {
+    await connectEarlier({ rules: [] });
+    pretend.quit();
+    await pretend.restart({ restore: true });
+    await start();
+    await welcome();
+    await pretend.person.fromApp(ACME);
+    expect(await records(ACME)).toEqual([left]);
+  });
+
+  test("keeps the clicked address and the page it led to", async () => {
+    await connectEarlier({ rules: [] });
+    await pretend.person.fromApp(ACME, { leadsTo: CEDAR });
+    expect(await records(CEDAR)).toEqual([
+      { ...left, question: wrong(CEDAR, NOON + STARTING, HOME, ACME) },
+    ]);
+  });
+
+  test("offers the profile its site last went to", async () => {
+    await connectEarlier({}, [freelance, home]);
+    await pretend.person.fromApp(ACME);
+    await answer("done");
+    await ask({ do: "edit", edit: { type: "delete-rule", id: acmeGoesHome.id } });
+    await pretend.person.fromApp("https://acme.example/invoices");
+    await pretend.person.fromApp(CEDAR);
+    const offered = async (url: string) => (await recordOf(url))?.question?.to;
+    expect(await offered("https://acme.example/invoices")).toBe(HOME);
+    expect(await offered(CEDAR)).toBe(FREELANCE);
+  });
+
+  test.each<[string, () => Promise<void>]>([
+    ["no other profile has Layby", () => connectEarlier({ rules: [] }, [])],
+    [
+      "there's no helper",
+      async () => {
+        await begin({ rules: [], helper: "not-installed" });
+        await pretend.tick(STARTING);
+      },
+    ],
+    [
+      "its rule names this profile",
+      () => connectEarlier({ rules: [rule("acme.example", { profile: HERE })] }),
+    ],
+    ["link handling is off", () => connectEarlier({ rules: [], linksOn: false })],
+  ])("isn't asked about when %s", async (_, prepare) => {
+    await prepare();
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([BIRCH, ACME]);
+    expect((await recordOf(ACME))?.question).toBeUndefined();
+  });
+
+  test.each<[string, (tabId: number) => Promise<unknown>]>([
+    ["a typed address", () => pretend.person.open(ACME)],
+    ["a bookmark", (tabId) => pretend.person.bookmark(tabId, ACME)],
+    ["a link in a page", (tabId) => pretend.person.link(tabId, ACME)],
+    [
+      "a reload",
+      async (tabId) => {
+        await pretend.person.navigate(tabId, ACME);
+        await pretend.person.open(CEDAR);
+        await pretend.person.go((await unloadTab(tabId))!);
+      },
+    ],
+  ])("is something else than %s, which is never asked about", async (_, act) => {
+    await connectEarlier({ rules: [] });
+    await act(pretend.tabs()[0]!.tabId);
+    await pretend.tick(MINUTE);
+    expect(urls()).toContain(ACME);
+    expect((await recordOf(ACME))?.question).toBeUndefined();
+  });
+});
+
+describe("a link that's already open", () => {
+  const DRAGGING = "Tabs cannot be edited right now (user may be dragging a tab).";
+  const already = (at = NOON + STARTING) => ({ kind: "open-already", url: ACME, at });
+  const twoTabs = [{ url: ACME }, { url: BIRCH, active: true }];
+  const front = () => pretend.tabs().filter(({ active }) => active);
+  const beginOpen = (how: Parameters<typeof begin>[0] = {}) =>
+    connectEarlier({ rules: [], tabs: twoTabs, ...how });
+
+  /** The tab from before is in front, the link's own has closed, and both are recorded once. */
+  async function expectWent(before: number, question: object | null = already()) {
+    expect(pretend.tabs().map(({ url }) => url)).toEqual([ACME, BIRCH]);
+    expect(front().map(({ tabId }) => tabId)).toEqual([before]);
+    const [open, ...rest] = await records(ACME);
+    expect(open).toMatchObject({ state: "open", arrival: undefined });
+    expect((open as { question?: object }).question ?? null).toEqual(question);
+    expect(rest).toEqual([duplicate]);
+  }
+  const oldTab = () => pretend.tabs()[0]!.tabId;
+
+  test("takes the person to that tab, and its own closes", async () => {
+    await beginOpen();
+    const before = oldTab();
+    await pretend.person.fromApp(ACME);
+    await expectWent(before);
+    await lookAgain();
+    await expectWent(before);
+  });
+
+  test("takes the person to a tab in another window", async () => {
+    await beginOpen();
+    const { tabId, windowId } = pretend.tabs()[0]!;
+    const other = await pretend.person.openWindow([CEDAR]);
+    await pretend.person.fromApp(ACME, { windowId: other });
+    expect(pretend.tabs().map((tab) => tab.url)).toEqual([ACME, BIRCH, CEDAR]);
+    expect(await currentWindowId()).toBe(windowId);
+    expect(front().map((tab) => tab.tabId)).toContain(tabId);
+  });
+
+  test("is found by the clicked address, when it led somewhere else", async () => {
+    await beginOpen();
+    const before = oldTab();
+    await pretend.person.fromApp(ACME, { leadsTo: CEDAR });
+    expect(pretend.tabs().map(({ url }) => url)).toEqual([ACME, BIRCH]);
+    expect(front().map(({ tabId }) => tabId)).toEqual([before]);
+    expect(await records(CEDAR)).toEqual([duplicate]);
+  });
+
+  test("stays when the addresses differ only after ?", async () => {
+    await beginOpen();
+    await pretend.person.fromApp(`${ACME}?week=3`);
+    expect(urls()).toEqual([ACME, BIRCH, `${ACME}?week=3`]);
+    expect((await recordOf(ACME))?.question).toBeUndefined();
+  });
+
+  test("is sent all the same when a rule names another profile", async () => {
+    await beginOpen({ rules: [acmeGoesHome] });
+    await pretend.person.fromApp(ACME);
+    expect(asked()).toEqual([[HOME, ACME]]);
+  });
+
+  test("goes there without a helper too", async () => {
+    await begin({ rules: [], tabs: twoTabs, helper: "not-installed" });
+    await pretend.tick(STARTING);
+    const before = oldTab();
+    await pretend.person.fromApp(ACME);
+    await expectWent(before);
+  });
+
+  test("goes there without a question when Chrome has just started", async () => {
+    await connect({ rules: [], tabs: twoTabs });
+    const before = oldTab();
+    await pretend.person.fromApp(ACME);
+    await expectWent(before, null);
+  });
+
+  test("stays while link handling is off", async () => {
+    await beginOpen({ linksOn: false });
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([ACME, BIRCH, ACME]);
+  });
+
+  test("and a page typed twice stays open twice", async () => {
+    await beginOpen();
+    await pretend.person.open(ACME);
+    await lookAgain();
+    expect(urls()).toEqual([ACME, BIRCH, ACME]);
+  });
+
+  test("keeps the question of the first click when a link is clicked twice", async () => {
+    await connectEarlier({ rules: [] });
+    const first = await pretend.person.fromApp(ACME);
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([BIRCH, ACME]);
+    expect(front().map(({ tabId }) => tabId)).toEqual([first]);
+    expect((await recordOf(ACME))?.question).toMatchObject({ kind: "wrong", url: ACME });
+  });
+
+  test("leaves one tab when two clicks were waiting for the helper", async () => {
+    await connectEarlier({ rules: [] });
+    await pretend.helper.end();
+    await pretend.tick(MINUTE);
+    const first = await pretend.person.fromApp(ACME);
+    await pretend.tick(1);
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([BIRCH, ACME, ACME]);
+    await welcome();
+    expect(urls()).toEqual([BIRCH, ACME]);
+    expect(front().map(({ tabId }) => tabId)).toEqual([first]);
+    expect((await recordOf(ACME))?.question).toMatchObject({ kind: "wrong", url: ACME });
+  });
+
+  const isAsking = (tab: SavedTab) => tab.state === "open" && tab.question?.kind === "open-already";
+  const isLeaving = (tab: SavedTab) => tab.state === "open" && !!tab.leaving;
+  const isClosed = (tab: SavedTab) => tab.state === "closed";
+
+  test("is asked about when the other tab closes just before", async () => {
+    await beginOpen();
+    const before = oldTab();
+    beforeSaving = { a: isAsking, act: () => void pretend.person.close(before) };
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([BIRCH, ACME]);
+    expect((await recordOf(ACME))?.question).toMatchObject({ kind: "wrong" });
+  });
+
+  test("is asked about when the other tab goes elsewhere just before its own closes", async () => {
+    await beginOpen();
+    const before = oldTab();
+    beforeSaving = { a: isLeaving, act: () => void pretend.person.navigate(before, CEDAR) };
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([CEDAR, BIRCH, ACME]);
+    expect((await recordOf(ACME))?.question).toMatchObject({ kind: "wrong" });
+  });
+
+  test("stays when the person opens another page in its tab just before it closes", async () => {
+    await beginOpen();
+    beforeSaving = {
+      a: isLeaving,
+      act: () => void pretend.person.navigate(pretend.tabs()[2]!.tabId, CEDAR),
+    };
+    await pretend.person.fromApp(ACME);
+    await lookAgain();
+    expect(urls()).toEqual([ACME, BIRCH, CEDAR]);
+    expect(await records(CEDAR)).toEqual([left]);
+  });
+
+  test("waits for a drag to end, then goes there", async () => {
+    await beginOpen();
+    const before = oldTab();
+    pretend.drag(true);
+    await pretend.person.fromApp(ACME);
+    expect(urls()).toEqual([ACME, BIRCH, ACME]);
+    pretend.drag(false);
+    await pretend.tick(1_000);
+    await expectWent(before, already(NOON + STARTING + 1_000));
+  });
+
+  test("closes in the end when a drag begins just before it does", async () => {
+    await beginOpen();
+    const before = oldTab();
+    pretend.fail("tabs.remove", DRAGGING);
+    await pretend.person.fromApp(ACME);
+    await pretend.tick(1_000);
+    await expectWent(before);
+  });
+
+  test("stays when Chrome won't close it, and doesn't take the person back again", async () => {
+    await beginOpen();
+    pretend.fail("tabs.remove");
+    const tabId = await pretend.person.fromApp(ACME);
+    await pretend.person.go(tabId);
+    await pretend.tick(MINUTE);
+    expect(urls()).toEqual([ACME, BIRCH, ACME]);
+    expect(front().map((tab) => tab.tabId)).toEqual([tabId]);
+  });
+
+  test.each([
+    ["the decision", isAsking],
+    ["why it closes", isLeaving],
+  ])("closes in the end when %s can't be saved at first", async (_, a) => {
+    await beginOpen();
+    const before = oldTab();
+    beforeSaving = { a, act: () => pretend.fail("save") };
+    await pretend.person.fromApp(ACME);
+    expectLogged("Layby couldn't finish its links round.");
+    await pretend.tick(MINUTE);
+    await expectWent(before, { ...already(), at: expect.any(Number) });
+  });
+
+  test.each([
+    ["before", "the decision", isAsking],
+    ["after", "the decision", isAsking],
+    ["before", "why it closes", isLeaving],
+    ["after", "why it closes", isLeaving],
+    ["before", "that it closed", isClosed],
+    ["after", "that it closed", isClosed],
+  ] as const)("a stop %s %s is saved leaves one tab, listed once", async (when, _, a) => {
+    await beginOpen();
+    const before = oldTab();
+    beforeSaving = { a, act: () => pretend.stopAt("save", when) };
+    await pretend.person.fromApp(ACME);
+    await start();
+    await welcome();
+    await expectWent(before);
+  });
+
+  test.each(["before", "after"] as const)(
+    "a stop %s its tab closes leaves one tab, listed once",
+    async (when) => {
+      await beginOpen();
+      const before = oldTab();
+      pretend.stopAt("tabs.remove", when);
+      await pretend.person.fromApp(ACME);
+      await start();
+      await welcome();
+      await expectWent(before);
+    },
+  );
 });
 
 describe("while link handling is off", () => {

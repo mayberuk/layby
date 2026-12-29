@@ -2,7 +2,7 @@ import { useProfiles } from "../../profiles/useProfiles";
 import type { CardAnswer } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
 import type { useAction } from "../../tabs/useAction";
-import { popupCard } from "./card-state";
+import { questionCard } from "./card-state";
 import { LinkCard } from "./LinkCard";
 
 export function QuestionPanel({
@@ -13,16 +13,16 @@ export function QuestionPanel({
   run: ReturnType<typeof useAction>["run"];
 }) {
   const { others } = useProfiles();
-  const card = popupCard(tab, others);
+  const card = questionCard(tab, others);
   if (!card) return null;
 
   async function answer(value: CardAnswer): Promise<null> {
-    const done =
-      typeof value === "object"
-        ? `Moved to ${others.find((other) => other.id === value.move)?.name}.`
-        : "Rule saved.";
+    const isMoving = typeof value === "object";
+    const done = isMoving
+      ? `Moved to ${others.find((other) => other.id === value.move)?.name}.`
+      : "Rule saved.";
     // The popup shows its own message when this fails.
-    await run(() => ({ do: "card", key: tab.key, answer: value }), done);
+    await run(() => ({ do: "card", key: tab.key, answer: value }), done, undefined, isMoving);
     return null;
   }
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Card } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
-import { cantOpen, cardText, countdown, popupCard } from "./card-state";
+import { cantOpen, cardText, countdown, questionCard } from "./card-state";
 import { LinkCard } from "./LinkCard";
 
 describe("the countdown", () => {
@@ -158,18 +158,18 @@ test.each<[string, Card, string, string]>([
   expect(cardText(card)).toEqual({ title, line });
 });
 
-describe("the popup's card", () => {
+describe("the card for a question", () => {
   const profiles = others.map((other) => ({ ...other, here: true }));
   const tab = (question?: OpenTab["question"], title = "Offsite ideas") =>
     ({ key: "k", title, question }) as OpenTab;
   const asked = { kind: "wrong" as const, url: "https://docs.example.com/offsite", at: 1 };
 
   test("there is none without a question", () => {
-    expect(popupCard(tab(), profiles)).toBeNull();
+    expect(questionCard(tab(), profiles)).toBeNull();
   });
 
   test("there is no wrong-profile card without another profile", () => {
-    expect(popupCard(tab(asked), [])).toBeNull();
+    expect(questionCard(tab(asked), [])).toBeNull();
   });
 
   test.each([
@@ -177,7 +177,7 @@ describe("the popup's card", () => {
     ["the first profile when none is named", undefined, "f"],
     ["the first profile when the named one is gone", "gone", "f"],
   ])("offers %s", (_, to, expected) => {
-    expect(popupCard(tab({ ...asked, to }), profiles)).toEqual({
+    expect(questionCard(tab({ ...asked, to }), profiles)).toEqual({
       key: "k",
       kind: "wrong",
       here: "",
@@ -188,15 +188,15 @@ describe("the popup's card", () => {
   });
 
   test("says the page can't be opened from its title", () => {
-    expect(popupCard(tab(asked, "You need access"), profiles)).toMatchObject({ stays: true });
+    expect(questionCard(tab(asked, "You need access"), profiles)).toMatchObject({ stays: true });
   });
 
   test.each(["moved", "rule-saved"] as const)("builds the %s card", (kind) => {
-    expect(popupCard(tab({ ...asked, kind }), [])).toEqual({ key: "k", kind, here: "" });
+    expect(questionCard(tab({ ...asked, kind }), [])).toEqual({ key: "k", kind, here: "" });
   });
 
   test("builds the already-open card", () => {
-    expect(popupCard(tab({ ...asked, kind: "open-already" }), [])).toEqual({
+    expect(questionCard(tab({ ...asked, kind: "open-already" }), [])).toEqual({
       key: "k",
       kind: "open-already",
     });

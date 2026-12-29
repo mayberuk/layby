@@ -53,11 +53,14 @@ const GIVE_UP_AFTER = 10_000;
 // The helper gives a profile it has to start 60 seconds to answer.
 const GIVE_UP_MOVING_AFTER = 70_000;
 
+const isMoving = (message: Ask) =>
+  message.do === "move" || (message.do === "card" && typeof message.answer === "object");
+
 const answerTo = (message: Ask) =>
   Promise.race([
     ask(message),
     new Promise<Answer>((resolve) =>
-      setTimeout(resolve, message.do === "move" ? GIVE_UP_MOVING_AFTER : GIVE_UP_AFTER, failed),
+      setTimeout(resolve, isMoving(message) ? GIVE_UP_MOVING_AFTER : GIVE_UP_AFTER, failed),
     ),
   ]);
 

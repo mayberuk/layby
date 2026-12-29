@@ -83,8 +83,8 @@ export function cardText(card: Card): { title: string; line: string } {
   }
 }
 
-/** The current tab's question as a card, or null when there is nothing to ask. */
-export function popupCard(tab: OpenTab, profiles: OtherProfile[]): Card | null {
+/** A tab's question as a card, or null when there is nothing to ask. */
+export function questionCard(tab: OpenTab, profiles: OtherProfile[]): Card | null {
   const { key, question } = tab;
   if (!question) return null;
   // Nothing tells the extension this profile's own name.

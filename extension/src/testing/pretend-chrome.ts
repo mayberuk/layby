@@ -50,8 +50,8 @@ export type PretendChrome = {
    * "hung" is a page that never answers.
    */
   frames(tabId: number, results: (boolean | null | undefined)[] | "hung"): void;
-  /** The text on the toolbar icon where a tab has none of its own. */
-  badge(): string;
+  /** The text on the toolbar icon while this tab is in front, or where a tab has none of its own. */
+  badge(tabId?: number): string;
   cards(): { tabId: number; card: Card }[];
   sendFrom(tabId: number, message: unknown): Promise<unknown>;
   answerCard(tabId: number, answer: CardAnswer): Promise<Answer>;

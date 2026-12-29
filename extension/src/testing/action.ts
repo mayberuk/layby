@@ -16,7 +16,7 @@ export function createAction(wire: Wire, checkTab: (tabId: number) => void) {
 
   return {
     command: (name: string) => onCommand.emit(name),
-    badge: () => badge.text,
+    badge: (tabId?: number) => marks.get(tabId ?? -1) ?? badge.text,
     commandsApi: { onCommand: onCommand.api },
     actionApi: {
       setBadgeText: ({ text, tabId }: { text?: string; tabId?: number }) =>

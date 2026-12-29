@@ -6,13 +6,18 @@ import {
   type Page,
   type Worker,
 } from "@playwright/test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { chromiumProgram, screen, throwawayBrowserFolder } from "../../helper/e2e/chromium.ts";
+import { servePages } from "../../helper/e2e/page-server.ts";
+
 const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
+const helper = fileURLToPath(new URL("../../helper/dist/layby-helper", import.meta.url));
 
 /** A properly installed copy, which can be quit and started again in the same profile. */
 export type Installed = {
@@ -187,6 +192,168 @@ export async function stopBackground(panel: Page): Promise<void> {
   };
   await expect.poll(left, { intervals: [10, 100, 250] }).toEqual([]);
   await session.detach();
+}
+
+/** Waits end with the test's own time limit, not a shorter one. */
+export const wait = expect.configure({ timeout: 0 });
+
+export type TwoProfiles = {
+  context: BrowserContext;
+  /** The Rules page in each profile. */
+  first: Page;
+  second: Page;
+  /** Closes every window of the second profile, and waits until Chrome has unloaded it. */
+  closeSecond: () => Promise<void>;
+  /** Waits for the second profile to start, and opens the Rules page in it. */
+  secondStarts: (start: () => void) => Promise<Page>;
+  /** Starts Chromium again with an address, as another app does. The first profile gets it. */
+  openFromApp: (url: string) => void;
+};
+
+/** Opens one of Layby's pages in the profile that a page or background code belongs to. */
+export async function openPage(
+  context: BrowserContext,
+  from: Worker | Page,
+  name: string,
+): Promise<Page> {
+  const known = new Set(context.pages());
+  const address = `chrome-extension://${await idFromKey(build)}/${name}`;
+  const open = async (url: string) => {
+    await chrome.tabs.create({ url });
+  };
+  const create = () =>
+    ("goto" in from ? from.evaluate(open, address) : from.evaluate(open, address))
+      .then(() => true)
+      // A profile that has only just started may not have its window yet.
+      .catch(() => false);
+  await wait.poll(create).toBe(true);
+  const opened = () => context.pages().find((page) => !known.has(page) && page.url() === address);
+  await wait.poll(opened).toBeDefined();
+  return opened()!;
+}
+
+export async function send(page: Page, message: object): Promise<void> {
+  const answer = await page.evaluate(
+    (asked) => chrome.runtime.sendMessage<object, unknown>(asked),
+    message,
+  );
+  expect(answer).toMatchObject({ ok: true });
+}
+
+type Other = { id: string; name: string; here: boolean };
+
+/** The other profile as this one's helper last listed it, once it is or isn't open. */
+export async function otherProfile(page: Page, here: boolean): Promise<Other> {
+  const others = () =>
+    page.evaluate(async () => {
+      type View = { profiles?: { others: Other[] } };
+      return (await chrome.storage.session.get<View>("profiles")).profiles?.others ?? [];
+    });
+  await wait.poll(others).toEqual([expect.objectContaining({ here })]);
+  return (await others())[0]!;
+}
+
+/** How many tabs a profile has at an address, loaded or not. */
+export const copies = (page: Page, url: string) =>
+  page.evaluate(
+    async (address) =>
+      (await chrome.tabs.query({})).filter((tab) => (tab.pendingUrl ?? tab.url) === address).length,
+    url,
+  );
+
+export const hasLoaded = (page: Page, url: string) =>
+  page.evaluate(
+    async (address) =>
+      (await chrome.tabs.query({ status: "complete" })).some((tab) => tab.url === address),
+    url,
+  );
+
+/** Layby asks nothing just after Chrome starts, so this puts the start further back. */
+export const notJustStarted = (page: Page) =>
+  page.evaluate(() => chrome.storage.session.set({ startedAt: 0 }));
+
+/** A build that may look into websites from the start, because no test can press Allow. */
+async function copyWithAccess(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "layby-"));
+  await cp(build, folder, { recursive: true });
+  const file = join(folder, "manifest.json");
+  const { optional_host_permissions: websites, ...manifest } = JSON.parse(
+    await readFile(file, "utf8"),
+  ) as Record<string, unknown>;
+  await writeFile(file, JSON.stringify({ ...manifest, host_permissions: websites }));
+  return folder;
+}
+
+/** Runs two profiles of one browser, joined by the real helper. */
+export async function withTwoProfiles(
+  { hasAccess }: { hasAccess: boolean },
+  use: (profiles: TwoProfiles) => Promise<void>,
+): Promise<void> {
+  const extension = hasAccess ? await copyWithAccess() : build;
+  const pages = await servePages();
+  const folder = await throwawayBrowserFolder(extension, ["Default", "Profile 1"]);
+  execFileSync(helper, ["install", "--browser-folder", folder]);
+  const environment = await screen();
+  const context = await chromium.launchPersistentContext(folder, {
+    executablePath: chromiumProgram,
+    headless: false,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: [
+      // Without this, the profile installed last is the one that opens.
+      "--profile-directory=Default",
+      // The made-up site is the local page server, and no other address leaves the computer.
+      `--host-resolver-rules=MAP *.example ${new URL(pages.address("/")).host},MAP * ~NOTFOUND`,
+      // Playwright's own list keeps a profile loaded after its last window closes. The last of
+      // each switch wins. The page server has no https.
+      "--disable-features=HttpsUpgrades",
+      "--enable-features=DestroyProfileOnBrowserClose",
+    ],
+    env: environment,
+  });
+  const starts: ChildProcess[] = [];
+  function startAgain(profile: string, ...rest: string[]): void {
+    // No sandbox, as Playwright starts the first one, where the system forbids Chromium's.
+    const args = ["--no-sandbox", `--user-data-dir=${folder}`, `--profile-directory=${profile}`];
+    starts.push(spawn(chromiumProgram, [...args, ...rest], { stdio: "ignore", env: environment }));
+  }
+  async function secondStarts(start: () => void): Promise<Page> {
+    const coming = context.waitForEvent("serviceworker", { timeout: 0 });
+    start();
+    return openPage(context, await coming, "rules.html");
+  }
+
+  try {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    const first = await openPage(context, worker, "rules.html");
+    const second = await secondStarts(() => startAgain("Profile 1"));
+    await otherProfile(first, true);
+    await use({
+      context,
+      first,
+      second,
+      secondStarts,
+      openFromApp: (url) => startAgain("Default", url),
+      async closeSecond() {
+        await second
+          .evaluate(async () => {
+            for (const { id } of await chrome.windows.getAll()) await chrome.windows.remove(id!);
+          })
+          .catch((error: Error) => {
+            // The page goes with its window, perhaps before it replies.
+            if (!error.message.includes("closed")) throw error;
+          });
+        // Its background code goes only when Chrome has unloaded the profile.
+        await wait.poll(() => context.serviceWorkers().length).toBe(1);
+        await otherProfile(first, false);
+      },
+    });
+  } finally {
+    for (const start of starts) start.kill();
+    await context.close();
+    await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+    if (hasAccess) await rm(extension, { recursive: true, force: true, maxRetries: 5 });
+    await pages.close();
+  }
 }
 
 export { expect };

@@ -66,10 +66,16 @@ export const ArrivalSchema = v.object({
 
 const QuestionSchema = v.object({
   kind: v.picklist(["wrong", "moved", "rule-saved", "open-already"]),
+  /** The page it's about. The question goes when the tab leaves it. */
   url: v.string(),
+  /** The address that was clicked. A "moved" question lacks it until its page has started. */
+  asked: v.optional(v.string()),
   at: v.number(),
+  /** The profile "wrong" offers first. */
   to: v.optional(v.string()),
+  /** The id of the rule that was saved. */
   rule: v.optional(v.string()),
+  /** Its card has been on the page. */
   shown: v.optional(v.boolean()),
 });
 
