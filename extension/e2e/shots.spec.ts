@@ -123,6 +123,13 @@ for (const hasAccess of [true, false]) {
         `popup-ready-to-close-${hasAccess ? "with-access" : "without-access"}`,
         popupOf(popup),
       );
+      if (!hasAccess) {
+        await button(popup, "Check for typed text").press("Enter");
+        await expect(
+          popup.getByRole("group", { name: "Chrome will ask to read all websites" }),
+        ).toBeVisible();
+        await shot(popup, "popup-ready-to-close-explain", popupOf(popup));
+      }
     } finally {
       await context.close();
       await rm(folder, { recursive: true, force: true });
