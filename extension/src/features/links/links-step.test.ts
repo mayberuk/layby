@@ -8,26 +8,34 @@ import { linksFeature } from "./feature";
 import { linksStep, saveQueue } from "./links-step";
 
 test.each([
-  [false, "connecting", false, "off"],
-  [false, "here", false, "off"],
-  [false, "not-installed", false, "off"],
-  [false, "connecting", true, "off"],
-  [false, "here", true, "off"],
-  [false, "not-installed", true, "helper"],
-  [false, "not-allowed", true, "helper"],
-  [false, "stopped", true, "helper"],
-  [false, "old-helper", true, "helper"],
-  [false, "old-layby", true, "helper"],
-  [true, "connecting", false, "on"],
-  [true, "here", false, "on"],
-  [true, "not-installed", false, "lost"],
-  [true, "not-allowed", false, "lost"],
-  [true, "stopped", false, "lost"],
-  [true, "old-helper", false, "lost"],
-  [true, "old-layby", false, "lost"],
-] as const)("links on %s, helper %s, Turn on pressed %s: %s", (linksOn, helper, pressed, step) => {
-  expect(linksStep(linksOn, helper, pressed)).toBe(step);
-});
+  [false, "connecting", false, false, "off"],
+  [false, "here", false, false, "off"],
+  [false, "not-installed", false, false, "off"],
+  [false, "connecting", true, false, "off"],
+  // Chrome's warning comes only after Layby's explanation, once the helper is there.
+  [false, "here", true, false, "access"],
+  [false, "here", true, undefined, "off"],
+  [false, "here", true, true, "off"],
+  [false, "not-installed", true, false, "helper"],
+  [false, "not-installed", true, true, "helper"],
+  [false, "not-allowed", true, false, "helper"],
+  [false, "stopped", true, false, "helper"],
+  [false, "old-helper", true, false, "helper"],
+  [false, "old-layby", true, false, "helper"],
+  [true, "connecting", false, false, "on"],
+  [true, "here", false, false, "on"],
+  [true, "here", true, false, "on"],
+  [true, "not-installed", false, false, "lost"],
+  [true, "not-allowed", false, false, "lost"],
+  [true, "stopped", false, false, "lost"],
+  [true, "old-helper", false, false, "lost"],
+  [true, "old-layby", false, false, "lost"],
+] as const)(
+  "links on %s, helper %s, Turn on pressed %s, website access %s: %s",
+  (linksOn, helper, pressed, access, step) => {
+    expect(linksStep(linksOn, helper, pressed, access)).toBe(step);
+  },
+);
 
 test("turning links on waits for every save still unanswered, and isn't dropped", async () => {
   const saves = saveQueue();

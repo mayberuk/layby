@@ -10,8 +10,10 @@ export function frameHasText(): boolean {
   for (const root of roots) {
     for (const element of root.querySelectorAll("*")) {
       if (!(element instanceof HTMLElement)) continue;
-      if (element instanceof HTMLInputElement && types.includes(element.type) && element.value)
-        return true;
+      if (element instanceof HTMLInputElement && types.includes(element.type)) {
+        // A number box gives no value for text it can't read, such as "1e".
+        if (element.value || element.validity.badInput) return true;
+      }
       if (element instanceof HTMLTextAreaElement && element.value) return true;
       if (element.isContentEditable && element.textContent.trim()) return true;
       const shadow = element.shadowRoot ?? chrome.dom.openOrClosedShadowRoot(element);

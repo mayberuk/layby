@@ -103,6 +103,7 @@ export function createTabs(
   hasAccess: () => boolean,
 ) {
   const results = new WeakMap<Tab, (boolean | null | undefined)[]>();
+  const hung = new WeakSet<Tab>();
   const injected = new WeakSet<Tab>();
   const cards: { tabId: number; card: Card }[] = [];
   let lastId = 1000;
@@ -236,6 +237,7 @@ export function createTabs(
       if (!here()) return;
       injected.delete(tab);
       results.delete(tab);
+      hung.delete(tab);
       Object.assign(tab, { url, title, status: "loading" });
       delete tab.pendingUrl;
       if (!how.isAgain) tab.history.push({ url, title, type: how.type });
@@ -541,6 +543,7 @@ export function createTabs(
     const before = tab.id;
     injected.delete(tab);
     results.delete(tab);
+    hung.delete(tab);
     // What was typed in the page is lost, so it no longer asks.
     Object.assign(tab, { id: ++lastId, status: "unloaded", asksBeforeLeaving: false });
     onReplaced.emit(tab.id, before);
@@ -756,8 +759,10 @@ export function createTabs(
 
   return {
     url: (id: number) => find(id).tab.url,
-    frames: (id: number, values: (boolean | null | undefined)[]) => {
-      results.set(find(id).tab, [...values]);
+    frames: (id: number, values: (boolean | null | undefined)[] | "hung") => {
+      const { tab } = find(id);
+      if (values === "hung") hung.add(tab);
+      else results.set(tab, [...values]);
     },
     cards: () => structuredClone(cards),
     scriptingApi: {
@@ -777,6 +782,7 @@ export function createTabs(
           }
           if (files || typeof func !== "function" || !target.allFrames)
             refuse("this script injection");
+          if (hung.has(tab)) return new Promise<never>(() => {});
           return (results.get(tab) ?? [false]).flatMap((result, frameId) =>
             result === null ? [] : [{ frameId, result }],
           );

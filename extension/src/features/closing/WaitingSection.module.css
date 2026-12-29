@@ -1,0 +1,14 @@
+.count {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.answers {
+  padding: 4px 8px 6px;
+}
+
+.both {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

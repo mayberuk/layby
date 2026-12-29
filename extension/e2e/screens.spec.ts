@@ -31,6 +31,10 @@ for (const scene of [
   "snooze",
   "back",
   "first-week",
+  "question-wrong",
+  "question-moved",
+  "question-saved",
+  "question-open",
 ]) {
   for (const { suffix, surface, scheme } of themes) {
     test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
@@ -341,4 +345,173 @@ test("reopening goes back to the tabs with a message", async ({ page }) => {
   );
   await expect(page.getByRole("region", { name: "Current tab" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Closed tabs 3" })).toBeVisible();
+});
+
+const cardScenes = ["card-wrong", "card-no-access", "card-moved", "card-saved", "card-open"];
+
+for (const scene of cardScenes) {
+  for (const { suffix, surface, scheme } of themes) {
+    test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const errors = await open(page, `${scene}${suffix}`);
+
+      await expect(page.locator("section")).toHaveCSS("background-color", surface);
+      await expect(page.locator("section")).toHaveCSS("width", "320px");
+      const sizes = await page
+        .locator("button, select")
+        .evaluateAll((found) => found.map((each) => each.getBoundingClientRect().toJSON()));
+      expect(sizes.length).toBeGreaterThan(0);
+      expect(sizes.filter(({ width, height }) => width < 24 || height < 24)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+const card = (page: Page) => page.locator("section");
+const sent = (page: Page) => page.locator("body").getAttribute("data-sent");
+const answered = (answer: unknown) => JSON.stringify({ do: "card", key: "offsite", answer });
+
+async function openCard(page: Page, scene: string): Promise<void> {
+  await page.clock.install();
+  await open(page, scene);
+  await expect(card(page)).toBeVisible();
+}
+
+test("typing carries on in the page while the card shows", async ({ page }) => {
+  await openCard(page, "card-wrong");
+
+  await page.keyboard.type("bring snacks");
+
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("bring snacks");
+  await expect(card(page)).toBeVisible();
+});
+
+test("an untouched card goes after 8 seconds and says so", async ({ page }) => {
+  await openCard(page, "card-moved");
+
+  await page.clock.fastForward(8_000);
+
+  await expect(card(page)).toHaveCount(0);
+  expect(await sent(page)).toBe(answered("gone"));
+});
+
+test("the card waits under the pointer", async ({ page }) => {
+  await openCard(page, "card-moved");
+
+  await card(page).hover();
+  await page.clock.fastForward(60_000);
+  await expect(card(page)).toBeVisible();
+
+  await page.mouse.move(5, 500);
+  await page.clock.fastForward(8_000);
+  await expect(card(page)).toHaveCount(0);
+});
+
+test("the card waits while it has the focus", async ({ page }) => {
+  await openCard(page, "card-moved");
+
+  await page.getByRole("button", { name: "Just this once" }).focus();
+  await page.clock.fastForward(60_000);
+  await expect(card(page)).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Notes" }).focus();
+  await page.clock.fastForward(8_000);
+  await expect(card(page)).toHaveCount(0);
+});
+
+test("a page this profile can't open keeps its card", async ({ page }) => {
+  await openCard(page, "card-no-access");
+
+  await page.clock.fastForward(60_000);
+
+  await expect(card(page)).toContainText("Acme can’t open this page. Move it to:");
+  expect(await sent(page)).toBeNull();
+});
+
+test("Escape dismisses the card only when the card has the focus", async ({ page }) => {
+  await openCard(page, "card-no-access");
+
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeVisible();
+  expect(await sent(page)).toBeNull();
+
+  await page.getByRole("combobox", { name: "Profile" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toHaveCount(0);
+  expect(await sent(page)).toBe(answered("gone"));
+});
+
+for (const [scene, button, answer] of [
+  ["card-moved", "Always", "always"],
+  ["card-moved", "Just this once", "once"],
+  ["card-saved", "Edit rule", "edit-rule"],
+  ["card-open", "Open another copy", "another-copy"],
+] as const) {
+  test(`${button} sends its answer and takes the card away`, async ({ page }) => {
+    await openCard(page, scene);
+
+    await page.getByRole("button", { name: button }).click();
+
+    await expect(card(page)).toHaveCount(0);
+    expect(await sent(page)).toBe(answered(answer));
+  });
+}
+
+test("Move sends the chosen profile", async ({ page }) => {
+  await openCard(page, "card-wrong");
+  const profile = page.getByRole("combobox", { name: "Profile" });
+  await expect(profile).toHaveValue("Freelance");
+
+  await profile.selectOption("Home");
+  await page.getByRole("button", { name: "Move" }).click();
+
+  await expect(card(page)).toHaveCount(0);
+  expect(await sent(page)).toBe(answered({ move: "Home" }));
+});
+
+test("a second card takes the first one's place", async ({ page }) => {
+  await openCard(page, "card-replaced");
+
+  await expect(card(page)).toHaveCount(1);
+  await expect(card(page)).toContainText("This was already open");
+});
+
+test("a refused answer stays on the card with why", async ({ page }) => {
+  await openCard(page, "card-refused");
+
+  const always = page.getByRole("button", { name: "Always" });
+  await always.click();
+  await expect(page.getByRole("alert")).toHaveText("The other profile can’t open this page.");
+  await expect(always).toBeFocused();
+  await page.mouse.move(5, 500);
+  await page.getByRole("textbox", { name: "Notes" }).focus();
+  await page.clock.fastForward(60_000);
+
+  await expect(card(page)).toBeVisible();
+  await always.press("Escape");
+  await expect(card(page)).toHaveCount(0);
+});
+
+for (const scene of ["question-wrong", "question-moved", "question-saved", "question-open"]) {
+  test(`the ${scene} card is shown whole in the popup`, async ({ page }) => {
+    await open(page, scene);
+
+    // Only a question's card has aria-busy.
+    const cut = await page
+      .locator("section[aria-busy]")
+      .evaluate((element) => element.scrollHeight - element.clientHeight);
+    expect(cut).toBe(0);
+  });
+}
+
+test("the popup asks about the current tab and keeps asking", async ({ page }) => {
+  await page.clock.install();
+  await open(page, "question-wrong");
+  const question = page.getByRole("region", { name: "Wrong profile?" });
+
+  await page.clock.fastForward(60_000);
+
+  await expect(question).toContainText("Opened here. Move it to:");
+  await expect(question.getByRole("combobox", { name: "Profile" })).toHaveValue("Acme");
+  await expect(question.getByRole("button", { name: "Move" })).toBeVisible();
 });

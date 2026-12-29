@@ -50,11 +50,15 @@ type Shown = { text: string; undo: string | null; extra?: Extra };
 const failed: Answer = { ok: false, problem: "failed" };
 // A Chrome call can hang for good, and every later press waits on this one.
 const GIVE_UP_AFTER = 10_000;
+// The helper gives a profile it has to start 60 seconds to answer.
+const GIVE_UP_MOVING_AFTER = 70_000;
 
 const answerTo = (message: Ask) =>
   Promise.race([
     ask(message),
-    new Promise<Answer>((resolve) => setTimeout(resolve, GIVE_UP_AFTER, failed)),
+    new Promise<Answer>((resolve) =>
+      setTimeout(resolve, message.do === "move" ? GIVE_UP_MOVING_AFTER : GIVE_UP_AFTER, failed),
+    ),
   ]);
 
 export function useAction() {
@@ -114,9 +118,17 @@ export function useAction() {
     return mine;
   }
 
-  /** False when the action failed, or was dropped because another is still waiting. */
-  const run = (message: () => Ask | Promise<Ask>, done: string, extra?: Extra): Promise<boolean> =>
-    waiting.current ? Promise.resolve(false) : inTurn(message, done, extra);
+  /**
+   * False when the action failed, or was dropped because another is still waiting. With `isSlow`,
+   * later actions don't wait for this one.
+   */
+  const run = (
+    message: () => Ask | Promise<Ask>,
+    done: string,
+    extra?: Extra,
+    isSlow = false,
+  ): Promise<boolean> =>
+    waiting.current ? Promise.resolve(false) : (isSlow ? send : inTurn)(message, done, extra);
 
   /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
   const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));

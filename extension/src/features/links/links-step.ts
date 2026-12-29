@@ -1,12 +1,22 @@
 import type { HelperState } from "../../chrome/session";
 
-export type LinksStep = "off" | "helper" | "on" | "lost";
+export type LinksStep = "off" | "helper" | "access" | "on" | "lost";
 
-/** `helper` is its last answer, so it is "connecting" only before the first one. */
-export function linksStep(linksOn: boolean, helper: HelperState, isPressed: boolean): LinksStep {
+/**
+ * `helper` is its last answer, so it is "connecting" only before the first one. `access` to
+ * websites is undefined until Chrome has said.
+ */
+export function linksStep(
+  linksOn: boolean,
+  helper: HelperState,
+  isPressed: boolean,
+  access: boolean | undefined,
+): LinksStep {
   const isMissing = helper !== "here" && helper !== "connecting";
   if (linksOn) return isMissing ? "lost" : "on";
-  return isPressed && isMissing ? "helper" : "off";
+  if (!isPressed) return "off";
+  if (isMissing) return "helper";
+  return helper === "here" && access === false ? "access" : "off";
 }
 
 /**

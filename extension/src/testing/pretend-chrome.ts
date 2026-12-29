@@ -45,8 +45,13 @@ export type PretendChrome = {
   update(): Promise<void>;
   pageAccess(on: boolean): void;
   refusePageAccess(on: boolean): void;
-  /** One result per frame. Null skips a frame, undefined means the script returned no value. */
-  frames(tabId: number, results: (boolean | null | undefined)[]): void;
+  /**
+   * One result per frame. Null skips a frame, undefined means the script returned no value, and
+   * "hung" is a page that never answers.
+   */
+  frames(tabId: number, results: (boolean | null | undefined)[] | "hung"): void;
+  /** The text on the toolbar icon where a tab has none of its own. */
+  badge(): string;
   cards(): { tabId: number; card: Card }[];
   sendFrom(tabId: number, message: unknown): Promise<unknown>;
   answerCard(tabId: number, answer: CardAnswer): Promise<Answer>;
@@ -237,6 +242,7 @@ export function pretendChrome(
     pageAccess: permissions.set,
     refusePageAccess: permissions.refuse,
     frames: tabs.frames,
+    badge: action.badge,
     cards: tabs.cards,
     sendFrom: (tabId, message) => runtime.sendFrom(tabId, tabs.url(tabId), message),
     async answerCard(tabId, answer) {

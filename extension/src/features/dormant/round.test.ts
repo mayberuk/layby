@@ -58,6 +58,7 @@ async function begin(...windows: (string | PretendTab)[][]): Promise<void> {
       tabs.map((tab) => (typeof tab === "string" ? { url: tab } : tab)),
     ),
   });
+  pretend.pageAccess(true);
   await saveSettings(newSettings(NOON - 30 * DAY));
   await start();
 }

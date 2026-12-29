@@ -16,6 +16,7 @@ import type { Keeper } from "./keeper";
 import type { Answer, Problem } from "./messages";
 import {
   type ClosedTab,
+  type Group,
   type Leaving,
   type OpenTab,
   OpenTabSchema,
@@ -284,8 +285,16 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const problem = await sendBack(keeper, toSendBack, id);
       if (problem) return { ok: false, problem };
     }
-    for (const { before, tab } of toOpen)
-      await openAgain(keeper, tab, before, marksOf(before, live));
+    // A group that went with its last tab comes back with a new id, which the rest have to join.
+    const regrouped = new Map<number, Group>();
+    for (const { before, tab } of toOpen) {
+      const joined = before.group && regrouped.get(before.group.id);
+      const marks = marksOf(before, live);
+      if (joined && marks.parkedIn !== undefined) marks.parkedIn = joined.id;
+      await openAgain(keeper, tab, { ...before, group: joined ?? before.group }, marks);
+      const [opened] = await store.get([before.key]);
+      if (before.group && opened?.group) regrouped.set(before.group.id, opened.group);
+    }
 
     // Marked as Layby's own moves, or a stop halfway would leave them looking like the person's.
     const asMoving = toPlace.map(({ tab }) => ({ ...tab, moving: true }));

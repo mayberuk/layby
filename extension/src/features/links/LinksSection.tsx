@@ -1,5 +1,6 @@
 import { Copy, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { askPageAccess, hasPageAccess, onPageAccess } from "../../chrome/access";
 import { ask } from "../../chrome/messages";
 import type { HelperState } from "../../chrome/session";
 import { Button } from "../../ui/Button";
@@ -12,6 +13,17 @@ const COMMAND = "./layby-helper install";
 const CHECK_EVERY = 3_000;
 
 const connect = () => void ask({ do: "connect" });
+
+/** Whether Layby may use websites, asked of Chrome each time. Undefined until it has said. */
+function usePageAccess(): boolean | undefined {
+  const [access, setAccess] = useState<boolean>();
+  useEffect(() => {
+    const read = () => void hasPageAccess().then(setAccess);
+    read();
+    return onPageAccess(read);
+  }, []);
+  return access;
+}
 
 export function LinksSection(props: {
   linksOn: boolean;
@@ -27,21 +39,33 @@ export function LinksSection(props: {
   const { linksOn, helper } = props;
   const [isPressed, setPressed] = useState(false);
   const [copied, setCopied] = useState("Copy");
+  const [isCardAsked, setCardAsked] = useState(false);
+  const access = usePageAccess();
   const section = useRef<HTMLDivElement>(null);
+  const explanation = useRef<HTMLDivElement>(null);
+  const explanationTitle = useId();
   const isActed = useRef(false);
   const isSent = useRef(false);
-  const step = linksStep(linksOn, helper, isPressed);
+  const step = linksStep(linksOn, helper, isPressed, access);
   const isAsking = step === "helper";
+  const isOn = step === "on" || step === "lost";
+  const isExplaining = step === "access" || (isOn && isCardAsked && access === false);
 
   // Else turning links off later would turn them straight back on.
   if (linksOn && isPressed) setPressed(false);
+  if (isCardAsked && (!linksOn || access)) setCardAsked(false);
 
-  useEffect(() => {
-    if (!isPressed || linksOn || helper !== "here" || isSent.current) return;
+  function turnLinksOn() {
     isSent.current = true;
     void props.onLinks(true).then((isSaved) => {
       if (!isSaved) setPressed(false);
     });
+  }
+
+  // With access given already there's nothing to explain.
+  useEffect(() => {
+    if (!isPressed || linksOn || helper !== "here" || !access || isSent.current) return;
+    turnLinksOn();
   });
 
   useEffect(() => {
@@ -51,6 +75,14 @@ export function LinksSection(props: {
     }, CHECK_EVERY);
     return () => clearInterval(timer);
   }, [isAsking]);
+
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    // Not on the button to Chrome, where a repeated Enter would skip the explanation.
+    if (!isExplaining || (active !== document.body && !section.current?.contains(active))) return;
+    isActed.current = false;
+    explanation.current?.focus();
+  }, [isExplaining]);
 
   // A pressed button that goes away would drop the focus to the page.
   useLayoutEffect(() => {
@@ -75,14 +107,27 @@ export function LinksSection(props: {
     void props.onLinks(false);
   }
 
+  function continueToChrome() {
+    // First, because Chrome asks only while it still counts this as the click.
+    const answer = askPageAccess().catch(() => false);
+    press(() => setCardAsked(false));
+    if (linksOn) return;
+    // Access can arrive before this answer, and would send the setting a second time.
+    isSent.current = true;
+    void answer.then(turnLinksOn);
+  }
+
+  function cancel() {
+    setPressed(false);
+    setCardAsked(false);
+  }
+
   function copy() {
     navigator.clipboard.writeText(COMMAND).then(
       () => setCopied("Copied"),
       () => setCopied("Couldn’t copy"),
     );
   }
-
-  const isOn = step === "on" || step === "lost";
 
   return (
     <div ref={section} tabIndex={-1} data-links>
@@ -140,7 +185,48 @@ export function LinksSection(props: {
             <Button onClick={() => press(connect)}>Try again</Button>
           </div>
         )}
+        {isExplaining && (
+          <div
+            ref={explanation}
+            className={css.box}
+            role="group"
+            aria-labelledby={explanationTitle}
+            tabIndex={-1}
+          >
+            <h3 id={explanationTitle} className={css.boxTitle}>
+              Chrome will ask about all your websites
+            </h3>
+            <span>Its words: “Read and change all your data on all websites”</span>
+            <ul className={css.facts}>
+              <li>For a small card on a link you just opened</li>
+              <li>Also checks for typed text before closing a tab, without saving it</li>
+              <li>Nothing leaves your computer</li>
+              <li>Without it, questions show on Layby’s icon</li>
+            </ul>
+            <div className={css.row}>
+              <Button main onClick={continueToChrome}>
+                Continue to Chrome’s question
+              </Button>
+              {!linksOn && (
+                <Button onClick={() => press(turnLinksOn)}>Turn on without the card</Button>
+              )}
+              <Button onClick={() => press(cancel)}>Cancel</Button>
+            </div>
+          </div>
+        )}
         {isOn && props.children}
+        {isOn && access === false && !isExplaining && (
+          <p className={css.noCard}>
+            Questions show on Layby’s icon
+            <button
+              type="button"
+              className={css.quiet}
+              onClick={() => press(() => setCardAsked(true))}
+            >
+              Show a card on the page instead
+            </button>
+          </p>
+        )}
       </Section>
     </div>
   );

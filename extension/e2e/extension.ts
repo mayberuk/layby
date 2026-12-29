@@ -1,4 +1,11 @@
-import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import {
+  chromium,
+  expect,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type Worker,
+} from "@playwright/test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -20,6 +27,37 @@ async function openPanel(context: BrowserContext, origin: string): Promise<Page>
   const page = await context.newPage();
   await page.goto(`${origin}/rules.html`);
   return page;
+}
+
+/** The state of each saved record of the first-run page. */
+async function welcomeRecords(worker: Worker): Promise<string[]> {
+  return worker.evaluate(async () => {
+    // Opening a database Layby hasn't made yet would make an empty one in its place.
+    if (!(await indexedDB.databases()).some(({ name }) => name === "layby")) return [];
+    const done = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const db = await done(indexedDB.open("layby"));
+    const all = db.transaction("tabs").objectStore("tabs").getAll();
+    const rows = (await done(all)) as { url: string; state: string }[];
+    db.close();
+    return rows.filter(({ url }) => url.endsWith("/welcome.html")).map(({ state }) => state);
+  });
+}
+
+export const welcomePage = (context: BrowserContext): Page | undefined =>
+  context.pages().find((page) => page.url().endsWith("/welcome.html"));
+
+/** Installing opens the first-run page. Closes it, and waits until Layby has seen it go. */
+async function closeWelcome(context: BrowserContext): Promise<void> {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await expect.poll(() => welcomePage(context)).toBeDefined();
+  // Closed before it's recorded, Layby could record it afterwards from an older look at the tabs.
+  await expect.poll(() => welcomeRecords(worker)).toEqual(["open"]);
+  await welcomePage(context)!.close();
+  await expect.poll(() => welcomeRecords(worker)).toEqual([]);
 }
 
 async function browserSession(context: BrowserContext) {
@@ -57,16 +95,20 @@ async function kill(context: BrowserContext): Promise<void> {
 }
 
 export const test = base.extend<{
+  /** Leaves the first-run page open. */
+  firstRun: boolean;
   context: BrowserContext;
   origin: string;
   panel: Page;
   installed: Installed;
 }>({
-  context: async ({}, use) => {
+  firstRun: [false, { option: true }],
+  context: async ({ firstRun }, use) => {
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
     });
+    if (!firstRun) await closeWelcome(context);
     await use(context);
     await context.close();
   },
