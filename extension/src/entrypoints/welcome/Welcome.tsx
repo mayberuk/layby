@@ -71,7 +71,10 @@ export function Welcome() {
   return (
     <main className={css.page}>
       <h1 className={css.title}>Welcome to {APP_NAME}</h1>
-      <p className={css.lead}>First week: nothing closes</p>
+      <p className={css.lead}>
+        Tabs you stop using close by themselves, and you can find them again. For the first week,
+        Layby only shows what it would have closed.
+      </p>
       {start && (
         <WelcomeForm
           offers={start.offers}

@@ -234,13 +234,15 @@ export function RulesPage() {
         <h1 ref={heading} className={css.title} tabIndex={-1}>
           Rules
         </h1>
-        <Button
-          onClick={() =>
-            void openWelcome().catch(() => say("Couldn’t open suggestions. Try again."))
-          }
-        >
-          Suggest rules
-        </Button>
+        {isReady && (
+          <Button
+            onClick={() =>
+              void openWelcome().catch(() => say("Couldn’t open suggestions. Try again."))
+            }
+          >
+            Suggest rules
+          </Button>
+        )}
       </header>
       {isFailed ? (
         <div className={css.failed}>

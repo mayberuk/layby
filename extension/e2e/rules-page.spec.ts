@@ -525,6 +525,7 @@ test("with a helper, links turn on and off, and the rules stay", async ({ contex
   });
 
   await button(page, "Turn on").click();
+  await button(page, "Turn on without the card").click();
   await expect(button(page, "New link rule")).toBeVisible();
   expect(await linksOn(page)).toBe(true);
   await button(page, "Turn off").click();
@@ -534,7 +535,10 @@ test("with a helper, links turn on and off, and the rules stay", async ({ contex
   await expect(rows(page)).toHaveCount(2);
 });
 
-test("links turn on by themselves once the helper answers", async ({ context, origin }) => {
+test("link setup advances to the website access step when the helper answers", async ({
+  context,
+  origin,
+}) => {
   const page = await openRules(context, origin);
   await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
   await button(page, "Turn on").click();
@@ -544,6 +548,13 @@ test("links turn on by themselves once the helper answers", async ({ context, or
     await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
     new BroadcastChannel("layby").postMessage("profiles");
   });
+
+  await expect(
+    page.getByRole("heading", { name: "Chrome will ask about all your websites" }),
+  ).toBeVisible();
+  await expect(button(page, "Check now")).toHaveCount(0);
+  expect(await linksOn(page)).toBeUndefined();
+  await button(page, "Turn on without the card").click();
 
   await expect.poll(() => linksOn(page)).toBe(true);
   await expect(button(page, "New link rule")).toBeVisible();
@@ -603,12 +614,16 @@ test("links turn on when the helper answers while an edit is still being saved",
     (globalThis as unknown as Edits).held = true;
   });
   await page.getByRole("checkbox").click();
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as Edits).waiting.length))
+    .toBe(1);
   await page.evaluate(async () => {
     await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
     new BroadcastChannel("layby").postMessage("profiles");
   });
-  // The command goes once the page has heard the helper, with the edit still unanswered.
+  await button(page, "Turn on without the card").click();
   await expect(button(page, "Check now")).toHaveCount(0);
+  expect(await linksOn(page)).toBeUndefined();
   await page.evaluate(() => {
     const state = globalThis as unknown as Edits;
     state.held = false;
