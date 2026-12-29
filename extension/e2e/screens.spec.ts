@@ -205,7 +205,7 @@ test("the other open tabs are listed by when they close", async ({ page }) => {
   await open(page, "tabs");
 
   await expect(page.getByRole("region", { name: "Current tab" })).toHaveText(
-    "!471 Retry backoffReviews, closes after 3 days unusedEdit ruleSnoozeKeepPin",
+    "!471 Retry backoffReviews, closes after 3 days unusedEdit ruleSnoozeKeepPinMove",
   );
   await expect(page.getByRole("heading")).toHaveText(["Closes today", "Closes tomorrow", "Later"]);
   await expect(page.locator("[data-row]")).toHaveText([

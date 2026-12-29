@@ -64,7 +64,7 @@ export const ArrivalSchema = v.object({
   at: v.number(),
 });
 
-export const QuestionSchema = v.object({
+const QuestionSchema = v.object({
   kind: v.picklist(["wrong", "moved", "rule-saved", "open-already"]),
   url: v.string(),
   at: v.number(),
