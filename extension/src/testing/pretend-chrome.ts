@@ -53,6 +53,7 @@ export type PretendChrome = {
   /** The text on the toolbar icon while this tab is in front, or where a tab has none of its own. */
   badge(tabId?: number): string;
   cards(): { tabId: number; card: Card }[];
+  cardOn(tabId: number): Card | undefined;
   sendFrom(tabId: number, message: unknown): Promise<unknown>;
   answerCard(tabId: number, answer: CardAnswer): Promise<Answer>;
   tabs(): {
@@ -246,11 +247,12 @@ export function pretendChrome(
     frames: tabs.frames,
     badge: action.badge,
     cards: tabs.cards,
+    cardOn: tabs.cardOn,
     sendFrom: (tabId, message) => runtime.sendFrom(tabId, tabs.url(tabId), message),
     async answerCard(tabId, answer) {
-      const sent = tabs.cards().findLast((each) => each.tabId === tabId);
-      if (!sent) throw new Error(`Tab ${tabId} has no card to answer.`);
-      const result = await chrome.sendFrom(tabId, { do: "card", key: sent.card.key, answer });
+      const card = tabs.cardOn(tabId);
+      if (!card) throw new Error(`Tab ${tabId} has no card to answer.`);
+      const result = await chrome.sendFrom(tabId, { do: "card", key: card.key, answer });
       await wire.settle();
       return result as Answer;
     },

@@ -57,6 +57,7 @@ export function RuleList(props: {
   /** Newest first, and null while it isn't known. */
   closed: ClosedTab[] | null;
   editing: Editing;
+  editorOnly?: boolean;
   onEditing: (next: Editing) => void;
   onEdit: (edit: Edit) => void;
   /** The row for everything no rule covers. */
@@ -169,6 +170,7 @@ export function RuleList(props: {
       <ul className={css.list}>
         {added && <li key="new">{added}</li>}
         {listed.map((rule) => {
+          if (props.editorOnly && rule.id !== open) return null;
           const count =
             props.kind === "link" && props.profiles
               ? 0

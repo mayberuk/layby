@@ -1,4 +1,4 @@
-import { showCard } from "../../chrome/card";
+import { dismissCard, showCard } from "../../chrome/card";
 import { loadProfiles } from "../../chrome/session";
 import type { LiveTab } from "../../chrome/tabs";
 import { markTab } from "../../chrome/toolbar";
@@ -7,7 +7,14 @@ import type { Keeper } from "../../tabs/keeper";
 import type { Card } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { answering } from "../../tabs/undo";
-import { moveTo, press, type Question, withoutQuestion } from "./answers";
+import {
+  dismissQuestion,
+  moveTo,
+  press,
+  type Question,
+  questionId,
+  withoutQuestion,
+} from "./answers";
 import { questionCard } from "./card-state";
 
 /** A card that comes later than this would interrupt, so only the icon is marked. */
@@ -17,8 +24,6 @@ type Asking = OpenTab & { question: Question };
 
 /** Questions whose card this run of the background code has sent to the page, or tried to. */
 const tried = new Map<string, "showing" | "refused">();
-
-const idOf = (key: string, { kind, at }: Question) => `${key} ${kind} ${at}`;
 
 // Until its page starts, a new tab only has the address it was asked for.
 const hasStarted = ({ url, pendingUrl }: LiveTab) => pendingUrl === undefined && url !== "";
@@ -40,13 +45,19 @@ async function mark(tabId: number, on: boolean): Promise<void> {
 
 async function show(keeper: Keeper, tab: Asking, card: Card): Promise<void> {
   const { store } = keeper;
-  const id = idOf(tab.key, tab.question);
-  const isShown = await showCard(tab.tabId, card);
+  const id = questionId(tab.key, tab.question);
+  const isShown = await showCard(tab.tabId, id, card);
   if (!isShown) tried.set(id, "refused");
   await keeper.inTurn(async () => {
     const [latest] = await store.get([tab.key]);
-    if (latest?.state !== "open" || !latest.question) return;
-    if (idOf(latest.key, latest.question) !== id) return;
+    if (
+      latest?.state !== "open" ||
+      !latest.question ||
+      questionId(latest.key, latest.question) !== id
+    ) {
+      if (isShown) dismissCard(tab.tabId, id);
+      return;
+    }
     await mark(tab.tabId, !isShown);
     if (!isShown) return;
     await store.write({ put: [{ ...latest, question: { ...latest.question, shown: true } }] });
@@ -64,6 +75,7 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
   const byId = new Map(live.map((tab) => [tab.tabId, tab]));
   const rules = new Set(settings.shared.rules.map(({ id }) => id));
   const put: OpenTab[] = [];
+  const dropped: OpenTab[] = [];
   const asking: Asking[] = [];
   for (const tab of saved) {
     const shown = byId.get(tab.tabId);
@@ -72,6 +84,7 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
     const isUndone = question.kind === "rule-saved" && !rules.has(question.rule ?? "");
     if (question.url !== tab.url || isUndone) {
       await mark(tab.tabId, false);
+      dropped.push(tab);
       put.push(withoutQuestion(tab));
       continue;
     }
@@ -81,10 +94,11 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
     asking.push({ ...tab, question });
   }
   if (put.length > 0) await keeper.store.write({ put });
+  for (const tab of dropped) dismissQuestion(tab);
 
   const others = asking.length > 0 ? await otherProfiles(keeper) : [];
   for (const tab of asking) {
-    const id = idOf(tab.key, tab.question);
+    const id = questionId(tab.key, tab.question);
     const card = questionCard(tab, others);
     if (tried.get(id) === "showing") continue;
     if (!card || tried.has(id) || at - tab.question.at > SHOW_WITHIN) {

@@ -1,5 +1,7 @@
 import { newShared, readRules, type Rule } from "@layby/shared";
 import type { Expected, OtherProfile, Result, ToHelper } from "@layby/shared/protocol";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   afterEach,
   beforeEach,
@@ -13,12 +15,25 @@ import { ask } from "../../chrome/messages";
 import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
 import { liveTabs } from "../../chrome/tabs";
+import { loadWatch } from "../../chrome/watch";
 import background from "../../entrypoints/background";
+import { RulesPage } from "../../entrypoints/rules/RulesPage";
 import { createKeeper } from "../../tabs/keeper";
 import type { CardAnswer } from "../../tabs/messages";
 import type { SavedTab } from "../../tabs/saved-tab";
+import * as settingsView from "../../tabs/useSettings";
+import * as tabsView from "../../tabs/useTabs";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { questionsFeature } from "./feature";
+
+// Server rendering skips effects. Run the page's effects until it consumes the address.
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
+  useEffect(effect: () => void) {
+    if (globalThis.location?.hash) effect();
+  },
+}));
 
 const MINUTE = 60_000;
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -72,6 +87,7 @@ afterEach(() => {
   pretend.remove();
   const unexpected = [...logged.mock.calls];
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   expect(unexpected).toEqual([]);
   expect(beforeSaving).toBeNull();
 });
@@ -163,6 +179,37 @@ describe("with website access, a question", () => {
     await start();
     await welcome();
     expect(pretend.cards()).toHaveLength(1);
+  });
+
+  test("disappears when the address changes in the same document", async () => {
+    await begin();
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.cardOn(tabId)?.kind).toBe("wrong");
+    await pretend.person.navigate(tabId, ACME + "#details");
+    expect(await questionOn(ACME + "#details")).toBeUndefined();
+    expect(pretend.cardOn(tabId)).toBeUndefined();
+  });
+
+  test("can be dismissed even when the record that it was shown failed to save", async () => {
+    await begin();
+    beforeSaving = {
+      a: (tab) => tab.state === "open" && !!tab.question?.shown,
+      act: () => pretend.fail("save"),
+    };
+    const tabId = await pretend.person.fromApp(ACME);
+    expectLogged("Layby couldn't save that it asked about a link.");
+    expect(pretend.cardOn(tabId)?.kind).toBe("wrong");
+    expect(await press(ACME, "gone")).toMatchObject({ ok: true });
+    expect(pretend.cardOn(tabId)).toBeUndefined();
+  });
+
+  test("disappears when answered in the popup", async () => {
+    await begin();
+    await receive();
+    const tabId = idOf(ACME);
+    expect(pretend.cardOn(tabId)?.kind).toBe("moved");
+    expect(await press(ACME, "once")).toMatchObject({ ok: true });
+    expect(pretend.cardOn(tabId)).toBeUndefined();
   });
 
   test("marks the icon when the page refuses the card, which isn't tried again", async () => {
@@ -411,8 +458,9 @@ describe("a page another profile's card sent here", () => {
     });
   });
 
-  test("Always saves a rule for that address and this profile, and offers to edit it", async () => {
+  test.each([true, false])("Edit rule opens the saved rule with links on: %s", async (linksOn) => {
     await begin({ rules: [acmeGoesHome] });
+    if (!linksOn) await ask({ do: "links", on: false });
     await receive();
     const tabId = idOf(ACME);
     const answer = await pretend.answerCard(tabId, "always");
@@ -435,7 +483,32 @@ describe("a page another profile's card sent here", () => {
     expect(await pretend.answerCard(tabId, "edit-rule")).toEqual({ ok: true, undo: null });
     const page = pretend.tabs().find(({ active }) => active)!.url;
     expect(page).toMatch(/\/rules\.html#/);
-    expect(new URLSearchParams(new URL(page).hash.slice(1)).get("rule")).toBe(rule!.id);
+    const location = new URL(page);
+    expect(new URLSearchParams(location.hash.slice(1)).get("rule")).toBe(rule!.id);
+    vi.stubGlobal("location", location);
+    vi.stubGlobal("history", { replaceState: () => (location.hash = "") });
+    vi.spyOn(settingsView, "useSettings").mockReturnValue({
+      status: "ready",
+      settings: await loadSettings(0),
+      watch: await loadWatch(LATER),
+    });
+    vi.spyOn(tabsView, "useTabs").mockReturnValue({
+      status: "ready",
+      open: await open(),
+      closedCount: 0,
+      snoozed: [],
+      currentTabId: null,
+    });
+    const html = renderToStaticMarkup(createElement(RulesPage));
+    expect(html).not.toContain(`data-rule="${rule!.id}"`);
+    expect(html).toContain(">acme.example</button>");
+    expect(html).toContain(">report</button>");
+    if (linksOn) expect(html).toContain('data-rule="acme"');
+    else {
+      expect(html).toContain(">Turn on</button>");
+      expect(html).not.toContain('data-rule="acme"');
+    }
+    expect((await loadSettings(0)).linksOn).toBe(linksOn);
     expect(await questionOn(ACME)).toBeUndefined();
   });
 
@@ -443,8 +516,11 @@ describe("a page another profile's card sent here", () => {
     await begin();
     await receive();
     const answer = await press(ACME, "always");
+    const tabId = idOf(ACME);
+    expect(pretend.cardOn(tabId)?.kind).toBe("rule-saved");
     await ask({ do: "undo", id: (answer as { undo: string }).undo });
     await pretend.settle();
+    expect(pretend.cardOn(tabId)).toBeUndefined();
     expect(await savedRules()).toEqual([]);
     expect(await questionOn(ACME)).toBeUndefined();
   });
@@ -497,6 +573,7 @@ describe("a page another profile's card sent here", () => {
     await receive();
     beforeSaving = { a: isRuleSaved, act: () => pretend.fail("save") };
     expect(await press(ACME, "always")).toEqual({ ok: false, problem: "not-saved" });
+    expect(pretend.cardOn(idOf(ACME))?.kind).toBe("moved");
     expectLogged("Layby couldn't do what a page asked.");
     expect(await press(ACME, "always")).toMatchObject({ ok: true });
     expect(await savedRules()).toHaveLength(1);
@@ -532,6 +609,7 @@ describe("a page that was already open", () => {
   test("opens again in front with Open another copy, and both stay", async () => {
     const first = await goThere();
     expect(await pretend.answerCard(first, "another-copy")).toEqual({ ok: true, undo: null });
+    expect(pretend.cardOn(first)).toBeUndefined();
     await pretend.tick(MINUTE);
     expect(urls()).toEqual([ACME, BIRCH, ACME]);
     const copies = (await open()).filter((tab) => tab.url === ACME);

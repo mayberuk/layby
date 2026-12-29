@@ -1,4 +1,5 @@
 import { applyEdit } from "@layby/shared";
+import { dismissCard } from "../../chrome/card";
 import { now } from "../../chrome/clock";
 import { openRules } from "../../chrome/pages";
 import { loadSettings } from "../../chrome/settings";
@@ -26,6 +27,12 @@ const ANSWERS = {
   "another-copy": "open-already",
 } as const;
 
+export const questionId = (key: string, { kind, at }: Question) => `${key} ${kind} ${at}`;
+
+export function dismissQuestion(tab: OpenTab): void {
+  if (tab.question) dismissCard(tab.tabId, questionId(tab.key, tab.question));
+}
+
 export function withoutQuestion(tab: OpenTab): OpenTab {
   const { question: _, ...rest } = tab;
   return rest;
@@ -34,6 +41,7 @@ export function withoutQuestion(tab: OpenTab): OpenTab {
 async function drop({ store }: Keeper, tab: OpenTab): Promise<Answer> {
   await markTab(tab.tabId, false);
   await store.write({ put: [withoutQuestion(tab)] });
+  dismissQuestion(tab);
   return done;
 }
 
@@ -49,6 +57,7 @@ async function always(keeper: Keeper, tab: OpenTab, question: Question): Promise
   if (undo) await saveShared(keeper, next, undo, at);
   const saved: Question = { kind: "rule-saved", url: question.url, at, rule: id };
   await keeper.store.write({ put: [{ ...tab, question: saved }] });
+  dismissQuestion(tab);
   return { ok: true, undo: undo?.id ?? null };
 }
 
@@ -60,6 +69,7 @@ async function openCopy(keeper: Keeper, tab: OpenTab, url: string): Promise<Answ
     return each.tabId === tabId ? [{ ...each, askedForCopy: true, fromApp: true }] : [];
   });
   await keeper.store.write({ put });
+  dismissQuestion(tab);
   await markTab(tab.tabId, false);
   return done;
 }

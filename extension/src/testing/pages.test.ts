@@ -127,12 +127,21 @@ test("a hung page check becomes unknown at exactly three seconds", async () => {
 
 test("only an injected tab receives the complete card", async () => {
   pretend.pageAccess(true);
-  expect(await showCard(tabId, card)).toBe(true);
+  expect(await showCard(tabId, "first", card)).toBe(true);
   expect(pretend.cards()).toEqual([{ tabId, card }]);
+});
+
+test("a late dismissal cannot take a newer card away", async () => {
   const heard: Card[] = [];
-  onCard((value) => heard.push(value));
-  await chrome.runtime.sendMessage(card);
-  expect(heard).toEqual([card]);
+  const dismiss = vi.fn();
+  onCard((value) => heard.push(value), dismiss);
+  await chrome.runtime.sendMessage({ id: "first", card });
+  await chrome.runtime.sendMessage({ id: "second", card });
+  expect(heard).toEqual([card, card]);
+  await chrome.runtime.sendMessage({ id: "first", card: null });
+  expect(dismiss).not.toHaveBeenCalled();
+  await chrome.runtime.sendMessage({ id: "second", card: null });
+  expect(dismiss).toHaveBeenCalledTimes(1);
 });
 
 test.each(["scripting.executeScript", "tabs.sendMessage"] as const)(
@@ -140,7 +149,7 @@ test.each(["scripting.executeScript", "tabs.sendMessage"] as const)(
   async (call) => {
     pretend.pageAccess(true);
     pretend.fail(call);
-    expect(await showCard(tabId, card)).toBe(false);
+    expect(await showCard(tabId, "first", card)).toBe(false);
     expect(pretend.cards()).toEqual([]);
   },
 );
@@ -148,19 +157,19 @@ test.each(["scripting.executeScript", "tabs.sendMessage"] as const)(
 test("a Chrome page refuses the card even with website access", async () => {
   pretend.pageAccess(true);
   const settings = await pretend.person.open("chrome://version/");
-  expect(await showCard(settings, card)).toBe(false);
+  expect(await showCard(settings, "first", card)).toBe(false);
   expect(pretend.cards()).toEqual([]);
 });
 
 test("a closed tab cannot receive a card", async () => {
   pretend.pageAccess(true);
   await pretend.person.close(tabId);
-  expect(await showCard(tabId, card)).toBe(false);
+  expect(await showCard(tabId, "first", card)).toBe(false);
   expect(pretend.cards()).toEqual([]);
 });
 
 test("a page without access cannot receive a card", async () => {
-  expect(await showCard(tabId, card)).toBe(false);
+  expect(await showCard(tabId, "first", card)).toBe(false);
   expect(pretend.cards()).toEqual([]);
 });
 

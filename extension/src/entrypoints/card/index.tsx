@@ -14,7 +14,12 @@ function withPageStatus(card: Card): Card {
 }
 
 export default defineUnlistedScript(() => {
-  onCard((card) => {
-    mountCard(withPageStatus(card));
-  });
+  // Every injection shares the same isolated world and needs only one listener.
+  const world = globalThis as { laybyListening?: boolean; laybyCard?: () => void };
+  if (world.laybyListening) return;
+  world.laybyListening = true;
+  onCard(
+    (card) => mountCard(withPageStatus(card)),
+    () => world.laybyCard?.(),
+  );
 });

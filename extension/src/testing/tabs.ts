@@ -1,4 +1,4 @@
-import type { Card } from "../tabs/messages";
+import type { Card, CardMessage } from "../chrome/card";
 import { onlyOptions, refuse } from "./covered";
 import { createEvent } from "./events";
 import { extensionOrigin } from "./runtime";
@@ -104,7 +104,7 @@ export function createTabs(
 ) {
   const results = new WeakMap<Tab, (boolean | null | undefined)[]>();
   const hung = new WeakSet<Tab>();
-  const injected = new WeakSet<Tab>();
+  const injected = new WeakMap<Tab, CardMessage | null>();
   const cards: { tabId: number; card: Card }[] = [];
   let lastId = 1000;
   let windows: Window[] = [];
@@ -553,15 +553,16 @@ export function createTabs(
     return describe(tab);
   }
 
+  function changeFragment(tab: Tab, url: string): boolean {
+    if (!url.includes("#") || url.split("#")[0] !== tab.url.split("#")[0]) return false;
+    tab.url = url;
+    changed(tab, { url });
+    return true;
+  }
+
   function goTo(tab: Tab, address: string): void {
     const { href } = new URL(address, extensionOrigin);
-    const page = (url: string) => url.split("#")[0];
-    // A new fragment stays on the same page, so nothing loads.
-    if (href.includes("#") && page(href) === page(tab.url)) {
-      tab.url = href;
-      changed(tab, { url: href });
-      return;
-    }
+    if (changeFragment(tab, href)) return;
     tab.pendingUrl = href;
     load(tab, LINK, href);
   }
@@ -765,6 +766,7 @@ export function createTabs(
       else results.set(tab, [...values]);
     },
     cards: () => structuredClone(cards),
+    cardOn: (id: number) => structuredClone(injected.get(find(id).tab)?.card ?? undefined),
     scriptingApi: {
       executeScript(injection: Injection) {
         onlyOptions("chrome.scripting.executeScript", injection, ["target", "files", "func"]);
@@ -777,7 +779,7 @@ export function createTabs(
             throw new Error("Cannot access this page.");
           }
           if (files?.length === 1 && files[0] === "card.js" && !func && !target.allFrames) {
-            injected.add(tab);
+            if (!injected.has(tab)) injected.set(tab, null);
             return [{ frameId: 0 }];
           }
           if (files || typeof func !== "function" || !target.allFrames)
@@ -790,12 +792,17 @@ export function createTabs(
       },
     },
     tabsApi: {
-      sendMessage: (tabId: number, card: Card) =>
+      sendMessage: (tabId: number, message: CardMessage) =>
         reading("tabs.sendMessage", () => {
-          if (!injected.has(find(tabId).tab)) {
+          const { tab } = find(tabId);
+          if (!injected.has(tab)) {
             throw new Error("Could not establish connection. Receiving end does not exist.");
           }
-          cards.push({ tabId, card: structuredClone(card) });
+          const { id, card } = structuredClone(message);
+          if (card) {
+            cards.push({ tabId, card });
+            injected.set(tab, { id, card });
+          } else if (injected.get(tab)?.id === id) injected.set(tab, null);
         }),
       TAB_ID_NONE: NONE,
       TAB_INDEX_NONE: NONE,
@@ -1016,7 +1023,10 @@ export function createTabs(
         activate(tab);
         focus(window.id);
       },
-      navigate: (id: number, url: string, title?: string) => load(find(id).tab, TYPED, url, title),
+      navigate(id: number, url: string, title?: string) {
+        const { tab } = find(id);
+        if (!changeFragment(tab, url)) load(tab, TYPED, url, title);
+      },
       bookmark: (id: number, url: string) => load(find(id).tab, BOOKMARK, url),
       move(id: number, index: number): void {
         const { tab, window } = find(id);

@@ -191,9 +191,9 @@ export function RulesPage() {
       return;
     }
 
-    const rule = shared.rules.find(({ id, when }) => id === asked.get("rule") && when === "tab");
+    const rule = shared.rules.find(({ id }) => id === asked.get("rule"));
     const tab = view.open.find(({ key }) => key === asked.get("tab"));
-    if (rule) onEditing({ rule: rule.id });
+    if (rule) onEditing({ rule: rule.id }, rule.when);
     else if (tab) onEditing({ from: tab.key });
   });
 
@@ -209,10 +209,24 @@ export function RulesPage() {
       returnTo.current = null;
     }
     if (wasEditing.current && editing === null && document.activeElement === document.body) {
-      find(newRuleOf(open.kind))?.focus();
+      (find(newRuleOf(open.kind)) ?? find("[data-links]"))?.focus();
     }
     wasEditing.current = isEditor(editing);
   });
+
+  const linkRules = shared && view.status === "ready" && (
+    <RuleList
+      kind="link"
+      shared={shared}
+      tabs={view.open}
+      closed={closed}
+      editing={editingIn("link")}
+      editorOnly={!linksOn}
+      onEditing={(next) => onEditing(next, "link")}
+      onEdit={onListEdit}
+      profiles={named}
+    />
+  );
 
   return (
     <main ref={page} className={css.page} data-rules>
@@ -247,17 +261,10 @@ export function RulesPage() {
               onLinks={turnLinks}
               onNewRule={named && (() => onEditing({ from: "" }, "link"))}
             >
-              <RuleList
-                kind="link"
-                shared={shared}
-                tabs={view.open}
-                closed={closed}
-                editing={editingIn("link")}
-                onEditing={(next) => onEditing(next, "link")}
-                onEdit={onListEdit}
-                profiles={named}
-              />
+              {linkRules}
             </LinksSection>
+            {/* A receiving profile can save a rule even with link handling off here. */}
+            {!linksOn && isEditor(editingIn("link")) && <div data-links>{linkRules}</div>}
             <div data-tabs>
               <Section
                 title="Tabs"
