@@ -1,0 +1,29 @@
+name: Zip
+
+on:
+  push:
+    branches: [zip-rest-of-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 4dfa13bedf7424746293dd9a4d1501ea1d327714
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          run-install: false
+          cache: true
+      - run: vp install --frozen-lockfile
+      - run: vp run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: layby-build
+          path: extension/.output/chrome-mv3
+          include-hidden-files: true
