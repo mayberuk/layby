@@ -1,0 +1,33 @@
+name: Dormant repeat
+
+on:
+  push:
+    branches: [dormant-rest-of-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [8d4231e9f9e3d55bf5b249918373c0970a346a33, ed3b44ec58994e1aa403e78ef037af2469730fd2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          run-install: false
+          cache: true
+      - run: git checkout ${{ matrix.ref }}
+      - run: vp install --frozen-lockfile
+      - run: vp run build
+      - run: vp run helper
+      - run: vp -C extension exec playwright install --with-deps chromium
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: vp -C extension exec playwright test -c e2e dormant.spec.ts -g "person's own group of that name" --repeat-each=60 --workers=2
