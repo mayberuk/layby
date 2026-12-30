@@ -106,7 +106,8 @@ test("the Rules pane lists the made-up rules, what they match, and the order", a
     /search\.example.*closes after 2 hours.*1 open$/,
     /calendar\.example.*pinned.*1 open$/,
   ]);
-  await expect(anyOther(page)).toContainText("2 open");
+  await expect(anyOther(page)).toContainText("dormant after 12 hours");
+  await expect(anyOther(page)).toContainText("closes after 3 days");
   await expect(page.locator("button[draggable=true]")).toHaveText([
     "Reviews",
     "Claude",
@@ -179,11 +180,11 @@ test("the new-rule scene offers the open tabs, and the pin scene the pinning rul
   );
 });
 
-test("with no rules only the Any other tab row and the button show", async ({ page }) => {
+test("with no rules the list has only Any other tab and the button", async ({ page }) => {
   await open(page, "rules-empty");
 
-  await expect(page.getByRole("listitem")).toHaveCount(1);
   await expect(anyOther(page)).toBeVisible();
+  await expect(savedRows(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New tab rule" })).toBeVisible();
 });
 
