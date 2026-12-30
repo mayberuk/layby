@@ -250,7 +250,8 @@ test("focus stays on a removed row until it has left the list", async ({ context
 
   await press(popup, cross(popup, "Birch"));
 
-  await expect(message(popup)).toHaveText("Birch removed.Undo");
+  // No undo of this id is saved, so the popup takes its Undo button away again.
+  await expect(message(popup)).toHaveText("Birch removed.");
   await expect(cross(popup, "Birch")).toBeFocused();
 });
 
