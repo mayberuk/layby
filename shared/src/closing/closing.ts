@@ -19,13 +19,16 @@ export type DormantTab = Timed & { outcome: Outcome; group: boolean; movedByHand
 
 /** Null when it never closes. */
 export function limitFor({ outcome }: { outcome: Outcome }, shared: Shared): number | null {
+  if (shared.closesUnused === false) return null;
   return outcome.close === undefined ? shared.closeAfter : outcome.close;
 }
 
 /** Null while something else decides what happens to the tab, or when none go dormant. */
-export function dormantAt(tab: DormantTab, { dormantAfter }: Shared): number | null {
+export function dormantAt(tab: DormantTab, shared: Shared): number | null {
+  const { dormantAfter, closesUnused } = shared;
   const isPlaced = tab.pinned || tab.kept || tab.group || tab.movedByHand;
-  if (isPlaced || tab.inUse || tab.outcome.matched.length > 0) return null;
+  if (closesUnused === false || isPlaced || tab.inUse || tab.outcome.matched.length > 0)
+    return null;
   return dormantAfter === null ? null : tab.lastUsed + dormantAfter;
 }
 

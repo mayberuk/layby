@@ -52,11 +52,19 @@ const HELPER_STATES = [
   "old-layby",
 ] as const;
 export type HelperState = (typeof HELPER_STATES)[number];
-export type ProfilesView = { helper: HelperState; others: OtherProfile[] };
+export type ProfilesView = {
+  helper: HelperState;
+  others: OtherProfile[];
+  /** The helper's own version and what it can do, from its welcome. */
+  version?: string;
+  can?: string[];
+};
 
 const ProfilesSchema = v.object({
   helper: v.picklist(HELPER_STATES),
   others: v.array(v.object({ id: v.string(), name: v.string(), here: v.boolean() })),
+  version: v.optional(v.string()),
+  can: v.optional(v.array(v.string())),
 });
 
 export async function loadProfiles(): Promise<ProfilesView> {

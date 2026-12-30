@@ -84,5 +84,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useSettings(): SettingsView {
-  return useSyncExternalStore(subscribe, () => view);
+  // The third reads the same, so a page can be rendered without a browser.
+  return useSyncExternalStore(
+    subscribe,
+    () => view,
+    () => view,
+  );
 }

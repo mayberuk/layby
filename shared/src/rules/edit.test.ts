@@ -1,5 +1,5 @@
-import { expect, test } from "vite-plus/test";
-import type { Rule, RuleGroup, Shared, Then } from "../settings";
+import { describe, expect, test } from "vite-plus/test";
+import { newShared, type Rule, type RuleGroup, type Shared, type Then } from "../settings";
 import { applyEdit, isEmptyRule, patternFrom, type Edit } from "./edit";
 
 const MINUTE = 60_000;
@@ -251,4 +251,35 @@ test.each([
   ["http://localhost:4100/", "localhost:4100", "localhost:4100"],
 ])("the pattern made from %s is %s", (url, value, example) => {
   expect(patternFrom(url)).toStrictEqual({ look: "address", value, example });
+});
+
+describe("settings edits", () => {
+  const start = { ...newShared(), members: ["a"] };
+
+  test("switching closing off is kept, and on again is the same as never set", () => {
+    const off = applyEdit(start, { type: "switches", closesUnused: false }, 1);
+    expect(off.closesUnused).toBe(false);
+    expect(off.closesDuplicates).toBeUndefined();
+    const on = applyEdit(off, { type: "switches", closesUnused: true }, 2);
+    expect(on.closesUnused).toBeUndefined();
+  });
+
+  test("any other link goes to a profile, or back to the one used last", () => {
+    const home = applyEdit(start, { type: "other-link", profile: "home" }, 1);
+    expect(home.otherLink).toBe("home");
+    expect(applyEdit(home, { type: "other-link", profile: null }, 2).otherLink).toBeUndefined();
+  });
+
+  test("changing one snooze time keeps the usual others", () => {
+    const later = applyEdit(start, { type: "snooze-times", times: { morning: 10 } }, 1);
+    expect(later.snooze).toEqual({ morning: 10, afternoon: 14, evening: 18, tonight: 20 });
+  });
+
+  test("restoring a file replaces the rules, keeps the members and counts as a later change", () => {
+    const file = { ...newShared(), closeAfter: null, members: ["elsewhere"] };
+    const restored = applyEdit({ ...start, changedAt: 9 }, { type: "restore", shared: file }, 5);
+    expect(restored.closeAfter).toBeNull();
+    expect(restored.members).toEqual(["a"]);
+    expect(restored.changedAt).toBe(10);
+  });
 });

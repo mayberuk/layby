@@ -6,6 +6,7 @@ import {
   type Shared,
   type Then,
 } from "../settings";
+import { SNOOZE_TIMES, type SnoozeTimes } from "../snooze/snooze";
 import { shownAddress } from "./address";
 
 export type Edit =
@@ -24,6 +25,13 @@ export type Edit =
   /** A limit left out stays as it is. */
   | { type: "limits"; dormantAfter?: number | null; closeAfter?: number | null }
   | { type: "links-join"; on: boolean }
+  /** A switch left out stays as it is. */
+  | { type: "switches"; closesUnused?: boolean; closesDuplicates?: boolean }
+  /** Null means the profile used last. */
+  | { type: "other-link"; profile: string | null }
+  | { type: "snooze-times"; times: Partial<SnoozeTimes> }
+  /** Everything a saved file holds. */
+  | { type: "restore"; shared: Shared }
   /** Several edits that are one change, so one undo puts all of them back. */
   | { type: "batch"; edits: Edit[] };
 
@@ -160,6 +168,25 @@ function change(shared: Shared, edit: Edit): Shared {
     }
     case "links-join":
       return { ...shared, linksJoinGroup: edit.on };
+    case "switches": {
+      const { closesUnused, closesDuplicates } = edit;
+      // Absent means on, so only "off" is stored.
+      const next = { ...shared };
+      if (closesUnused !== undefined) next.closesUnused = closesUnused ? undefined : false;
+      if (closesDuplicates !== undefined) {
+        next.closesDuplicates = closesDuplicates ? undefined : false;
+      }
+      return next;
+    }
+    case "other-link":
+      return { ...shared, otherLink: edit.profile ?? undefined };
+    case "snooze-times":
+      return { ...shared, snooze: { ...SNOOZE_TIMES, ...shared.snooze, ...edit.times } };
+    case "restore": {
+      // Which profiles are in the rules is about this computer, not the file.
+      const { members, copies, changedAt } = shared;
+      return { ...edit.shared, members, copies, changedAt };
+    }
     case "batch":
       return edit.edits.reduce(change, shared);
   }

@@ -23,3 +23,11 @@ test("saved profiles come back, and pages hear of it", async () => {
   expect(await loadProfiles()).toEqual(view);
   expect(heard).toEqual(["profiles"]);
 });
+
+test("what the helper says about itself comes back with the profiles", async () => {
+  const known: ProfilesView = { ...view, version: "2.0.0", can: ["search"] };
+  await saveProfiles(known);
+  await pretend.settle();
+
+  expect(await loadProfiles()).toEqual(known);
+});

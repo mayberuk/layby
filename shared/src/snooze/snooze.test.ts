@@ -138,7 +138,7 @@ test("the squares are seven days at 9 am, 2 pm and 6 pm, with those gone marked"
       at: new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour),
       past: day < gone,
     }));
-  expect(SQUARES).toEqual({ days: 7, hours: [9, 14, 18] });
+  expect(SQUARES).toEqual({ days: 7 });
   expect(squares(tuesday)).toEqual([...row(9, 1), ...row(14, 1), ...row(18, 0)]);
 });
 
@@ -171,4 +171,22 @@ test.each([
 ])("from %s, %s is said as %s", (now, at, long, short) => {
   expect(sayTime(at, now)).toBe(long);
   expect(sayShortly(at, now)).toBe(short);
+});
+
+const own = { morning: 7, afternoon: 13, evening: 19, tonight: 22 };
+
+test.each([
+  ["tomorrow", new Date(2026, 11, 30, 7)],
+  ["fri", new Date(2027, 0, 1, 7)],
+  ["tonight", new Date(2026, 11, 29, 22)],
+])("with times of its own, %s means them", (text, at) => {
+  expect(parseSnooze(text, new Date(2026, 11, 29, 14, 10), own)).toEqual(at);
+});
+
+test("with times of its own, the grid's rows and first square use them", () => {
+  const now = new Date(2026, 11, 29, 14, 10);
+  const rows = squares(now, own).filter(({ day }) => day === 0);
+
+  expect(rows.map(({ hour }) => hour)).toEqual([7, 13, 19]);
+  expect(firstSquare(now, own)).toEqual(new Date(2026, 11, 30, 7));
 });

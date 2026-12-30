@@ -1,4 +1,8 @@
-export const SQUARES = { days: 7, hours: [9, 14, 18] } as const;
+export const SQUARES = { days: 7 } as const;
+
+/** Hours of the day. */
+export type SnoozeTimes = { morning: number; afternoon: number; evening: number; tonight: number };
+export const SNOOZE_TIMES: SnoozeTimes = { morning: 9, afternoon: 14, evening: 18, tonight: 20 };
 
 /** `day` counts from today. */
 export type Square = { day: number; hour: number; at: Date; past: boolean };
@@ -61,7 +65,7 @@ function daysAhead(word: string, now: Date): number | null {
 }
 
 /** Null when the text can't be read, or its time has passed. */
-export function parseSnooze(text: string, now: Date): Date | null {
+export function parseSnooze(text: string, now: Date, times = SNOOZE_TIMES): Date | null {
   const typed = text.trim().toLowerCase();
   const [, count, unit] = WAIT.exec(typed) ?? [];
   if (unit) return after(Number(count), unit[0] as keyof typeof MINUTES_IN, now);
@@ -76,12 +80,14 @@ export function parseSnooze(text: string, now: Date): Date | null {
   }
   const days = daysAhead(word, now);
   if (days === null) return null;
-  const at = on(now, days, ...(clock ?? ([word === "tonight" ? 20 : 9, 0] as const)));
+  const usual = word === "tonight" ? times.tonight : times.morning;
+  const at = on(now, days, ...(clock ?? ([usual, 0] as const)));
   return at > now ? at : null;
 }
 
-export function squares(now: Date): Square[] {
-  return SQUARES.hours.flatMap((hour) =>
+/** A row for morning, afternoon and evening, each seven days from today. */
+export function squares(now: Date, times = SNOOZE_TIMES): Square[] {
+  return [times.morning, times.afternoon, times.evening].flatMap((hour) =>
     Array.from({ length: SQUARES.days }, (_, day) => {
       const at = on(now, day, hour);
       return { day, hour, at, past: at <= now };
@@ -89,9 +95,9 @@ export function squares(now: Date): Square[] {
   );
 }
 
-/** Tomorrow at 9 am. */
-export function firstSquare(now: Date): Date {
-  return on(now, 1, SQUARES.hours[0]);
+/** Tomorrow morning. */
+export function firstSquare(now: Date, times = SNOOZE_TIMES): Date {
+  return on(now, 1, times.morning);
 }
 
 // Counted on UTC dates, which have no clock changes.

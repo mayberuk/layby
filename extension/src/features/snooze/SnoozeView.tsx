@@ -1,8 +1,9 @@
 import { sayTime, SQUARES, squares } from "@layby/shared";
 import { ArrowLeft } from "lucide-react";
 import { Fragment, type KeyboardEvent, useState } from "react";
+import { useSettings } from "../../tabs/useSettings";
 import { Button } from "../../ui/Button";
-import { chosenTime, firstChoice, pressed, typed } from "./choice";
+import { type Choice, chosenTime, firstChoice, pressed, typed } from "./choice";
 import css from "./SnoozeView.module.css";
 
 const PROMPT = "Snooze until when? Try fri 2pm";
@@ -24,10 +25,14 @@ export function SnoozeView(props: {
   onSnooze: (until: number) => void;
 }) {
   const { now } = props;
-  const [choice, setChoice] = useState(() => firstChoice(now));
+  const settings = useSettings();
+  const times = settings.status === "ready" ? settings.settings.shared.snooze : undefined;
+  // Null until the person chooses, so the first square follows the times once they're read.
+  const [picked, setChoice] = useState<Choice | null>(null);
+  const choice = picked ?? firstChoice(now, times);
   const [focused, setFocused] = useState<number | null>(null);
-  const time = chosenTime(choice, now);
-  const grid = squares(now);
+  const time = chosenTime(choice, now, times);
+  const grid = squares(now, times);
   const chosen = grid.findIndex((square) => square.at.getTime() === time?.getTime());
   // The one square that Tab reaches. A past one can't take the focus.
   const stop = [focused ?? -1, chosen, grid.findIndex((square) => !square.past)].find(
@@ -102,29 +107,31 @@ export function SnoozeView(props: {
           {grid.slice(0, SQUARES.days).map((square) => (
             <span key={square.day}>{square.at.toLocaleDateString("en", { weekday: "short" })}</span>
           ))}
-          {SQUARES.hours.map((hour, row) => (
-            <Fragment key={hour}>
-              <span>
-                {hour % 12 || 12} {hour < 12 ? "am" : "pm"}
-              </span>
-              {grid.slice(row * SQUARES.days, (row + 1) * SQUARES.days).map((square) => {
-                const index = row * SQUARES.days + square.day;
-                return (
-                  <button
-                    key={square.day}
-                    type="button"
-                    className={css.square}
-                    aria-label={capitalised(sayTime(square.at, now))}
-                    aria-pressed={index === chosen}
-                    disabled={square.past}
-                    tabIndex={index === stop ? 0 : -1}
-                    onFocus={() => setFocused(index)}
-                    onClick={() => setChoice(pressed(square.at))}
-                  />
-                );
-              })}
-            </Fragment>
-          ))}
+          {grid
+            .filter((square) => square.day === 0)
+            .map(({ hour }, row) => (
+              <Fragment key={hour}>
+                <span>
+                  {hour % 12 || 12} {hour < 12 ? "am" : "pm"}
+                </span>
+                {grid.slice(row * SQUARES.days, (row + 1) * SQUARES.days).map((square) => {
+                  const index = row * SQUARES.days + square.day;
+                  return (
+                    <button
+                      key={square.day}
+                      type="button"
+                      className={css.square}
+                      aria-label={capitalised(sayTime(square.at, now))}
+                      aria-pressed={index === chosen}
+                      disabled={square.past}
+                      tabIndex={index === stop ? 0 : -1}
+                      onFocus={() => setFocused(index)}
+                      onClick={() => setChoice(pressed(square.at))}
+                    />
+                  );
+                })}
+              </Fragment>
+            ))}
         </div>
         {time ? (
           <Button main wide onClick={() => props.onSnooze(time.getTime())}>

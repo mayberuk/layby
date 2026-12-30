@@ -41,8 +41,10 @@ export {
   parseSnooze,
   sayShortly,
   sayTime,
+  SNOOZE_TIMES,
   SQUARES,
   squares,
+  type SnoozeTimes,
   type Square,
 } from "./snooze/snooze";
 

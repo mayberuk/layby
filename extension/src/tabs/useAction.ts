@@ -38,6 +38,12 @@ function editDone(edit: Edit): string {
         : "Rule saved.";
     case "pin-site":
       return "This site is always pinned now.";
+    case "switches":
+    case "other-link":
+    case "snooze-times":
+      return "Saved.";
+    case "restore":
+      return "Rules and settings restored.";
     case "save-rule":
     case "rename-group":
       return "Rule saved.";
@@ -139,7 +145,8 @@ export function useAction() {
     waiting.current ? Promise.resolve(false) : (isSlow ? send : inTurn)(message, done, extra);
 
   /** Never dropped, unlike a repeated press, because it holds what the person typed or moved. */
-  const edit = (change: Edit) => inTurn(() => ({ do: "edit", edit: change }), editDone(change));
+  const edit = (change: Edit, done = editDone(change)) =>
+    inTurn(() => ({ do: "edit", edit: change }), done);
 
   const say = (text: string, undo: string | null = null) => setShown({ text, undo });
 

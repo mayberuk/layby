@@ -190,3 +190,20 @@ test.each<[string, Partial<DormantTab>, Shared, number | null]>([
   const tab = { ...used(5 * HOUR), outcome: outcomeOf("Acme", shared), group: false };
   expect(dormantAt({ ...tab, movedByHand: false, ...more }, shared)).toBe(expected);
 });
+
+test("with closing unused tabs off, no tab gets a limit or goes dormant", () => {
+  const off = { ...newShared(), closesUnused: false };
+  const outcome = readRules(newShared()).settle({ url: "https://acme.example/", title: "Acme" });
+  const tab = {
+    lastUsed: 0,
+    pinned: false,
+    kept: false,
+    inUse: false,
+    outcome,
+    group: false,
+    movedByHand: false,
+  };
+
+  expect(limitFor({ outcome: { ...outcome, close: 3_600_000 } }, off)).toBeNull();
+  expect(dormantAt(tab, off)).toBeNull();
+});
