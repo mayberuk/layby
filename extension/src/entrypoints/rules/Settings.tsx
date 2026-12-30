@@ -170,6 +170,8 @@ export function Settings() {
   const returnTo = useRef<string | null>(null);
   const wasEditing = useRef(false);
   const isRetrying = useRef(false);
+  /** A link inside a pane goes away with it, which would leave the focus on the page. */
+  const isFollowing = useRef(false);
 
   const stored = settings.status === "ready" ? settings.settings : null;
   const shared = stored?.shared ?? null;
@@ -276,6 +278,7 @@ export function Settings() {
 
   function go(next: Pane, then?: () => void) {
     const move = () => {
+      isFollowing.current = true;
       setPane(next);
       setOpen(CLOSED);
       setNote(null);
@@ -406,11 +409,9 @@ export function Settings() {
     wasEditing.current = isEditor(editing);
   });
 
-  // A link inside a pane goes away with it, which would leave the focus on the page.
-  const lastPane = useRef(pane);
   useLayoutEffect(() => {
-    if (lastPane.current === pane) return;
-    lastPane.current = pane;
+    if (!isFollowing.current) return;
+    isFollowing.current = false;
     if (document.activeElement === document.body) find("h2")?.focus();
   });
 

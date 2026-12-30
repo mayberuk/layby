@@ -30,11 +30,20 @@ const dropdown = (page: Page, name: string) => page.getByRole("combobox", { name
 const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
 const chip = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name},`) });
+const anyOther = (page: Page) => page.getByRole("listitem").filter({ hasText: "Any other tab" });
 const chips = (page: Page) =>
   page
     .locator("button[draggable=true]")
     .evaluateAll((found) => found.map((each) => each.getAttribute("title")));
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+/** A pane's button in the menu, whose name can end in a count or "Off". */
+const nav = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Settings" }).getByRole("button", {
+    name: new RegExp(`^${name}`),
+  });
+const toggle = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
+const joins = (page: Page) => toggle(page, "Links join the group of the tab that opened them");
+const linking = (page: Page) => toggle(page, "Open each link in the right profile");
 
 /** Undo pressed before the last change is answered is ignored, so this waits for the answer. */
 async function undoLast(page: Page) {
@@ -54,6 +63,15 @@ async function openRules(context: BrowserContext, origin: string, changes?: obje
   if (changes) await seed(page, changes);
   return page;
 }
+
+async function openPane(context: BrowserContext, origin: string, pane: string, changes?: object) {
+  const page = await openRules(context, origin, changes);
+  await nav(page, pane).click();
+  return page;
+}
+
+/** Until the background code has said there's no helper, so that it can't undo what follows. */
+const noHelper = (page: Page) => expect(nav(page, "Profiles")).toContainText("!");
 
 /** Changes what's stored, as another window would. */
 async function seed(page: Page, changes: object) {
@@ -244,7 +262,7 @@ test("the keyboard makes, edits, orders, deletes and undoes, with focus always o
 
   await tabTo(page, chip(page, "Reviews"));
   await page.keyboard.press("ArrowRight");
-  await expect(status(page, "Tab order saved.")).toBeVisible();
+  await expect(status(page, "Order saved.")).toBeVisible();
   await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
   await expect(chip(page, "Reviews")).toBeFocused();
   await tabTo(page, undo(page));
@@ -259,8 +277,8 @@ test("the message sits at the bottom of the window, clear of whatever is focused
 }) => {
   const page = await openRules(context, origin);
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.getByRole("checkbox").click();
-  const message = status(page, "Links setting saved.");
+  await joins(page).click();
+  const message = status(page, "Links join the group.");
   await expect(message).toBeVisible();
   const box = (await message.boundingBox())!;
   expect(box.y + box.height).toBeGreaterThan(1000 - 60);
@@ -374,20 +392,22 @@ test("a change in another window shows without a reload", async ({ context, orig
   const other = await openRules(context, origin);
 
   await seed(other, { ...WITH_GROUPS, rules: TWO_RULES });
-  await choose(other, "Dormant after", "20 minutes");
+  await nav(other, "Closing").click();
+  await choose(other, "Go dormant after", "20 minutes");
 
   await expect(rows(page)).toHaveCount(2);
   await expect.poll(() => chips(page)).toEqual(["Reviews", "Claude", "Other tabs", "Dormant"]);
-  await expect(dropdown(page, "Dormant after")).toHaveText("20 minutes");
+  await expect(anyOther(page)).toContainText("dormant after 20 minutes");
 
+  await nav(other, "Rules").click();
   await chip(other, "Claude").press("ArrowLeft");
   await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
 });
 
 test("closes after always stays longer than dormant after", async ({ context, origin }) => {
-  const page = await openRules(context, origin);
-  const dormant = dropdown(page, "Dormant after");
-  const closes = dropdown(page, "Closes after");
+  const page = await openPane(context, origin, "Closing");
+  const dormant = dropdown(page, "Go dormant after");
+  const closes = dropdown(page, "Close after");
   const offered = async () => {
     await closes.click();
     await expect(page.getByRole("option").first()).toBeVisible();
@@ -396,22 +416,22 @@ test("closes after always stays longer than dormant after", async ({ context, or
     return options;
   };
 
-  await choose(page, "Dormant after", "1 day");
-  await expect(status(page, "Time limits saved.")).toBeVisible();
+  await choose(page, "Go dormant after", "1 day");
+  await expect(status(page, "Dormant time saved.")).toBeVisible();
   await expect(closes).toHaveText("3 days");
 
-  await choose(page, "Dormant after", "3 days");
+  await choose(page, "Go dormant after", "3 days");
   await expect(closes).toHaveText("2 weeks");
   expect(await offered()).toEqual(["2 weeks", "never"]);
   await undoLast(page);
   await expect(dormant).toHaveText("1 day");
   await expect(closes).toHaveText("3 days");
 
-  await choose(page, "Dormant after", "2 weeks");
+  await choose(page, "Go dormant after", "2 weeks");
   await expect(closes).toHaveText("never");
   expect(await offered()).toEqual(["never"]);
 
-  await choose(page, "Dormant after", "never");
+  await choose(page, "Go dormant after", "never");
   await expect(dormant).toHaveText("never");
   expect(await offered()).toEqual([
     "20 minutes",
@@ -422,7 +442,7 @@ test("closes after always stays longer than dormant after", async ({ context, or
     "2 weeks",
     "never",
   ]);
-  await choose(page, "Closes after", "20 minutes");
+  await choose(page, "Close after", "20 minutes");
   await expect
     .poll(async () => {
       const { dormantAfter, closeAfter } = await stored(page);
@@ -431,26 +451,27 @@ test("closes after always stays longer than dormant after", async ({ context, or
     .toEqual([null, 20 * 60_000]);
 });
 
-test("any other tab counts the tabs no rule matches", async ({ context, origin }) => {
+test("any other tab says when such tabs close, and Change goes to where that's set", async ({
+  context,
+  origin,
+}) => {
   await visit(context, "one.example/a", "Matched");
-  await visit(context, "else.example/b", "Unmatched");
   const page = await openRules(context, origin, { rules: [siteRule("one", "one.example")] });
-  const all = await page.evaluate(async () => (await chrome.tabs.query({})).length);
-
-  await expect(page.getByRole("listitem").filter({ hasText: "Any other tab" })).toContainText(
-    `${all - 1} open`,
-  );
+  await expect(anyOther(page)).toContainText("closes after 3 days");
   await expect(row(page, "one.example")).toContainText("1 open");
+
+  await anyOther(page).getByRole("button", { name: "Change" }).press("Enter");
+
+  await expect(page.getByRole("heading", { name: "Closing", exact: true })).toBeFocused();
+  await expect(dropdown(page, "Close after")).toHaveText("3 days");
 });
 
 test("the links setting is saved at once, with undo", async ({ context, origin }) => {
   const page = await openRules(context, origin);
-  const box = page.getByRole("checkbox", {
-    name: "Links join the group of the tab that opened them",
-  });
+  const box = joins(page);
 
   await box.click();
-  await expect(status(page, "Links setting saved.")).toBeVisible();
+  await expect(status(page, "Links join the group.")).toBeVisible();
   await expect(box).toBeChecked();
   expect((await stored(page)).linksJoinGroup).toBe(true);
   await undoLast(page);
@@ -462,7 +483,7 @@ test("a chip moved by drag or by arrow keys is saved", async ({ context, origin 
   const order = async () => (await stored(page)).order;
 
   await chip(page, "Claude").dragTo(chip(page, "Reviews"));
-  await expect(status(page, "Tab order saved.")).toBeVisible();
+  await expect(status(page, "Order saved.")).toBeVisible();
   await expect.poll(order).toEqual(["c", "r", "other", "dormant"]);
   await page.reload();
   await expect.poll(() => chips(page)).toEqual(["Claude", "Reviews", "Other tabs", "Dormant"]);
@@ -471,22 +492,16 @@ test("a chip moved by drag or by arrow keys is saved", async ({ context, origin 
   await expect.poll(order).toEqual(["r", "c", "other", "dormant"]);
 });
 
-test("the page starts with links off, then the tab rules and their order", async ({
-  context,
-  origin,
-}) => {
+test("Rules opens first, with the tab rules and their order", async ({ context, origin }) => {
   const page = await openRules(context, origin);
 
-  await expect(page.getByRole("heading")).toHaveText([
-    "Rules",
-    "Links from other apps",
-    "Open each link in the right profile",
-    "Tabs",
-    "Tab order",
-  ]);
+  await expect(nav(page, "Rules")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading")).toHaveText(["Layby", "Rules", "Tabs", "Tab order"]);
   await expect(page.getByText("If two rules disagree, the higher one wins.")).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("listitem")).toContainText("Any other tab");
+  await expect(page.locator("[data-tabs]").getByRole("listitem").first()).toContainText(
+    "Any other tab",
+  );
+  await expect(rows(page)).toHaveCount(0);
   await expect(newRule(page)).toBeVisible();
   await expect(page.getByText(/Close these sooner|Any other link/)).toHaveCount(0);
 });
@@ -498,50 +513,53 @@ const linksOn = (page: Page) =>
         .linksOn,
   );
 
-test("with no helper, Turn on shows the install command and Cancel goes back", async ({
+const INSTALL =
+  "curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh";
+
+test("with no helper, turning links on shows the install command and Cancel goes back", async ({
   context,
   origin,
 }) => {
-  const page = await openRules(context, origin);
+  const page = await openPane(context, origin, "Links");
   const links = page.locator("[data-links]");
 
-  await button(page, "Turn on").click();
+  await linking(page).click();
   await expect(links.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
-  await expect(links.getByText("./layby-helper install")).toBeVisible();
+  await expect(links.getByText(INSTALL)).toBeVisible();
   await expect(button(page, "Check now")).toBeVisible();
   await button(page, "Cancel").click();
 
-  await expect(button(page, "Turn on")).toBeVisible();
+  await expect(linking(page)).not.toBeChecked();
+  await expect(button(page, "Check now")).toHaveCount(0);
   expect(await linksOn(page)).toBeUndefined();
 });
 
 test("with a helper, links turn on and off, and the rules stay", async ({ context, origin }) => {
-  const page = await openRules(context, origin, { rules: TWO_RULES });
-  // After the background code has said there's no helper, so that it can't undo what follows.
-  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
+  const page = await openPane(context, origin, "Links", { rules: TWO_RULES });
+  await noHelper(page);
   await page.evaluate(async () => {
     await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
     new BroadcastChannel("layby").postMessage("profiles");
   });
 
-  await button(page, "Turn on").click();
+  await linking(page).click();
   await button(page, "Turn on without the card").click();
   await expect(button(page, "New link rule")).toBeVisible();
   await expect.poll(() => linksOn(page)).toBe(true);
-  await button(page, "Turn off").click();
+  await linking(page).click();
 
-  await expect(button(page, "Turn on")).toBeVisible();
+  await expect(linking(page)).not.toBeChecked();
   await expect.poll(() => linksOn(page)).toBe(false);
-  await expect(rows(page)).toHaveCount(2);
+  expect(await values(page)).toEqual(["one.example", "two.example"]);
 });
 
 test("link setup advances to the website access step when the helper answers", async ({
   context,
   origin,
 }) => {
-  const page = await openRules(context, origin);
-  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
-  await button(page, "Turn on").click();
+  const page = await openPane(context, origin, "Links");
+  await noHelper(page);
+  await linking(page).click();
   await expect(button(page, "Check now")).toBeVisible();
 
   await page.evaluate(async () => {
@@ -575,12 +593,12 @@ test("the install command checks for the helper every 3 seconds, and on Check no
       return real(message);
     }) as typeof chrome.runtime.sendMessage;
   });
-  const page = await openRules(context, origin);
+  const page = await openPane(context, origin, "Links");
   const connects = () =>
     page.evaluate(() => (globalThis as unknown as { connects: number }).connects);
 
   await page.clock.install();
-  await button(page, "Turn on").click();
+  await linking(page).click();
   await expect(button(page, "Check now")).toBeVisible();
   await page.clock.pauseAt(Date.now() + 10_000);
 
@@ -594,7 +612,7 @@ test("the install command checks for the helper every 3 seconds, and on Check no
   expect(await connects()).toBe(before + 3);
 
   await button(page, "Cancel").click();
-  await expect(button(page, "Turn on")).toBeVisible();
+  await expect(button(page, "Check now")).toHaveCount(0);
   before = await connects();
   await page.clock.runFor(9_000);
   expect(await connects()).toBe(before);
@@ -605,18 +623,20 @@ test("links turn on when the helper answers while an edit is still being saved",
   origin,
 }) => {
   await controlEdits(context);
-  const page = await openRules(context, origin);
-  await expect(page.locator("[data-sharing]")).toContainText("Rules not shared");
-  await button(page, "Turn on").click();
+  const page = await openPane(context, origin, "Links");
+  await noHelper(page);
+  await linking(page).click();
   await expect(button(page, "Check now")).toBeVisible();
 
   await page.evaluate(() => {
     (globalThis as unknown as Edits).held = true;
   });
-  await page.getByRole("checkbox").click();
+  await nav(page, "Rules").click();
+  await joins(page).click();
   await expect
     .poll(() => page.evaluate(() => (globalThis as unknown as Edits).waiting.length))
     .toBe(1);
+  await nav(page, "Links").click();
   await page.evaluate(async () => {
     await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
     new BroadcastChannel("layby").postMessage("profiles");
@@ -661,11 +681,12 @@ test("with links on and no helper, the page says so and keeps the link rules", a
     await chrome.storage.local.set({ settings: { ...settings, linksOn: true } });
     new BroadcastChannel("layby").postMessage("settings");
   });
+  await nav(page, "Links").click();
   const links = page.locator("[data-links]");
 
   await expect(links.getByRole("status")).toContainText("The helper isn’t answering.");
   await expect(links.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(links.locator("[data-rule]")).toContainText("keebshop.example");
+  await expect(page.locator("[data-link-rules] [data-rule]")).toContainText("keebshop.example");
 });
 
 test("while the rules are loading only the heading shows", async ({ context, origin }) => {
@@ -674,8 +695,9 @@ test("while the rules are loading only the heading shows", async ({ context, ori
   const page = await context.newPage();
   await page.goto(`${origin}/rules.html`);
 
-  await expect(page.getByRole("heading")).toHaveText(["Rules"]);
-  await expect(page.locator("main")).toHaveText("Rules");
+  await expect(page.getByRole("heading")).toHaveText(["Layby"]);
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(newRule(page)).toHaveCount(0);
   await release(holder);
   await expect(newRule(page)).toBeVisible();
 });
@@ -866,7 +888,7 @@ test("Done on an untouched group name doesn't undo a rename made elsewhere", asy
 test("Undo goes once a change made elsewhere has ended it", async ({ context, origin }) => {
   const page = await openRules(context, origin, { rules: TWO_RULES });
   const other = await openRules(context, origin);
-  const links = (each: Page) => each.getByRole("checkbox");
+  const links = joins;
   await links(page).click();
   await expect(undo(page)).toBeVisible();
 
@@ -928,7 +950,7 @@ test("saving in turn: a change made while another is unanswered is saved after i
   await page.evaluate(() => {
     (globalThis as unknown as Edits).held = true;
   });
-  await page.getByRole("checkbox").click();
+  await joins(page).click();
   await chip(page, "Claude").press("ArrowLeft");
   await done(page).click();
   await page.evaluate(() => {
@@ -957,8 +979,9 @@ test("saving in turn: chip moves and limits made before the first is shown are a
   });
   await chip(page, "Claude").press("ArrowLeft");
   await chip(page, "Dormant").press("ArrowLeft");
-  await choose(page, "Dormant after", "1 day");
-  await choose(page, "Closes after", "2 weeks");
+  await nav(page, "Closing").click();
+  await choose(page, "Go dormant after", "1 day");
+  await choose(page, "Close after", "2 weeks");
   await page.evaluate(() => {
     const state = globalThis as unknown as Edits;
     state.held = false;
