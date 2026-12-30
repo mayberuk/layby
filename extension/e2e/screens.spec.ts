@@ -452,7 +452,8 @@ for (const [scene, button, answer] of [
   test(`${button} sends its answer and takes the card away`, async ({ page }) => {
     await openCard(page, scene);
 
-    await page.getByRole("button", { name: button }).click();
+    // The card ignores the pointer at first. questions.spec.ts clicks it with the mouse.
+    await page.getByRole("button", { name: button }).press("Enter");
 
     await expect(card(page)).toHaveCount(0);
     await expect.poll(() => sent(page)).toBe(answered(answer));
@@ -465,7 +466,7 @@ test("Move sends the chosen profile", async ({ page }) => {
   await expect(profile).toHaveValue("Freelance");
 
   await profile.selectOption("Home");
-  await page.getByRole("button", { name: "Move" }).click();
+  await page.getByRole("button", { name: "Move" }).press("Enter");
 
   await expect(card(page)).toHaveCount(0);
   await expect.poll(() => sent(page)).toBe(answered({ move: "Home" }));
@@ -484,7 +485,7 @@ test("a refused answer shows why and resumes the countdown when the card is left
   await openCard(page, "card-refused");
 
   const always = page.getByRole("button", { name: "Always" });
-  await always.click();
+  await always.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("The other profile can’t open this page.");
   await expect(always).toBeFocused();
   await page.clock.fastForward(60_000);
@@ -509,7 +510,7 @@ test("Escape dismisses the card while its answer is still pending", async ({ pag
   });
 
   const always = page.getByRole("button", { name: "Always" });
-  await always.click();
+  await always.press("Enter");
   await expect(card(page)).toHaveAttribute("aria-busy", "true");
   await always.press("Escape");
 
