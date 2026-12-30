@@ -256,18 +256,18 @@ test.each([
 describe("settings edits", () => {
   const start = { ...newShared(), members: ["a"] };
 
-  test("switching closing off is kept, and on again is the same as never set", () => {
+  test("switching closing off and on saves both choices explicitly", () => {
     const off = applyEdit(start, { type: "switches", closesUnused: false }, 1);
     expect(off.closesUnused).toBe(false);
     expect(off.closesDuplicates).toBeUndefined();
     const on = applyEdit(off, { type: "switches", closesUnused: true }, 2);
-    expect(on.closesUnused).toBeUndefined();
+    expect(on.closesUnused).toBe(true);
   });
 
   test("any other link goes to a profile, or back to the one used last", () => {
     const home = applyEdit(start, { type: "other-link", profile: "home" }, 1);
     expect(home.otherLink).toBe("home");
-    expect(applyEdit(home, { type: "other-link", profile: null }, 2).otherLink).toBeUndefined();
+    expect(applyEdit(home, { type: "other-link", profile: null }, 2).otherLink).toBeNull();
   });
 
   test("changing one snooze time keeps the usual others", () => {

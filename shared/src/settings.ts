@@ -65,8 +65,8 @@ export const SharedSchema = v.object({
   closesUnused: v.optional(v.boolean()),
   /** Absent means yes. */
   closesDuplicates: v.optional(v.boolean()),
-  /** The profile that links no rule covers open in. Absent means the one used last. */
-  otherLink: v.optional(v.string()),
+  /** The profile that links no rule covers open in. Null or absent means the one used last. */
+  otherLink: v.optional(v.nullable(v.string())),
   /** Hours of the day. Absent means 9, 14, 18 and 20. */
   snooze: v.optional(
     v.object({

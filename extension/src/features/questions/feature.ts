@@ -69,7 +69,7 @@ async function otherProfiles({ profiles }: Keeper) {
 async function isWanted(tab: Asking, { keeper, settings, rules }: Round) {
   if (settings.ask === "never") return false;
   const { otherLink } = settings.shared;
-  if (otherLink === undefined) return true;
+  if (otherLink == null) return true;
   const { url, asked = url } = tab.question;
   const covering = (address: string) =>
     rules.settle({ url: address, title: tab.title }, ["link"]).profile;

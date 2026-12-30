@@ -220,6 +220,62 @@ test.each<[string, unknown]>([
   expect(arriving({ changedAt: 500, value: raw }, newShared(), "home", 1000)).toBeNull();
 });
 
+describe("sharing while some profiles still use version 1", () => {
+  const choices = {
+    closesUnused: false,
+    closesDuplicates: false,
+    otherLink: "home",
+    snooze: { morning: 10, afternoon: 15, evening: 19, tonight: 21 },
+  };
+
+  test.each([false, true])(
+    "keeps the new choices when a version 1 edit arrives (join: %s)",
+    (join) => {
+      const mine = value({ ...choices, rules: [rule("home")], members: ["home"] });
+      const theirs = {
+        changedAt: 200,
+        rules: [rule("acme")],
+        groups: [],
+        order: ["other", "dormant"],
+        dormantAfter: 12 * 3_600_000,
+        closeAfter: null,
+        linksJoinGroup: false,
+        members: join ? ["acme"] : ["home", "acme"],
+      };
+
+      const next = arriving(copy(theirs), mine, "home", 1000);
+
+      expect(next?.isJoined).toBe(join);
+      expect(next?.shared).toMatchObject({ ...choices, closeAfter: null });
+      expect(sites(next?.shared)).toEqual(
+        join ? ["acme.example", "home.example"] : ["acme.example"],
+      );
+    },
+  );
+
+  test("an explicit reset reaches other profiles even if another field is absent", () => {
+    const mine = value({ ...choices, members: ["home", "acme"] });
+    const theirs = applyEdit(
+      value({ ...choices, snooze: undefined, members: ["home", "acme"] }),
+      {
+        type: "batch",
+        edits: [
+          { type: "switches", closesUnused: true, closesDuplicates: true },
+          { type: "other-link", profile: null },
+        ],
+      },
+      200,
+    );
+
+    expect(arriving(copy(theirs), mine, "home", 1000)?.shared).toMatchObject({
+      closesUnused: true,
+      closesDuplicates: true,
+      otherLink: null,
+      snooze: choices.snooze,
+    });
+  });
+});
+
 describe("what a profile sends", () => {
   test("is nothing before its first edit", () => {
     expect(copyOf(newShared(), "home")).toBeNull();

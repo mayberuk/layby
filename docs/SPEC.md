@@ -287,7 +287,7 @@ Rules, groups, tab order, time limits, snooze times, the closing switches, where
 
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
-- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost.
+- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. During an upgrade, each profile keeps its choice for any closing switch, link destination or snooze times missing from an older copy.
 - **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
 - Another profile is listed under the name its browser has for it. If the helper can't read the name, it keeps the saved name or uses "Unnamed profile" on the first connection. A new name shows when that profile next connects.
 - Chrome, Chrome Beta, Chromium and Helium each share rules and list profiles within their own browser. A profile can find and reopen a closed profile in the same browser even when both use a helper installed for a different browser.

@@ -599,7 +599,7 @@ export function Settings() {
                         Allow
                       </LinkButton>
                     </>
-                  ) : shared.otherLink === undefined ? (
+                  ) : other === "last" ? (
                     "When no rule covers a link."
                   ) : (
                     "Only when this profile can’t open the page, because other links have a home."

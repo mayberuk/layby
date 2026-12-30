@@ -1,4 +1,4 @@
-import type { Shared } from "@layby/shared";
+import { type Shared, SNOOZE_TIMES } from "@layby/shared";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { loadWatch, saveWatch } from "../chrome/watch";
 import type { Keeper } from "./keeper";
@@ -10,17 +10,19 @@ import type { Undo } from "./saved-tab";
  */
 async function save(
   { store }: Keeper,
-  next: Shared,
+  next: (current: Shared) => Shared,
   undo: Undo | null,
   now: number,
-): Promise<void> {
+): Promise<Shared> {
   const earlier = await store.undo();
+  let shared: Shared;
   if (undo) await store.write({ undo });
   try {
     const settings = await loadSettings(now);
     // Before the settings, so that a stop between the two can't let the edit close tabs at once.
     await saveWatch({ ...(await loadWatch(now)), editedAt: now });
-    await saveSettings({ ...settings, shared: next });
+    shared = next(settings.shared);
+    await saveSettings({ ...settings, shared });
   } catch (error) {
     if (undo) await store.write({ undo: earlier }).catch(() => {});
     // The error a full database gives, so that a page hears "not-saved" for both.
@@ -28,6 +30,7 @@ async function save(
   }
   // The settings are saved by now, so a failure here can't be reported as one that changed nothing.
   if (!undo && earlier?.shared) await store.write({ undo: null }).catch(() => {});
+  return shared;
 }
 
 /** The one way this profile changes shared settings. Sends them too. Only inside `inTurn`. */
@@ -37,8 +40,28 @@ export async function saveShared(
   undo: Undo | null,
   now: number,
 ): Promise<void> {
-  const value = keeper.profiles?.signed(next) ?? next;
-  await save(keeper, value, undo, now);
+  const value = await save(
+    keeper,
+    (current) => {
+      // Restoring or undoing can bring back a copy that predates these choices.
+      const reset = {
+        ...next,
+        ...(next.closesUnused === undefined &&
+          current.closesUnused !== undefined && {
+            closesUnused: true,
+          }),
+        ...(next.closesDuplicates === undefined &&
+          current.closesDuplicates !== undefined && {
+            closesDuplicates: true,
+          }),
+        ...(next.otherLink === undefined && current.otherLink !== undefined && { otherLink: null }),
+        ...(next.snooze === undefined && current.snooze !== undefined && { snooze: SNOOZE_TIMES }),
+      };
+      return keeper.profiles?.signed(reset) ?? reset;
+    },
+    undo,
+    now,
+  );
   keeper.profiles?.share(value);
 }
 
@@ -46,11 +69,14 @@ export async function saveShared(
 export async function saveArrived(keeper: Keeper, next: Shared, now: number): Promise<void> {
   const { store } = keeper;
   const earlier = await store.undo();
-  if (!earlier?.shared) return save(keeper, next, null, now);
+  if (!earlier?.shared) {
+    await save(keeper, () => next, null, now);
+    return;
+  }
   // Before the value, so that a stop between the two can't leave an undo that would replace it.
   await store.write({ undo: null });
   try {
-    await save(keeper, next, null, now);
+    await save(keeper, () => next, null, now);
   } catch (error) {
     await store.write({ undo: earlier }).catch(() => {});
     throw error;

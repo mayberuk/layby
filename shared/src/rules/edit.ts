@@ -170,16 +170,13 @@ function change(shared: Shared, edit: Edit): Shared {
       return { ...shared, linksJoinGroup: edit.on };
     case "switches": {
       const { closesUnused, closesDuplicates } = edit;
-      // Absent means on, so only "off" is stored.
       const next = { ...shared };
-      if (closesUnused !== undefined) next.closesUnused = closesUnused ? undefined : false;
-      if (closesDuplicates !== undefined) {
-        next.closesDuplicates = closesDuplicates ? undefined : false;
-      }
+      if (closesUnused !== undefined) next.closesUnused = closesUnused;
+      if (closesDuplicates !== undefined) next.closesDuplicates = closesDuplicates;
       return next;
     }
     case "other-link":
-      return { ...shared, otherLink: edit.profile ?? undefined };
+      return { ...shared, otherLink: edit.profile };
     case "snooze-times":
       return { ...shared, snooze: { ...SNOOZE_TIMES, ...shared.snooze, ...edit.times } };
     case "restore": {

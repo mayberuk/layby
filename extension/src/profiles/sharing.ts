@@ -19,7 +19,13 @@ export function arriving(
 ): { shared: Shared; isJoined: boolean } | null {
   const read = v.safeParse(SharedSchema, copy.value);
   if (!read.success) return null;
-  const theirs = read.output;
+  const {
+    closesUnused = shared.closesUnused,
+    closesDuplicates = shared.closesDuplicates,
+    otherLink = shared.otherLink,
+    snooze = shared.snooze,
+  } = read.output;
+  const theirs = { ...read.output, closesUnused, closesDuplicates, otherLink, snooze };
   if (!isNewer({ changedAt: theirs.changedAt, value: theirs }, copyOf(shared, me))) return null;
 
   // Not just whether it lists me: rules I only received would then join every later value, and
