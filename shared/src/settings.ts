@@ -61,6 +61,21 @@ export const SharedSchema = v.object({
   dormantAfter: v.nullable(v.number()),
   closeAfter: v.nullable(v.number()),
   linksJoinGroup: v.boolean(),
+  /** Absent means yes. False stops tabs going dormant and closing. */
+  closesUnused: v.optional(v.boolean()),
+  /** Absent means yes. */
+  closesDuplicates: v.optional(v.boolean()),
+  /** The profile that links no rule covers open in. Absent means the one used last. */
+  otherLink: v.optional(v.string()),
+  /** Hours of the day. Absent means 9, 14, 18 and 20. */
+  snooze: v.optional(
+    v.object({
+      morning: v.number(),
+      afternoon: v.number(),
+      evening: v.number(),
+      tonight: v.number(),
+    }),
+  ),
   /** The ids of the profiles whose rules are in this value. */
   members: v.optional(v.array(v.string())),
   /** Profiles whose rules came from another's copy, with that copy's `changedAt`. */
@@ -91,6 +106,10 @@ export const SettingsSchema = v.object({
   shared: v.optional(SharedSchema, newShared),
   profileId: v.optional(v.string()),
   linksOn: v.optional(v.boolean()),
+  /** Where "Wrong profile?" is asked. Absent means on the page. */
+  ask: v.optional(v.picklist(["card", "icon", "never"])),
+  /** Absent means yes. False keeps this profile's tabs out of other profiles' searches. */
+  findable: v.optional(v.boolean()),
 });
 
 export type Settings = v.InferOutput<typeof SettingsSchema>;
