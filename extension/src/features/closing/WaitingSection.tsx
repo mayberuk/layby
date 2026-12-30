@@ -42,7 +42,7 @@ export function WaitingSection(props: {
   }, [showExplanation]);
 
   if (tabs.length === 0) return null;
-  const hasTypedText = tabs.some((tab) => tab.waiting?.why === "text");
+  const cantCheck = tabs.some((tab) => tab.waiting?.why === "unknown");
 
   function dismissExplanation() {
     setExplaining(false);
@@ -82,7 +82,14 @@ export function WaitingSection(props: {
           </Button>
           <Button onClick={() => void answer("keep-waiting", "")}>Keep all</Button>
         </div>
-        {hasTypedText && <p className={css.warning}>Closing loses typed text</p>}
+        <p className={css.warning}>Closing loses typed text</p>
+        {cantCheck && hasAccess !== null && (
+          <p className={css.warning}>
+            {hasAccess
+              ? "Can’t check: Layby couldn’t look into the page"
+              : "Can’t check without website access, so nothing here closes by itself"}
+          </p>
+        )}
         {showExplanation ? (
           <div
             ref={explanation}
@@ -91,7 +98,10 @@ export function WaitingSection(props: {
             aria-labelledby={explanationTitle}
             tabIndex={-1}
           >
-            <p id={explanationTitle}>Chrome will ask to read all websites</p>
+            <p id={explanationTitle}>
+              Chrome will ask to “Read and change all your data on all websites”
+            </p>
+            <p>It’s optional. Layby looks for typed text, then closes the tabs that have none.</p>
             <div className={css.both}>
               <Button main onClick={continueToChrome}>
                 Continue

@@ -47,7 +47,7 @@ Run `vp run screens` to see each scene in light and dark. Open one on its own, s
 
 ### What's covered
 
-Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, keeping a page with typed text open and asking, turning on website access, and first run. [Browser tests](extension/e2e)
+Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, keeping a page with typed text open and asking, also for editors that keep their text box empty (a real CodeMirror 5 was tried once on 30 December), turning on website access, and first run. [Browser tests](extension/e2e)
 
 Two sets of tests run two profiles with the real helper, in Chromium on Linux. In [one](extension/e2e/profiles.spec.ts), the profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. In [the other](extension/e2e/links-profiles.spec.ts), a link with a rule opens once in the other profile, also when that one has no window, and stays when links are off. Others cover [Move](extension/e2e/move.spec.ts), [the card and already-open links](extension/e2e/questions.spec.ts), and, on the build as installed with no website access, [sharing, a link rule, Move and a waiting overdue tab](extension/e2e/without-access.spec.ts). GitHub's Mac job tests the helper, not the extension.
 

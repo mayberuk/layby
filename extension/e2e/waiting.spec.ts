@@ -9,8 +9,25 @@ const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
 const DAY = 24 * 60 * 60_000;
 const DRAFT = "7";
 
+/**
+ * An editor that takes input through a hidden text box and shows the text in a div, so the box is
+ * always empty. `wrap` is the style of what holds the box.
+ */
+const hiddenBox = (boxStyle: string, { wrap = "", type = "" } = {}) => `
+  <div id=editor class="${type}" style="position: relative; height: 40px">
+    <div style="${wrap}"><textarea style="position: absolute; ${boxStyle}"></textarea></div>
+    <div id=shown style="height: 40px"></div>
+  </div>
+  <script>
+    const box = editor.querySelector("textarea");
+    editor.onclick = () => box.focus();
+    box.oninput = () => { shown.textContent += box.value; box.value = ""; };
+  </script>`;
+
+type PageKind = { body: string; frame?: boolean; box?: string; shown?: string };
+
 /** Pages by the name in their address. `box` is where the typing goes, in the page or its frame. */
-const PAGES: Record<string, { body: string; frame?: boolean; box?: string }> = {
+const PAGES: Record<string, PageKind> = {
   empty: { body: "<textarea></textarea><input><div contenteditable></div>" },
   "text box": { body: "<textarea id=box></textarea>", box: "#box" },
   editor: { body: "<div id=box contenteditable><p><br></p></div>", box: "#box" },
@@ -18,6 +35,33 @@ const PAGES: Record<string, { body: string; frame?: boolean; box?: string }> = {
     body: '<iframe src="https://birch.example/?text%20box"></iframe>',
     frame: true,
     box: "#box",
+  },
+  "1 px box editor": {
+    body: hiddenBox("width: 1px; height: 20px; padding: 0; border: 0"),
+    box: "#editor",
+    shown: "#shown",
+  },
+  "see-through box editor": {
+    body: hiddenBox("opacity: 0; width: 200px; height: 30px"),
+    box: "#editor",
+    shown: "#shown",
+  },
+  // CodeMirror 5 clips a full-sized box instead of shrinking it, so only its class gives it away.
+  "CodeMirror 5 editor": {
+    body: hiddenBox("width: 1000px; height: 1em", {
+      wrap: "overflow: hidden; position: relative; width: 3px; height: 0",
+      type: "CodeMirror",
+    }),
+    box: "#editor",
+    shown: "#shown",
+  },
+  "EditContext editor": {
+    body: `<div id=editor tabindex=0 style="height: 40px"></div><script>
+      editor.editContext = new EditContext();
+      editor.editContext.ontextupdate = ({ text }) => { editor.textContent += text; };
+    </script>`,
+    box: "#editor",
+    shown: "#editor",
   },
   ...Object.fromEntries(
     ["text", "search", "email", "tel", "url", "password", "number"].map((type) => [
@@ -134,6 +178,21 @@ const openNames = (panel: Page) =>
 
 const badge = (panel: Page) => panel.evaluate(() => chrome.action.getBadgeText({}));
 
+type TabEvent = { did: "unloaded" | "closed"; id: number; url?: string };
+
+const watchTabs = (panel: Page) =>
+  panel.evaluate(() => {
+    const events: TabEvent[] = [];
+    Object.assign(window, { events });
+    chrome.tabs.onUpdated.addListener((id, change, tab) => {
+      if (change.discarded) events.push({ did: "unloaded", id, url: tab.url });
+    });
+    chrome.tabs.onRemoved.addListener((id) => events.push({ did: "closed", id }));
+  });
+
+const tabEvents = (panel: Page) =>
+  panel.evaluate(() => (window as unknown as { events: TabEvent[] }).events);
+
 const waiting = (popup: Page) => popup.getByRole("region", { name: "Ready to close" });
 const rowsOf = (popup: Page) =>
   waiting(popup)
@@ -158,44 +217,67 @@ async function letLimitPass(context: BrowserContext, origin: string, names: stri
     .toBe(true);
   // Until this is recorded, the last page is still the tab in front.
   await look(popup);
+  await watchTabs(popup);
   await backdate(popup, names.map(addressOf));
   await popup.evaluate(() => chrome.alarms.create("check", { when: Date.now() }));
   return { popup, pages };
 }
 
+const DRAFTS = [
+  "text box",
+  "editor",
+  "1 px box editor",
+  "see-through box editor",
+  "CodeMirror 5 editor",
+  "EditContext editor",
+  "frame",
+];
+
 test(
   "a page with typed text stays open and asks once for all, and only the empty page closes",
   { tag: "@smoke" },
   async ({ context, origin }) => {
-    const names = ["empty", "text box", "editor", "frame"];
-    const { popup, pages } = await letLimitPass(context, origin, names);
+    const { popup, pages } = await letLimitPass(context, origin, ["empty", ...DRAFTS]);
 
-    const kept = ["editor", "frame", "text box"];
+    const kept = DRAFTS.toSorted((a, b) => a.localeCompare(b));
     await expect.poll(() => openNames(popup)).toEqual(kept);
-    await expect(popup.getByRole("heading", { name: "Ready to close 3" })).toBeVisible();
+    await expect(popup.getByRole("heading", { name: "Ready to close 7" })).toBeVisible();
     await expect.poll(() => rowsOf(popup)).toEqual(kept.map((name) => [name, "Typed text"]));
+    // Unloaded first, so that it can't ask "Leave site?", and nothing else was touched.
+    await expect
+      .poll(async () => (await tabEvents(popup)).map(({ did }) => did))
+      .toEqual(["unloaded", "closed"]);
+    const [unloaded, closed] = await tabEvents(popup);
+    expect(unloaded!.url).toBe(addressOf("empty"));
+    expect(closed!.id).toBe(unloaded!.id);
     await expect(button(popup, "Close all")).toHaveCount(1);
     await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
     await expect(button(popup, "Keep all")).toHaveCount(1);
     await expect(button(popup, "Check for typed text")).toHaveCount(0);
-    await expect.poll(() => badge(popup)).toBe("3");
+    await expect.poll(() => badge(popup)).toBe("7");
     await expect(pages.get("text box")!.locator("#box")).toHaveValue(DRAFT);
     await expect(pages.get("editor")!.locator("#box")).toContainText(DRAFT);
     const inFrame = pages.get("frame")!.frameLocator("iframe").locator("#box");
     await expect(inFrame).toHaveValue(DRAFT);
+    for (const name of DRAFTS) {
+      const { shown } = PAGES[name]!;
+      if (shown === undefined) continue;
+      const page = pages.get(name)!;
+      await expect(page.locator(shown)).toHaveText(DRAFT);
+      // Empty boxes, so it's the editor that was recognised and not text left in a box.
+      for (const box of await page.locator("textarea").all()) await expect(box).toHaveValue("");
+    }
 
-    await waiting(popup).getByRole("button", { name: "editor" }).click();
+    await waiting(popup).getByRole("button", { name: "editor Typed text", exact: true }).click();
     await expect
       .poll(() => popup.evaluate(async () => (await chrome.tabs.query({ active: true }))[0]?.title))
       .toBe("editor");
-    await expect.poll(() => badge(popup)).toBe("2");
+    await expect.poll(() => badge(popup)).toBe("6");
   },
 );
 
 test("typing in any kind of empty text field keeps its page open", async ({ context, origin }) => {
-  const kinds = Object.keys(PAGES).filter(
-    (name) => !["empty", "text box", "editor", "frame"].includes(name),
-  );
+  const kinds = Object.keys(PAGES).filter((name) => name !== "empty" && !DRAFTS.includes(name));
   const { popup } = await letLimitPass(context, origin, ["empty", ...kinds]);
 
   const sorted = kinds.toSorted((a, b) => a.localeCompare(b));
@@ -217,6 +299,27 @@ test("a number box with text it can't read keeps its page open", async ({ contex
   await expect.poll(() => rowsOf(popup)).toEqual([["number input", "Typed text"]]);
 });
 
+test("a page Chrome has unloaded waits, and the popup says why", async ({ context, origin }) => {
+  const page = await context.newPage();
+  await page.goto(addressOf("text box"));
+  const { popup } = await letLimitPass(context, origin, ["empty"]);
+  await expect.poll(() => openNames(popup)).toEqual(["text box"]);
+  await popup.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url: "https://acme.example/*" });
+    if (tab?.url !== url) throw new Error("The text box page isn't open.");
+    await chrome.tabs.discard(tab.id!);
+  }, addressOf("text box"));
+  await look(popup);
+  await backdate(popup, [addressOf("text box")]);
+  await popup.evaluate(() => chrome.alarms.create("check", { when: Date.now() }));
+
+  await expect.poll(() => rowsOf(popup)).toEqual([["text box", "Can’t check"]]);
+  await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
+  await expect(
+    waiting(popup).getByText("Can’t check: Layby couldn’t look into the page"),
+  ).toBeVisible();
+});
+
 test.describe("without website access", () => {
   test.use({ hasAccess: false });
 
@@ -230,6 +333,12 @@ test.describe("without website access", () => {
     await expect.poll(() => rowsOf(popup)).toEqual(both.map((name) => [name, "Can’t check"]));
     await expect.poll(() => openNames(popup)).toEqual(both);
     await expect.poll(() => badge(popup)).toBe("2");
+    await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
+    await expect(
+      waiting(popup).getByText(
+        "Can’t check without website access, so nothing here closes by itself",
+      ),
+    ).toBeVisible();
 
     await button(popup, "Close all").press("Enter");
     await expect(waiting(popup)).toHaveCount(0);
@@ -284,7 +393,7 @@ test.describe("without website access", () => {
     const { popup } = await letLimitPass(context, origin, ["text box"]);
     const check = button(popup, "Check for typed text");
     const explanation = waiting(popup).getByRole("group", {
-      name: "Chrome will ask to read all websites",
+      name: "Chrome will ask to “Read and change all your data on all websites”",
     });
     const proceed = explanation.getByRole("button", { name: "Continue", exact: true });
     const asked = () => popup.evaluate(() => (window as unknown as { asked: unknown[] }).asked);
@@ -293,7 +402,9 @@ test.describe("without website access", () => {
     await check.click();
     await expect(explanation).toBeVisible();
     expect(await asked()).toEqual([]);
-    await expect(waiting(popup).getByText("Closing loses typed text")).toHaveCount(0);
+    await expect(explanation).toContainText(
+      "It’s optional. Layby looks for typed text, then closes the tabs that have none.",
+    );
     await explanation.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(explanation).toHaveCount(0);
     expect(await asked()).toEqual([]);
