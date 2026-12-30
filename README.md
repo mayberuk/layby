@@ -6,7 +6,7 @@ Layby is a Chrome extension that groups your tabs by rules, closes the ones you 
 
 ## Install
 
-You need Chrome, Chromium or Helium, version 127 or newer.
+You need Chrome or Chromium 127 or newer, or Helium built on Chromium 127 or newer.
 
 1. Download **[layby-chrome.zip](https://github.com/mayberuk/layby/releases/latest/download/layby-chrome.zip)**. Don't use GitHub's "Source code" zip or the green **Code** button: neither holds an extension you can load.
 2. Unzip it. On Windows, right-click it and choose **Extract All**. Put the folder somewhere you'll keep it, such as Documents. Chrome runs Layby from that folder, so don't delete or move it.
