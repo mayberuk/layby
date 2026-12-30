@@ -144,3 +144,23 @@ section + .foot,
 .failed p {
   margin: 0;
 }
+
+.gear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gear:hover {
+  background: var(--hover);
+  color: var(--ink);
+}

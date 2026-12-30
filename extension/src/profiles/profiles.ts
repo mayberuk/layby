@@ -8,13 +8,15 @@ import {
   type Result,
   type SharedCopy,
 } from "@layby/shared/protocol";
+import type { FoundProfile } from "../tabs/messages";
 import { now } from "../chrome/clock";
 import { type HelperEnd, type Line, openLine, saveMark } from "../chrome/helper";
 import { type HelperState, type ProfilesView, saveProfiles } from "../chrome/session";
 import { loadSettings, saveSettings } from "../chrome/settings";
-import { setTimer } from "../chrome/timers";
+import { setTimer, soon } from "../chrome/timers";
 import type { Keeper } from "../tabs/keeper";
 import { saveArrived } from "../tabs/shared";
+import { findHere, showHere } from "./find";
 import { receivePage } from "./receive";
 import { arriving, copyOf } from "./sharing";
 
@@ -23,12 +25,18 @@ export const UNNAMED = "Unnamed profile";
 export const RECONNECT = "helper";
 const RECONNECT_IN = 60_000;
 const WELCOME_WITHIN = 5_000;
+/** How long a search waits for the other profiles, so the popup can say nothing matched. */
+const SEARCH_WITHIN = 2_000;
 
 export type Profiles = {
   /** Does nothing while connected or connecting. */
   connect(): void;
   view(): ProfilesView;
   open(to: string, url: string, reason: Reason): Promise<Result | "no-helper">;
+  /** Open tabs in the other profiles that match. Empty without a helper that can search. */
+  search(query: string): Promise<FoundProfile[]>;
+  /** Brings one of them forward. */
+  show(to: string, tab: number): Promise<Result | "no-helper">;
   expected(): Expected[];
   answer(requestId: string, result: "done" | "refused"): void;
   /** Adds this profile to an edit's members while there's a helper to send it to. */
@@ -44,15 +52,23 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
   let line: Line | null = null;
   let me = "";
   let waiting: ReturnType<typeof setTimeout> | undefined;
+  let about: Pick<ProfilesView, "version" | "can"> = {};
+  let searching: { requestId: string; done: (found: FoundProfile[]) => void } | null = null;
 
   function show(next: HelperState, others: OtherProfile[] = []): void {
-    view = { helper: next, others };
+    view = { helper: next, others, ...(next === "here" && about) };
     saveProfiles(view).catch((error: unknown) => {
       console.error("Layby couldn't save which profiles are there.", error);
     });
   }
 
+  function endSearch(found: FoundProfile[] = []): void {
+    searching?.done(found);
+    searching = null;
+  }
+
   function forgetRequests(): void {
+    endSearch();
     for (const resolve of pending.values()) resolve("no-answer");
     pending.clear();
     expected.clear();
@@ -114,11 +130,35 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     line?.send({ type: "answer", requestId, result });
   }
 
+  /** Sends an answer only over the line that asked. */
+  function reply(work: (send: Line["send"]) => Promise<void>): void {
+    const source = line;
+    work((message) => {
+      if (source && source === line) source.send(message);
+    }).catch((error: unknown) => {
+      console.error("Layby couldn't answer another profile.", error);
+    });
+  }
+
+  function ask(send: (source: Line, requestId: string) => void): Promise<Result | "no-helper"> {
+    const source = line;
+    if (!source || view?.helper !== "here") return Promise.resolve("no-helper" as const);
+    return new Promise<Result>((resolve) => {
+      const requestId = crypto.randomUUID();
+      pending.set(requestId, resolve);
+      send(source, requestId);
+    });
+  }
+
   function hear(message: FromHelper): void {
     switch (message.type) {
       case "welcome":
         clearTimeout(waiting);
         forgetRequests();
+        about = {
+          ...(message.version !== undefined && { version: message.version }),
+          ...(message.can && { can: message.can }),
+        };
         for (const item of message.expect) expected.set(item.requestId, item);
         show("here", message.others);
         if (message.shared) void receive(message.shared);
@@ -149,6 +189,31 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
         break;
       case "share":
         void receive(message.shared);
+        break;
+      case "find":
+        reply(async (send) => {
+          const { requestId, query } = message;
+          const tabs = await keeper
+            .inTurn(() => findHere(keeper, query))
+            .catch((error: unknown) => {
+              console.error("Layby couldn't search its tabs for another profile.", error);
+              return [];
+            });
+          send({ type: "found", requestId, tabs });
+        });
+        break;
+      case "results":
+        if (searching?.requestId === message.requestId) endSearch(message.profiles);
+        break;
+      case "show":
+        reply(async (send) => {
+          const result = await showHere(message.tab);
+          send({ type: "answer", requestId: message.requestId, result });
+        });
+        break;
+      case "replaced":
+        leave("stopped");
+        soon(RECONNECT);
         break;
       case "wrong-version":
         leave(message.protocol < PROTOCOL ? "old-helper" : "old-layby");
@@ -195,15 +260,28 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
     view: () => view ?? { helper: "connecting", others: [] },
     expected: () => [...expected.values()],
     answer,
-    open(to, url, reason) {
+    open: (to, url, reason) =>
+      ask((source, requestId) => source.send({ type: "open", requestId, to, url, reason })),
+    search(typed) {
       const source = line;
-      if (!source || view?.helper !== "here") return Promise.resolve("no-helper" as const);
-      return new Promise<Result>((resolve) => {
+      const query = typed.trim().slice(0, 200);
+      if (!source || !query || !view?.can?.includes("search")) return Promise.resolve([]);
+      endSearch();
+      return new Promise((resolve) => {
         const requestId = crypto.randomUUID();
-        pending.set(requestId, resolve);
-        source.send({ type: "open", requestId, to, url, reason });
+        const timer = setTimeout(() => endSearch(), SEARCH_WITHIN);
+        searching = {
+          requestId,
+          done(found) {
+            clearTimeout(timer);
+            resolve(found);
+          },
+        };
+        source.send({ type: "search", requestId, query });
       });
     },
+    show: (to, tab) =>
+      ask((source, requestId) => source.send({ type: "show", requestId, to, tab })),
     signed: (shared) =>
       line ? { ...shared, members: [...new Set([...(shared.members ?? []), me])] } : shared,
     share,

@@ -1,3 +1,4 @@
+import { elsewhereFeature } from "../profiles/elsewhere";
 import { arrivingFeature } from "../profiles/receive";
 import type { Feature } from "../tabs/feature";
 import { closingFeature } from "./closing/round";
@@ -22,4 +23,5 @@ export const features: Feature[] = [
   orderFeature,
   snoozeFeature,
   closingFeature,
+  elsewhereFeature,
 ];

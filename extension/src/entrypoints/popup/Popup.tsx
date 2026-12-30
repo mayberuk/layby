@@ -1,5 +1,5 @@
 import { sayTime, shownAddress } from "@layby/shared";
-import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Search, Settings } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { now } from "../../chrome/clock";
 import { faviconUrl } from "../../chrome/favicon";
@@ -21,6 +21,7 @@ import {
 } from "../../features/open-tabs/sections";
 import { QuestionPanel } from "../../features/questions/QuestionPanel";
 import { SearchResults } from "../../features/search/SearchResults";
+import { useElsewhere } from "../../features/search/useElsewhere";
 import { SnoozeView } from "../../features/snooze/SnoozeView";
 import type { Ask } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
@@ -43,6 +44,7 @@ export function Popup() {
   const isSearching = query.trim() !== "";
   const [list, setList] = useState<"closed" | "first-week" | "move" | null>(null);
   const closed = useClosedTabs(isSearching || list === "closed");
+  const elsewhere = useElsewhere(query);
   const { shown, run, edit, say, hide } = useAction();
   /** The key of the tab the snooze view is for. */
   const [snoozing, setSnoozing] = useState<string | null>(null);
@@ -97,6 +99,7 @@ export function Popup() {
   }
 
   const goTo = (key: string) => void run(() => ({ do: "go", key }), "");
+  const showElsewhere = (to: string, tab: number) => void run(() => ({ do: "show", to, tab }), "");
   // Undo is the last button of a message.
   const focusUndo = () =>
     [...(popup.current?.querySelectorAll<HTMLElement>('[role="status"] button') ?? [])]
@@ -220,6 +223,15 @@ export function Popup() {
                 setQuery(event.target.value);
               }}
             />
+            <button
+              type="button"
+              className={css.gear}
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => void openRules().catch(() => say("That didn’t work. Try again."))}
+            >
+              <Settings size={16} aria-hidden="true" />
+            </button>
           </div>
           {failed.length > 0 && (
             <div className={css.failed}>
@@ -245,6 +257,8 @@ export function Popup() {
                   onOpen={goTo}
                   onWake={wake}
                   onReopen={reopen}
+                  elsewhere={elsewhere}
+                  onShow={showElsewhere}
                 />
               </div>
             ) : list === "move" && current ? (

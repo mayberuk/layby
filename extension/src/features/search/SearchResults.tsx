@@ -4,10 +4,17 @@ import type { ClosedTab, OpenTab, SnoozedTab } from "../../tabs/saved-tab";
 import { Marked } from "../../ui/Marked";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";
-import { find, wordsIn } from "./search";
+import { byLastUsed, find, wordsIn } from "./search";
+import type { Elsewhere } from "./useElsewhere";
 
-// Not Infinity, which can't be subtracted from itself when two windows have a tab in front.
-const used = (tab: OpenTab) => (tab.active ? Number.MAX_SAFE_INTEGER : tab.lastUsed);
+type FoundTab = {
+  state: "elsewhere";
+  profile: string;
+  name: string;
+  tab: number;
+  title: string;
+  url: string;
+};
 
 function state(tab: OpenTab | ClosedTab | SnoozedTab): string {
   if (tab.state === "snoozed") return "Snoozed";
@@ -27,16 +34,23 @@ export function SearchResults(props: {
   onWake?: (key: string, title: string) => void;
   /** Without it, a closed result can't be chosen. */
   onReopen?: (key: string, title: string) => void;
+  /** What other profiles have open. */
+  elsewhere?: Elsewhere;
+  /** Brings a tab in another profile forward. */
+  onShow?: (profile: string, tab: number) => void;
 }) {
-  const { onReopen, onWake } = props;
+  const { onReopen, onShow, onWake, elsewhere } = props;
   const words = wordsIn(props.query);
   const found = [
-    ...find(props.open, props.query).toSorted((a, b) => used(b) - used(a)),
+    ...find(props.open, props.query).toSorted(byLastUsed),
+    ...(elsewhere?.found ?? []).flatMap(({ id, name, tabs }) =>
+      tabs.map((tab): FoundTab => ({ ...tab, state: "elsewhere", profile: id, name })),
+    ),
     ...find(props.snoozed ?? [], props.query),
     ...find(props.closed ?? [], props.query),
   ];
   if (found.length === 0) {
-    return props.closed === null ? null : (
+    return props.closed === null || elsewhere?.isAnswered === false ? null : (
       <p role="status">
         Nothing matches “{props.query.trim()}”. Try a word from the title or the address.
       </p>
@@ -47,7 +61,9 @@ export function SearchResults(props: {
       rows={found}
       resetKey={props.query}
       // The lists are read apart, so for a moment a tab can be in two.
-      keyOf={(tab) => `${tab.state}:${tab.key}`}
+      keyOf={(tab) =>
+        `${tab.state}:${tab.state === "elsewhere" ? `${tab.profile}:${tab.tab}` : tab.key}`
+      }
       render={(tab) => {
         const address = shownAddress(tab.url);
         const title = tab.title || address;
@@ -57,13 +73,15 @@ export function SearchResults(props: {
             title={<Marked text={title} words={words} />}
             titleText={title}
             detail={<Marked text={address} words={words} />}
-            value={state(tab)}
+            value={tab.state === "elsewhere" ? `Open in ${tab.name}` : state(tab)}
             onOpen={
-              tab.state === "open"
-                ? () => props.onOpen(tab.key)
-                : tab.state === "snoozed"
-                  ? onWake && (() => onWake(tab.key, title))
-                  : onReopen && (() => onReopen(tab.key, title))
+              tab.state === "elsewhere"
+                ? onShow && (() => onShow(tab.profile, tab.tab))
+                : tab.state === "open"
+                  ? () => props.onOpen(tab.key)
+                  : tab.state === "snoozed"
+                    ? onWake && (() => onWake(tab.key, title))
+                    : onReopen && (() => onReopen(tab.key, title))
             }
           />
         );

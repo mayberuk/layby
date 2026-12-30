@@ -216,8 +216,16 @@ export function startBackground(features: Feature[] = []): void {
   });
 
   async function respond(keeper: Keeper, message: Ask, from: From): Promise<Answer> {
-    if (message.do !== "move" && message.do !== "card") return answer(keeper, message, features);
+    if (
+      message.do !== "move" &&
+      message.do !== "card" &&
+      message.do !== "search" &&
+      message.do !== "show"
+    ) {
+      return answer(keeper, message, features);
+    }
     if (from.page !== null) {
+      if (!("key" in message)) return { ok: false, problem: "failed" };
       const [tab] = await keeper.store.get([message.key]);
       if (tab?.state !== "open" || tab.tabId !== from.page) return { ok: false, problem: "failed" };
     }
