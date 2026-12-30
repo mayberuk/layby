@@ -647,7 +647,7 @@ describe("a page another profile's card sent here", () => {
     expect(html).toContain(">report</button>");
     if (linksOn) expect(html).toContain('data-rule="acme"');
     else {
-      expect(html).toContain(">Turn on</button>");
+      expect(html).toContain('role="switch" aria-checked="false"');
       expect(html).not.toContain('data-rule="acme"');
     }
     expect((await loadSettings(0)).linksOn).toBe(linksOn);

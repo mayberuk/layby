@@ -38,6 +38,7 @@ import { type Editing, RuleList } from "../../features/rules/RuleList";
 import { healthOf, profilesAlike } from "../../features/settings/helper-health";
 import { MorePane } from "../../features/settings/MorePane";
 import { type Pane, paneFor } from "../../features/settings/panes";
+import { INSTALL } from "../../features/settings/HelperSection";
 import { ProfilesPane } from "../../features/settings/ProfilesPane";
 import { FILE_NAME, readFile, writeFile } from "../../features/settings/settings-file";
 import { SnoozePane } from "../../features/settings/SnoozePane";
@@ -584,6 +585,7 @@ export function Settings() {
               linksOn={linksOn}
               helper={known.helper}
               setup={linksSetup}
+              install={INSTALL}
               onSetup={setLinksSetup}
               onLinks={switchLinks}
             >

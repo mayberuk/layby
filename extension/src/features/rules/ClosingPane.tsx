@@ -1,5 +1,6 @@
 import { LIMITS, sayTime, type Shared } from "@layby/shared";
 import { Check } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { askPageAccess } from "../../chrome/access";
 import { Button } from "../../ui/Button";
 import { Lead, PaneHead } from "../../ui/Pane";
@@ -47,6 +48,13 @@ export function ClosingPane(props: {
   // A week from now is the same weekday, which needs no "next" here.
   const starts =
     waiting && sayTime(new Date(waiting.starts), new Date(props.now)).replace(/^next /, "");
+  const explanation = useRef<HTMLDivElement>(null);
+  const isExplaining = props.isExplaining && access === false;
+
+  // Not on the button to Chrome, where a repeated Enter would skip the explanation.
+  useLayoutEffect(() => {
+    if (isExplaining) explanation.current?.focus();
+  }, [isExplaining]);
 
   function continueToChrome() {
     // Nothing may come before this, because Chrome asks only while it counts this as the click.
@@ -181,8 +189,14 @@ export function ClosingPane(props: {
             }
           </Row>
         </Rows>
-        {props.isExplaining && access === false && (
-          <div className={`${css.box} ${css.explain}`} role="group" aria-label="Website access">
+        {isExplaining && (
+          <div
+            ref={explanation}
+            className={`${css.box} ${css.explain}`}
+            role="group"
+            aria-label="Website access"
+            tabIndex={-1}
+          >
             <div>
               <p>
                 <strong>Chrome will ask about all your websites</strong>

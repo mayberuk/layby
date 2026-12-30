@@ -422,14 +422,14 @@ This feature needs a small helper app on the computer, because Chrome keeps prof
 
 ![Layby explaining Chrome's warning before it appears](mocks/links-access.png)
 
-Link handling is off until someone turns it on in the Links section of the Rules page. That section always shows the next step:
+Link handling is off until someone turns it on, on Settings' Links pane. The pane always shows the next step:
 
 | State | What it shows | Mock |
 | --- | --- | --- |
-| Off | What it does, and **Turn on** | [Off](mocks/links-off.html) |
+| Off | The switch, and that links open in the profile you used last | [Off](mocks/links-off.html) |
 | No helper yet | One command to copy. Layby carries on by itself once the helper answers | [Install the helper](mocks/links-helper.html) |
 | Ready to ask Chrome | What Chrome's warning will say, why Layby needs it, and **Turn on without the card**. Skipped if Layby has access already | [Before Chrome's warning](mocks/links-access.html) |
-| On | The link rules, and **Turn off**. Without website access, also **Show a card on the page instead** | [Rules](mocks/rules.html) |
+| On | **Ask "Wrong profile?"** (on the page, on Layby's icon, or never), then the link rules with **Any other link**. Without website access, the card choice has an **Allow** that goes to the Closing pane | [Rules](mocks/rules.html) |
 | Helper not answering | Where links go for now, with **Try again**. The rules stay listed. **Not built:** **Install it again** | [Not answering](mocks/links-helper-lost.html) |
 
 - Turning it off keeps the rules.
