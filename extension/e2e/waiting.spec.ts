@@ -180,7 +180,6 @@ const badge = (panel: Page) => panel.evaluate(() => chrome.action.getBadgeText({
 
 type TabEvent = { did: "unloaded" | "closed"; id: number; url?: string };
 
-/** Records every tab this page sees unloaded or closed from now on. */
 const watchTabs = (panel: Page) =>
   panel.evaluate(() => {
     const events: TabEvent[] = [];
@@ -337,7 +336,7 @@ test.describe("without website access", () => {
     await expect(waiting(popup).getByText("Closing loses typed text")).toBeVisible();
     await expect(
       waiting(popup).getByText(
-        "Can’t check without website access, so these tabs won’t close by themselves",
+        "Can’t check without website access, so nothing here closes by itself",
       ),
     ).toBeVisible();
 
@@ -403,7 +402,9 @@ test.describe("without website access", () => {
     await check.click();
     await expect(explanation).toBeVisible();
     expect(await asked()).toEqual([]);
-    await expect(explanation).toContainText("It’s optional.");
+    await expect(explanation).toContainText(
+      "It’s optional. Layby looks for typed text, then closes the tabs that have none.",
+    );
     await explanation.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(explanation).toHaveCount(0);
     expect(await asked()).toEqual([]);

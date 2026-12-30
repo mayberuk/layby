@@ -139,9 +139,9 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 - So without website access, nothing closes by itself.
 - **(new)** **One question covers all waiting tabs.** The popup lists them under **Ready to close**, each marked "Typed text" or "Can't check", with **Close all** and **Keep all**. The toolbar icon shows how many are waiting.
 - **(new)** The popup says “Closing loses typed text” beside **Close all**, also when every tab is "Can't check", because Layby can't tell what those hold. **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
-- **(new)** When a tab says "Can't check", one line says why. Without website access, it says these tabs won't close by themselves. With access, it says Layby couldn't look into the page.
+- **(new)** When a tab says "Can't check", one line says why. Without website access, it says nothing in the list closes by itself. With access, it says Layby couldn't look into the page.
 - **(new)** Using a waiting tab, or taking it to another page, takes it off the list.
-- **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to ‘Read and change all your data on all websites’”, that this is optional, and that here it's for finding typed text before a tab closes. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
+- **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to ‘Read and change all your data on all websites’”, that this is optional, and that Layby looks for typed text and then closes the tabs that have none. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
 - **Known limits:** a page that draws its text on a canvas may show as holding nothing, and then closes. **(new)** Ticked boxes, choices from lists, dates and chosen files aren't looked at.
 
 ## 3. Finding closed tabs

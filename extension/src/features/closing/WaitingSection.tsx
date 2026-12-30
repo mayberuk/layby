@@ -87,7 +87,7 @@ export function WaitingSection(props: {
           <p className={css.warning}>
             {hasAccess
               ? "Can’t check: Layby couldn’t look into the page"
-              : "Can’t check without website access, so these tabs won’t close by themselves"}
+              : "Can’t check without website access, so nothing here closes by itself"}
           </p>
         )}
         {showExplanation ? (
@@ -101,7 +101,7 @@ export function WaitingSection(props: {
             <p id={explanationTitle}>
               Chrome will ask to “Read and change all your data on all websites”
             </p>
-            <p>It’s optional. Here it’s for finding typed text before a tab closes.</p>
+            <p>It’s optional. Layby looks for typed text, then closes the tabs that have none.</p>
             <div className={css.both}>
               <Button main onClick={continueToChrome}>
                 Continue
