@@ -1,8 +1,13 @@
 /* It takes the focus, and its outline is drawn inside its edges, so they stand clear of the text. */
 .section {
-  margin: -8px -10px;
+  margin: 20px -10px -8px;
   padding: 8px 10px;
   border-radius: 12px;
+}
+
+/* The gap above moves out to the wrapper, or the outline would take it in and cross the lead. */
+.section > section {
+  margin-top: 0;
 }
 
 /* The outline only marks where you landed. Left on, it reads as a fault or a selection. */
