@@ -46,8 +46,53 @@ const decided = (rules: Rule[], given: Partial<Given> = {}, helper: HelperState 
     open: [],
     lastSent: null,
     isStarting: false,
+    asks: true,
     ...given,
   });
+
+describe("a profile for any other link", () => {
+  test.each<[string, Rule[], Partial<Given>, Fate]>([
+    ["takes a link no rule covers", [], { otherLink: HOME }, send(HOME)],
+    [
+      "takes it even when another site was last sent elsewhere",
+      [],
+      { otherLink: HOME, lastSent: FREELANCE },
+      send(HOME),
+    ],
+    [
+      "gives way to a rule",
+      [rule("birch.example", { profile: FREELANCE })],
+      { otherLink: HOME },
+      send(FREELANCE),
+    ],
+    [
+      "leaves a link whose rule names this profile",
+      [rule("birch.example", { profile: HERE })],
+      { otherLink: HOME },
+      leave,
+    ],
+    [
+      "leaves it asked about when the rule's profile has gone",
+      [rule("birch.example", { profile: GONE })],
+      { otherLink: HOME },
+      ask(),
+    ],
+    ["changes nothing when it has gone itself", [], { otherLink: GONE }, ask()],
+    ["leaves a page that may be a start page", [], { otherLink: HOME, isStarting: true }, leave],
+    [
+      "leaves a page that's already open here",
+      [],
+      { otherLink: HOME, open: [tab("there", CLICKED)] },
+      go("there"),
+    ],
+  ])("%s", (_, rules, given, fate) => {
+    expect(decided(rules, given)).toEqual(fate);
+  });
+
+  test("isn't asked when the person wants no question", () => {
+    expect(decided([], { asks: false })).toEqual(leave);
+  });
+});
 
 describe("a link from another app", () => {
   test.each<[string, Rule[], Fate]>([

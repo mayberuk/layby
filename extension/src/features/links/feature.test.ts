@@ -10,7 +10,7 @@ import {
   vi,
 } from "vite-plus/test";
 import { ask } from "../../chrome/messages";
-import { saveSettings } from "../../chrome/settings";
+import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
 import { currentWindowId, unloadTab } from "../../chrome/tabs";
 import background from "../../entrypoints/background";
@@ -140,6 +140,36 @@ async function lookAgain(): Promise<void> {
   await pretend.settle();
   await pretend.person.go(pretend.tabs()[0]!.tabId);
 }
+
+describe("with a profile for other links", () => {
+  const chooses = async (otherLink: string) => {
+    const settings = await loadSettings(NOON);
+    await saveSettings({ ...settings, shared: { ...settings.shared, otherLink } });
+  };
+
+  test("a link no rule covers goes there, and nothing is asked here", async () => {
+    await begin({ rules: [] });
+    await chooses(HOME);
+    await welcome();
+    await pretend.tick(STARTING);
+    await pretend.person.fromApp(BIRCH + "news");
+    expect(said("open")).toMatchObject([{ to: HOME, url: BIRCH + "news", reason: "rule" }]);
+    await answer("done");
+    expect(urls()).toEqual([BIRCH]);
+    expect(pretend.cards()).toEqual([]);
+  });
+
+  test("a link stays, unasked, when the other profile can't take it", async () => {
+    await begin({ rules: [] });
+    await chooses(HOME);
+    await welcome();
+    await pretend.tick(STARTING);
+    await pretend.person.fromApp(ACME);
+    await answer("refused");
+    expect(urls()).toEqual([BIRCH, ACME]);
+    expect(await records(ACME)).toEqual([left]);
+  });
+});
 
 describe("a link whose rule names another profile", () => {
   test("opens there, and closes here only once that profile has it", async () => {

@@ -996,13 +996,17 @@ export function createTabs(
     person: {
       open: (url: string, how: { windowId?: number; active?: boolean } = {}) =>
         open({ url, ...how, how: TYPED }).id,
-      fromApp(url: string, how: { leadsTo?: string; windowId?: number } = {}): number {
+      fromApp(
+        url: string,
+        how: { leadsTo?: string; windowId?: number; title?: string } = {},
+      ): number {
         const windowId = how.windowId ?? (focused === NONE ? addWindow().id : focused);
         const front = findWindow(windowId).tabs.find((tab) => tab.active);
         const tab = open({
           url,
           windowId,
           from: front?.id,
+          title: how.title,
           leadsTo: how.leadsTo,
           how: { type: "start_page" },
         });

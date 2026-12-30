@@ -354,14 +354,12 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 
 ![A small card asking whether the link opened in the wrong profile](mocks/link-wrong-profile.png)
 
-**Not built:** a choice for any other link.
-
 Chrome opens a link from chat or email in whichever profile you used last. Layby sends it to the right one.
 
 | When you click a link | What happens | Mock |
 | --- | --- | --- |
 | A rule matches | It opens in that profile, with no card | [Link rule](mocks/rule-link.html) |
-| No rule matches | It opens in the last-used profile, which asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
+| No rule matches | It opens in the profile chosen for any other link. With none chosen, it stays in the last-used profile, which asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
 | This profile can't open the page | The same question, which stays until you answer | [No access](mocks/link-no-access.html) |
 | It's already open | You go to that tab | [Already open](mocks/link-already-open.html) |
 
@@ -378,6 +376,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - In the profile where it ends up, a link rule's other actions apply too, such as its group.
 
 **The "Wrong profile?" card**
+- Each profile chooses where it's asked: on the page (unless changed), only on Layby's icon, or never. "Never" also drops a question that's waiting.
 - It sits inside the page, at the top right, and doesn't take the keyboard. Typing carries on in the page.
 - It stays open if you click elsewhere on the page.
 - **(new)** Without website access, and on pages that don't allow a card, the tab's toolbar icon is marked, and the popup shows the same question.
@@ -389,7 +388,12 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - **(new)** A page counts as one you can't open by its title, such as "You need access" or "Access denied".
 - After **Move**, the other profile opens the page in front and asks there whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
 
-**Any other link** on the Rules page can open in the last-used profile or in one you choose. Not built.
+**Any other link** can open in the last-used profile (unless changed) or in one you choose, and every profile shares the choice.
+- A link that no rule covers then goes to the chosen profile, and nothing is asked. A link whose rule names a profile that's gone isn't one of these.
+- **(new)** In the chosen profile itself, "Wrong profile?" is asked only about a page it can't open.
+- **(new)** A page that's already open here still comes first: you go to that tab.
+- **(new)** When Chrome has just started, the link stays, because it may be a start page.
+- If the chosen profile is gone, links behave as with no choice.
 
 **How Layby knows a link came from another app (new)**
 - Chrome labels the page load `start_page`. Bookmarks, typed addresses, links in pages and restored tabs get other labels.

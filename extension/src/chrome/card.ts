@@ -14,6 +14,12 @@ export async function showCard(tabId: number, id: string, card: Card): Promise<b
   }
 }
 
+/** Until then the tab's title may still be its address. */
+export async function isPageLoaded(tabId: number): Promise<boolean> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return tab?.status === "complete";
+}
+
 export function dismissCard(tabId: number, id: string): void {
   // Navigation may already have taken the listener away.
   void chrome.tabs.sendMessage(tabId, { id, card: null } satisfies CardMessage).catch(() => {});

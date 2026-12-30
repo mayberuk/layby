@@ -88,7 +88,10 @@ export type PretendChrome = {
     /** Presses a keyboard shortcut, by its name in the manifest. */
     command(name: string): Promise<void>;
     /** Clicks a link in another app. `leadsTo` is where the server redirects it. */
-    fromApp(url: string, how?: { leadsTo?: string; windowId?: number }): Promise<number>;
+    fromApp(
+      url: string,
+      how?: { leadsTo?: string; windowId?: number; title?: string },
+    ): Promise<number>;
     back(tabId: number): Promise<void>;
     bookmark(tabId: number, url: string): Promise<void>;
   };

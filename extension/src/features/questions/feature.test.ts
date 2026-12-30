@@ -157,6 +157,65 @@ async function receive(url = ACME): Promise<void> {
   await pretend.helper.say({ type: "open", requestId, from: HOME, url, reason: "card" });
 }
 
+describe('where "Wrong profile?" is asked', () => {
+  async function choose(change: { ask?: "card" | "icon" | "never"; otherLink?: string }) {
+    const settings = await loadSettings(NOON);
+    const { otherLink, ...local } = change;
+    await saveSettings({ ...settings, ...local, shared: { ...settings.shared, otherLink } });
+  }
+
+  test("on the icon, when that's chosen, though the page could show a card", async () => {
+    await begin();
+    await choose({ ask: "icon" });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("•");
+    expect(await questionOn(ACME)).toMatchObject({ kind: "wrong" });
+  });
+
+  test("nowhere, when never is chosen", async () => {
+    await begin();
+    await choose({ ask: "never" });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("");
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+
+  test("a question already waiting goes once never is chosen", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.badge(tabId)).toBe("•");
+    await choose({ ask: "never" });
+    await lookAgain();
+    expect(await questionOn(ACME)).toBeUndefined();
+    expect(pretend.badge(tabId)).toBe("");
+  });
+
+  test("not in the home of other links for a page it can open", async () => {
+    await begin();
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "Quarterly report" });
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("");
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+
+  test("in the home of other links for a page it can't open", async () => {
+    await begin();
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "You need access" });
+    expect(pretend.cards()).toMatchObject([{ tabId, card: { kind: "wrong", stays: true } }]);
+  });
+
+  test("still for a link whose rule's profile has gone, whatever other links do", async () => {
+    await begin({ rules: [{ ...acmeGoesHome, then: { profile: "gone" } }] });
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "Quarterly report" });
+    expect(pretend.cards()).toMatchObject([{ tabId, card: { kind: "wrong" } }]);
+  });
+});
+
 describe("with website access, a question", () => {
   test("is a card on its page, shown once", async () => {
     await begin();
