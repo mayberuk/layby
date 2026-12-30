@@ -5,7 +5,7 @@ import { loadProfiles } from "../chrome/session";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { startBackground } from "../tabs/start";
-import { localArea } from "../testing/local-area";
+import { isInFront, localArea, sessionArea } from "../testing/local-area";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { elsewhereFeature } from "./elsewhere";
 
@@ -78,7 +78,7 @@ describe("asking the other profiles", () => {
     await answer;
     const kept = JSON.stringify([
       await localArea().get(null),
-      await chrome.storage.session.get(null),
+      await sessionArea().get(null),
       await (await openStore()).open(),
     ]);
     expect(kept).not.toContain("games.example");
@@ -169,11 +169,9 @@ describe("answering another profile", () => {
   test("brings a found tab and its window to the front", async () => {
     await connect();
     const id = tabId("https://birch.example/menu");
-    const behind = (await chrome.tabs.get(id)).windowId;
-    expect((await chrome.windows.getLastFocused()).id).not.toBe(behind);
+    expect(await isInFront(id)).toBe(false);
     await hear({ type: "show", requestId, from: OTHER, tab: id });
-    expect((await chrome.windows.getLastFocused()).id).toBe(behind);
-    expect((await chrome.tabs.get(id)).active).toBe(true);
+    expect(await isInFront(id)).toBe(true);
     expect(received("answer")).toEqual([{ type: "answer", requestId, result: "done" }]);
   });
 
