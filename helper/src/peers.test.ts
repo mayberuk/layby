@@ -305,6 +305,7 @@ test.each([{ closes: "older" }, { closes: "newer" }] as const)(
 
     expect(await third.send(acme.id, answer)).toBe(true);
     await newer.received(2, freelance);
+    await older.received(1, freelance);
     expect(newer.messagesFrom(freelance)).toEqual([helloFrom(freelance), answer]);
     expect(older.messagesFrom(freelance)).toEqual([helloFrom(freelance)]);
 

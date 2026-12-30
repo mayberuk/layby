@@ -117,6 +117,9 @@ test("a tab whose snooze ended while Chrome was closed comes back when it starts
   const before = await installed.panel();
   await openAll(before, [ACME, BIRCH]);
   await snooze(before, BIRCH);
+  // Answered after the round the snooze started. Still running, that round would see the new time
+  // and bring the tab back before Chrome quits.
+  await before.evaluate(() => chrome.runtime.sendMessage({ do: "seen" }));
   await endSnooze(before);
   await installed.quit("normal");
   await installed.start({ restore: true });
