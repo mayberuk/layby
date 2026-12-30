@@ -71,7 +71,7 @@ function apart() {
     if (records.shared()) send(me);
   }
   const add = (me: string, id: string) => edit(me, { type: "save-rule", rule: rule(id) });
-  return { has, open, edit, add, sent: () => sent };
+  return { has, open, send, edit, add, sent: () => sent };
 }
 
 describe("two profiles that meet for the first time", () => {
@@ -252,6 +252,30 @@ describe("sharing while some profiles still use version 1", () => {
       );
     },
   );
+
+  test.each([
+    ["the one that was on version 1", ["acme", "home"]],
+    ["the other", ["home", "acme"]],
+  ])("both keep a switched-off choice when %s opens first", (_, order) => {
+    const { has, open, send } = apart();
+    has.home = value({ ...choices, rules: [rule("x")], members: ["home", "acme"] });
+    open("home");
+    // Version 1 saves an edit without the new choices.
+    has.acme = {
+      ...has.home,
+      closesUnused: undefined,
+      closesDuplicates: undefined,
+      otherLink: undefined,
+      snooze: undefined,
+      changedAt: 500,
+    };
+    send("acme");
+
+    for (const name of order) open(name);
+
+    expect(has.home).toMatchObject(choices);
+    expect(has.acme).toMatchObject(choices);
+  });
 
   test("an explicit reset reaches other profiles even if another field is absent", () => {
     const mine = value({ ...choices, members: ["home", "acme"] });

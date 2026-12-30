@@ -289,7 +289,7 @@ Rules, groups, tab order, time limits, snooze times, the closing switches, where
 
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
-- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. During an upgrade, each profile keeps its choice for any closing switch, link destination or snooze times missing from an older copy.
+- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. The switches for closing unused and duplicate tabs, the link destination and the snooze times are the exception. A profile still on version 1 drops them when it saves, so a copy without one never takes it away from a copy that has it, and that profile gets them back once it's updated.
 - **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
 - Another profile is listed under the name its browser has for it. If the helper can't read the name, it keeps the saved name or uses "Unnamed profile" on the first connection. A new name shows when that profile next connects.
 - Chrome, Chrome Beta, Chromium and Helium each share rules and list profiles within their own browser. A profile can find and reopen a closed profile in the same browser even when both use a helper installed for a different browser.
@@ -633,7 +633,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - **No "1 back, 3 closed. Undo" message.** It belongs to the demo clock. Closed tabs says why each one closed, and Undo stays with your own last action.
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The first-run page has no name box.** [First run](#10-first-run)
-- **Cards don't name this profile.** Layby doesn't know its own name, so they say "Opened here" and "Moved here".
+- **Cards don't name this profile.** They say "Opened here" and "Moved here".
 - **"Close these sooner?"** isn't built.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
 - **The prototype gets some rarer cases on the Links screen wrong.** Build what the spec says:

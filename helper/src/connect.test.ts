@@ -810,6 +810,20 @@ describe("connected helper", () => {
     expect(await b.next()).toEqual(large);
   });
 
+  test("a change made without the new choices reaches both profiles with them", async () => {
+    const before = { changedAt: 1, value: { closesUnused: false } };
+    const a = profile(home, "Profile 1", before);
+    expect(await a.next()).toEqual(welcome);
+    const b = profile(acme, "Default");
+    expect(await b.next()).toEqual({ ...welcome, shared: before, others: [online(home)] });
+
+    b.send({ type: "share", shared: { changedAt: 2, value: { dormantAfter: 5 } } });
+
+    const kept = { changedAt: 2, value: { dormantAfter: 5, closesUnused: false } };
+    expect(await a.next("share")).toEqual({ type: "share", shared: kept });
+    expect(await b.next("share")).toEqual({ type: "share", shared: kept });
+  });
+
   test("protocol 2 gets only wrong-version, even after another hello", async () => {
     const a = launch();
     a.send({ ...hello(acme), protocol: 2 }, hello(acme), open);
