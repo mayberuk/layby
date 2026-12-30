@@ -85,6 +85,7 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | Use Chrome's own icon store | The popup gets an icon locally, including a default for unknown pages | Load each site's icon over the network | Suggested |
 | Our own search, snooze parsing and dragging | Small, and already working in the prototype | dnd-kit for dragging, which was tried | Suggested |
 | **Playwright** with Chromium | It can load an extension | | Suggested |
+| Releases carry the extension zip under its versioned name and as `layby-chrome.zip` | The README's download link names the fixed one, so it keeps working after the next release | A link to the releases page, where people have to pick a file | Suggested |
 
 ## How it works
 

@@ -14,9 +14,13 @@ You need Chrome or Chromium 127 or newer, or Helium built on Chromium 127 or new
 4. Turn on **Developer mode**, at the top right, and leave it on.
 5. Press **Load unpacked**, at the top left, and pick the unzipped folder: the one with `manifest.json` directly inside. If Chrome says the manifest file is missing, open the folder and pick the one inside it.
 
+   ![Chrome's extensions page: Developer mode is the switch at the top right, Load unpacked the button at the top left](docs/install/load-unpacked.png)
+
 6. Pin Layby: press the puzzle-piece button beside the address bar, then the pin next to Layby.
 
 A tab headed **Welcome to Layby** opens by itself. Keep or untick the rules it suggests, then press the button at the bottom. Nothing closes in the first week: Layby only shows what it would have closed.
+
+![The welcome page that opens after installing](docs/install/welcome.png)
 
 ## The helper
 
