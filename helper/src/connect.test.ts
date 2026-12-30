@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   watch,
   writeFileSync,
@@ -20,6 +21,7 @@ import { createInterface } from "node:readline";
 import { EXTENSION_ID, type Profile, type SharedCopy } from "@layby/shared/protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 
+import { version } from "../package.json";
 import { buildPrograms, start } from "./testing/programs";
 
 const extension = "abcdefghijklmnopabcdefghijklmnop";
@@ -39,7 +41,15 @@ const expected = {
 };
 const done = { type: "answer", requestId, result: "done" };
 const refused = { ...done, result: "refused" };
-const welcome = { type: "welcome", protocol: 1, others: [], shared: null, expect: [] };
+const welcome = {
+  type: "welcome",
+  protocol: 1,
+  version,
+  can: ["search"],
+  others: [],
+  shared: null,
+  expect: [],
+};
 const online = (profile: Profile) => ({ ...profile, here: true });
 const offline = (profile: Profile) => ({ ...profile, here: false });
 const hello = (profile: Profile, shared: SharedCopy | null = null) => ({
@@ -62,7 +72,7 @@ afterAll(() => {
   if (programs) rmSync(programs.folder, { recursive: true });
 });
 beforeEach(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), "layby-browser-")));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), "layby browser-")));
   clients = [];
 });
 afterEach(async () => {
@@ -101,6 +111,33 @@ test("install and uninstall report each existing browser, leaving absent ones al
   for (const path of [first, last]) expect(existsSync(join(path, "Layby"))).toBe(false);
 });
 
+test("install restores earlier browser registrations if a later one fails", () => {
+  const names =
+    process.platform === "darwin"
+      ? ["Google/Chrome", "Google/Chrome Beta", "Chromium"]
+      : ["google-chrome", "google-chrome-beta", "chromium"];
+  const support =
+    process.platform === "darwin" ? join(folder, "Library/Application Support") : folder;
+  const [existing, fresh, blocked] = names.map((name) => join(support, name));
+  for (const path of [existing!, fresh!, blocked!]) mkdirSync(path, { recursive: true });
+
+  expect(run("install", "--extension", extension, "--browser-folder", existing!).status).toBe(0);
+  const start = join(existing!, "Layby/start");
+  const manifest = join(existing!, "NativeMessagingHosts/layby.helper.json");
+  chmodSync(start, 0o750);
+  const oldStart = readFileSync(start, "utf8");
+  const oldManifest = readFileSync(manifest, "utf8");
+  mkdirSync(join(blocked!, "NativeMessagingHosts/layby.helper.json"), { recursive: true });
+
+  expect(run("install").status).toBe(1);
+  expect(readFileSync(start, "utf8")).toBe(oldStart);
+  expect(readFileSync(manifest, "utf8")).toBe(oldManifest);
+  expect(statSync(start).mode & 0o777).toBe(0o750);
+  expect(readdirSync(join(existing!, "Layby"))).toEqual(["start"]);
+  expect(readdirSync(fresh!)).toEqual([]);
+  expect(readdirSync(blocked!)).toEqual(["NativeMessagingHosts"]);
+});
+
 test("an explicit folder becomes absolute and the start script keeps the typed link", () => {
   const link = join(folder, "helper");
   symlinkSync(programs.helper, link);
@@ -118,7 +155,7 @@ test("an explicit folder becomes absolute and the start script keeps the typed l
     "",
   ]);
   expect(readFileSync(join(folder, "Layby/start"), "utf8")).toBe(
-    `#!/bin/sh\nexec '${link}' connect '${folder}' "$@"\n`,
+    `#!/bin/sh\nexec '${link}' connect-v2 '${folder}' "$@"\n`,
   );
   expect(run("uninstall", "--browser-folder", ".")).toEqual({
     status: 0,
@@ -175,9 +212,10 @@ function profile(
   directory: string | null,
   shared: SharedCopy | null = null,
   browser = programs.browser,
+  laybyVersion?: string,
 ) {
   const client = launch(origin, browser);
-  const greeting = hello(who, shared);
+  const greeting = { ...hello(who, shared), version: laybyVersion };
   if (directory) {
     const storage = join(folder, directory, "Local Extension Settings", extension);
     mkdirSync(storage, { recursive: true });
@@ -240,6 +278,126 @@ describe("connected helper", () => {
       stdout: `Installed in ${folder}\n`,
       stderr: "",
     });
+  });
+
+  test("check shows the registration, installed version and which profiles are live", async () => {
+    const a = profile(acme, "Default");
+    await a.next("welcome");
+    const b = profile(home, "Profile 1");
+    await b.next("welcome");
+    await a.next("others");
+    await b.stop();
+    await a.next("others");
+
+    const checked = run("check", "--browser-folder", ".");
+    expect(checked).toEqual({
+      status: 0,
+      stdout: [
+        folder,
+        `  Installed helper ${version} at ${programs.helper}`,
+        "  Acme (connected)",
+        "  Home (not connected)",
+        "",
+      ].join("\n"),
+      stderr: "",
+    });
+  });
+
+  test("welcome advertises search and the helper version on protocol 1", async () => {
+    const client = profile(acme, "Default");
+    expect(await client.next("welcome")).toMatchObject({ protocol: 1, version, can: ["search"] });
+  });
+
+  test("install sends replaced and lets the browser connect again", async () => {
+    const client = profile(acme, "Default");
+    await client.next("welcome");
+
+    expect(run("install", "--extension", extension, "--browser-folder", ".").status).toBe(0);
+    expect(await client.next("replaced")).toEqual({ type: "replaced" });
+    expect(await client.exited()).toBe(0);
+    expect(await profile(acme, "Default").next("welcome")).toEqual(welcome);
+  });
+
+  test("an install stops a helper launched by a version 1 registration", async () => {
+    const script = join(folder, "Layby/start");
+    writeFileSync(script, readFileSync(script, "utf8").replace(" connect-v2 ", " connect "));
+    const client = profile(acme, "Default");
+    await client.next("welcome");
+
+    expect(run("install", "--extension", extension, "--browser-folder", ".").status).toBe(0);
+    expect(await client.exited()).toBe(0);
+    expect(client.messages).toEqual([]);
+    expect(await profile(acme, "Default").next("welcome")).toEqual(welcome);
+  });
+
+  test("search relays only to live peers and returns replies without waiting for a silent peer", async () => {
+    const a = profile(acme, "Default");
+    await a.next("welcome");
+    const b = profile(home, "Profile 1");
+    await b.next("welcome");
+    await a.next("others");
+    const c = profile(freelance, "Profile 2");
+    await c.next("welcome");
+    await a.next("others");
+
+    const query = "Invoices";
+    const tabs = [{ tab: 7, title: "Invoices", url: "https://acme.example/invoices" }];
+    a.send({ type: "search", requestId, query });
+    const find = await b.next("find");
+    const late = await c.next("find");
+    expect(find).toMatchObject({ type: "find", from: acme.id, query });
+    expect(late).toMatchObject({ type: "find", from: acme.id, query });
+    if (find.type !== "find" || late.type !== "find") throw new Error("No query to answer");
+    b.send({ type: "found", requestId: find.requestId, tabs });
+    expect(await a.next("results")).toEqual({
+      type: "results",
+      requestId,
+      profiles: [{ ...home, tabs }],
+    });
+    c.send({ type: "found", requestId: late.requestId, tabs });
+
+    await b.stop();
+    await c.stop();
+    a.send({ type: "search", requestId: second, query });
+    expect(await a.next("results")).toEqual({ type: "results", requestId: second, profiles: [] });
+    expect(a.messages.every(({ type }) => type === "others")).toBe(true);
+    expect(readdirSync(join(folder, "Layby", "v1")).sort()).toEqual(["live", "profiles"]);
+  });
+
+  test("show forwards a tab key to a live peer, then returns its answer", async () => {
+    const a = profile(acme, "Default");
+    await a.next("welcome");
+    const b = profile(home, "Profile 1");
+    await b.next("welcome");
+    await a.next("others");
+
+    a.send({ type: "show", requestId, to: home.id, tab: 7 });
+    expect(await b.next("show")).toEqual({ type: "show", requestId, from: acme.id, tab: 7 });
+    b.send(done);
+    expect(await a.next("answer")).toEqual(done);
+
+    await b.stop();
+    await a.next("others");
+    a.send({ type: "show", requestId: second, to: home.id, tab: 7 });
+    expect(await a.next("answer")).toEqual({
+      type: "answer",
+      requestId: second,
+      result: "no-such-profile",
+    });
+    expect(existsSync(join(folder, "starts"))).toBe(false);
+  });
+
+  test("older profiles hear the newest Layby version, including after joining it", async () => {
+    const a = profile(acme, "Default", null, programs.browser, "2.0.9");
+    await a.next("welcome");
+    const b = profile(home, "Profile 1", null, programs.browser, "2.0.10");
+    await b.next("welcome");
+    expect(await a.next("update")).toEqual({ type: "update", version: "2.0.10" });
+
+    const c = profile(freelance, "Profile 2", null, programs.browser, "2.0.8");
+    await c.next("welcome");
+    expect(await c.next("update")).toEqual({ type: "update", version: "2.0.10" });
+    expect(b.messages.filter(({ type }) => type === "update")).toEqual([]);
   });
 
   test("a browser folder that can't be watched still gets its welcome", async () => {

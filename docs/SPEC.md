@@ -154,6 +154,7 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 Closing is only safe if finding is easy.
 
 - Search covers the title, address and group name of open, snoozed and closed tabs, in that order. Each result says Open, Dormant, Snoozed or Closed, and matches in the title and address are highlighted. **(new)** Clicking a snoozed result opens it now.
+- **(new)** The helper also sends the query to other open profiles. A profile can hide its tabs from this search. The helper collects replies for a short time and keeps nothing after returning them. Choosing a match brings its tab forward in that profile.
 - **(new)** When you type several words, all must match. They can appear in any order and in different fields.
 - **(new)** Search also finds open tabs in your other open profiles, listed under this profile's open tabs, each saying "Open in" and the profile's name. Picking one brings that tab and its window to the front. This needs the [helper](#sharing-between-profiles). With an older helper, or none, search covers this profile only.
 - **(new)** Only the tabs that match what you typed are sent, at most 20 from each profile, and nothing about them is saved. A profile can keep its tabs out of other profiles' searches.
@@ -300,7 +301,10 @@ Rules, groups, tab order, time limits, snooze times, the closing switches, where
 | Needs an update | It answered, but is too old to search other profiles | The versions needed and installed, the same command and **Try again** |
 | Not answering | It stopped, says nothing for 5 seconds, or is newer than Layby | `~/.layby/layby-helper check` and **Try again** |
 
-- The install and update command is `curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh`.
+- The install and update command is `curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh`. If one browser registration fails, the installer restores the registrations it already changed.
+- `~/.layby/layby-helper check` shows the registered program and version, which profiles are connected, and how to fix a registration or profile lookup that failed.
+- A successful install closes running helpers. Helpers that support the replacement notice tell Layby to reconnect within seconds. Other drops use the normal reconnect delay.
+- The helper tells older open profiles when another profile has loaded a newer Layby, so they can reload the extension.
 - **Try again** reads "Looking…" for at least half a second.
 
 A connection that worked and then dropped is also tried again after a minute.

@@ -68,6 +68,7 @@ export function start(browser: string, folder: string, origin: string) {
 
   return {
     messages,
+    exited: () => exit,
     async silentExit() {
       if (bytesRead) throw new Error("unexpected output");
       return Promise.race([exit, once(child.stdout, "data").then(() => "unexpected output")]);

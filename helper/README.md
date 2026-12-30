@@ -12,11 +12,13 @@ In a terminal, run this command to install or update the helper on an Apple sili
 curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh
 ```
 
-The script checks the download and installs the helper at `~/.layby/layby-helper`. It registers the helper for Helium, Chrome, Chrome Beta and Chromium where it finds their data folders. Your saved profiles and rules stay in those folders.
+The script checks the download and installs the helper at `~/.layby/layby-helper`. It registers the helper for Helium, Chrome, Chrome Beta and Chromium where it finds their data folders. If a registration fails, the earlier registrations are restored. Your saved profiles and rules stay in those folders.
 
 Load the Layby extension from its separate zip in each profile. Unzip it, open `chrome://extensions`, turn on Developer mode, then choose **Load unpacked** and select the extracted folder.
 
-Check which browsers use the helper and which profiles are connected.
+A successful update closes the browser's running helpers. Helpers from this release send a replacement notice so Layby can reconnect within seconds. Version 1 helpers close their connection.
+
+The check command shows each browser's registration, program path, version when known, and which profiles are connected. It gives a way to fix each problem it finds.
 
 ```sh
 ~/.layby/layby-helper check
@@ -80,7 +82,7 @@ On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set. Helium uses `$H
 | File in that folder | What it is |
 | --- | --- |
 | `NativeMessagingHosts/layby.helper.json` | Tells Chrome where the start script is, and which one extension may use it |
-| `Layby/start` | The start script: `#!/bin/sh`, then `exec '<program>' connect '<browser folder>' "$@"` |
+| `Layby/start` | The script Chrome runs to start the installed helper with the browser folder and extension origin |
 | `Layby/v1/live/*.sock` | One for each connected profile. Made while running |
 | `Layby/v1/profiles/<id>.json` | A profile's `{ id, name, folder }`. Made while running |
 | `Layby/v1/shared-*.json` | The newest shared rules. Made while running |

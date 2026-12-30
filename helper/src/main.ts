@@ -1,11 +1,17 @@
 import { statSync } from "node:fs";
-
 import { resolve } from "node:path";
 import { EXTENSION_ID } from "@layby/shared/protocol";
 
+import { checkBrowser } from "./check";
 import { connect } from "./connect";
-import { installIn, knownBrowserFolders, programPath, uninstallFrom } from "./install";
-import { readSavedProfiles } from "./records";
+import {
+  installFor,
+  knownBrowserFolders,
+  programPath,
+  readRegistration,
+  uninstallFrom,
+} from "./install";
+import { prepareRestart } from "./restart";
 
 function usage(): never {
   console.error("layby-helper install [--extension <id>] [--browser-folder <folder>]");
@@ -30,10 +36,11 @@ function folders(folder?: string): string[] {
 
 function install(extension: string, folder?: string) {
   const program = programPath(process.argv0, process.env.PATH ?? "", process.execPath);
-  for (const path of folders(folder)) {
-    installIn(path, extension, program);
-    process.stdout.write(`Installed in ${path}\n`);
-  }
+  const targets = folders(folder);
+  const restart = prepareRestart(targets.flatMap((path) => readRegistration(path) ?? []));
+  installFor(targets, extension, program);
+  restart();
+  for (const path of targets) process.stdout.write(`Installed in ${path}\n`);
 }
 
 function uninstall(folder?: string) {
@@ -43,27 +50,16 @@ function uninstall(folder?: string) {
   }
 }
 
-function check(folder?: string) {
+async function check(folder?: string) {
   for (const path of folders(folder)) {
-    process.stdout.write(`${path}\n`);
-    for (const profile of readSavedProfiles(path)) {
-      if (!profile.folder || profile.lookup === "folder") {
-        process.stdout.write(
-          `  ${profile.name}: Could not find the profile folder. Install the helper for this browser and reload Layby.\n`,
-        );
-      } else if (profile.lookup === "name") {
-        process.stdout.write(
-          `  ${profile.name}: Could not read the browser's profile name. Open the profile in the browser and reload Layby.\n`,
-        );
-      }
-    }
+    process.stdout.write((await checkBrowser(path)).join("\n") + "\n");
   }
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === "connect") {
+if (command === "connect" || command === "connect-v2") {
   if (!args[0]) usage();
-  await connect(resolve(args[0]), args[1] ?? "");
+  await connect(resolve(args[0]), args[1] ?? "", command === "connect-v2");
 } else {
   let extension: string | undefined;
   let folder: string | undefined;
@@ -80,7 +76,7 @@ if (command === "connect") {
   try {
     if (command === "install") install(extension ?? EXTENSION_ID, folder);
     else if (command === "uninstall") uninstall(folder);
-    else if (command === "check") check(folder);
+    else if (command === "check") await check(folder);
     else usage();
   } catch (error) {
     fail(error instanceof Error ? error.message : "Couldn't update Layby.");

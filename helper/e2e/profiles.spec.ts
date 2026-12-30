@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FromHelper, SharedCopy } from "@layby/shared/protocol";
 
+import helperPackage from "../package.json" with { type: "json" };
+
 import { test } from "./profiles";
 
 // A closed profile has 60 seconds to answer, so a test must be allowed longer than that.
@@ -69,6 +71,8 @@ test("an address opens a profile that has no window, after telling it what to ex
   expect((await second.received())[0]).toEqual({
     type: "welcome",
     protocol: 1,
+    version: helperPackage.version,
+    can: ["search"],
     others: [{ id: first.id, name: first.name, here: true }],
     shared: null,
     expect: [{ requestId: answer.requestId, from: first.id, url, reason: "rule" }],
@@ -144,6 +148,8 @@ test("rules changed while a profile is closed are there when it opens", async ({
   expect((await reopened.received())[0]).toEqual({
     type: "welcome",
     protocol: 1,
+    version: helperPackage.version,
+    can: ["search"],
     others: [{ id: first.id, name: first.name, here: true }],
     shared: after,
     expect: [],

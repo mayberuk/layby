@@ -14,11 +14,21 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { expect, test } from "vite-plus/test";
-import { allowedExtension, browserFolders, installIn, programPath, uninstallFrom } from "./install";
+import {
+  allowedExtension,
+  browserFolders,
+  installFor,
+  programPath,
+  readRegistration,
+  uninstallFrom,
+} from "./install";
+import { version } from "../package.json";
 
 const acme = "abcdefghijklmnopabcdefghijklmnop";
 const freelance = "ponmlkjihgfedcbaponmlkjihgfedcba";
 const program = "/opt/acme/bin/layby-helper";
+const installIn = (folder: string, id: string, executable: string) =>
+  installFor([folder], id, executable);
 
 function temporary() {
   return mkdtempSync(join(tmpdir(), "layby-"));
@@ -40,7 +50,7 @@ test("installing writes the start script and the install file, private to this p
   installIn(folder, acme, program);
 
   expect(read(startFile(folder))).toBe(
-    `#!/bin/sh\nexec '/opt/acme/bin/layby-helper' connect '${folder}' "$@"\n`,
+    `#!/bin/sh\nexec '/opt/acme/bin/layby-helper' connect-v2 '${folder}' "$@"\n`,
   );
   expect(JSON.parse(read(installFile(folder)))).toEqual({
     name: "layby.helper",
@@ -77,12 +87,12 @@ test("a relative browser folder is written in full", () => {
   installIn(relative(process.cwd(), folder), acme, program);
 
   expect(JSON.parse(read(installFile(folder)))).toMatchObject({ path: startFile(folder) });
-  expect(read(startFile(folder))).toContain(`connect '${folder}' "$@"`);
+  expect(read(startFile(folder))).toContain(`connect-v2 '${folder}' "$@"`);
 });
 
 test("the start script passes connect, the folder and Chrome's arguments on unchanged", () => {
   const folder = join(temporary(), "Freelance's browser");
-  const madeUp = join(folder, "made up program");
+  const madeUp = join(folder, "Acme's program");
   put(madeUp, `#!/bin/sh\nprintf '%s\\0' "$@" > "$0.arguments"\n`);
   chmodSync(madeUp, 0o700);
   installIn(folder, acme, madeUp);
@@ -90,12 +100,19 @@ test("the start script passes connect, the folder and Chrome's arguments on unch
   execFileSync(startFile(folder), [`chrome-extension://${acme}/`, "it's $HOME *"]);
 
   expect(read(`${madeUp}.arguments`).split("\0")).toEqual([
-    "connect",
+    "connect-v2",
     folder,
     `chrome-extension://${acme}/`,
     "it's $HOME *",
     "",
   ]);
+  expect(readRegistration(folder)).toEqual({
+    command: "connect-v2",
+    folder,
+    program: madeUp,
+    origin: `chrome-extension://${acme}/`,
+    version,
+  });
 });
 
 test("installing again allows only the new extension and keeps the saved profiles", () => {
@@ -117,7 +134,7 @@ test("installing again allows only the new extension and keeps the saved profile
   expect(JSON.parse(read(installFile(folder)))).toMatchObject({
     allowed_origins: [`chrome-extension://${freelance}/`],
   });
-  expect(read(startFile(folder))).toContain("exec '/opt/freelance/layby-helper' connect");
+  expect(read(startFile(folder))).toContain("exec '/opt/freelance/layby-helper' connect-v2");
   expect(read(saved)).toBe("Acme");
   // Renaming over the old file leaves its contents alone, where writing into it would not.
   expect(read(replaced)).toContain(acme);

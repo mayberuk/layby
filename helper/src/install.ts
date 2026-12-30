@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -11,9 +12,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { HELPER_NAME } from "@layby/shared/protocol";
 import * as v from "valibot";
+
+import { helperVersion } from "./version";
 
 const EXTENSION_ID = "[a-p]{32}";
 
@@ -78,52 +81,125 @@ export function programPath(typed: string, path: string, realFile: string): stri
   return found ?? realFile;
 }
 
-// Renamed into place, so Chrome never reads half a file.
-function replace(file: string, text: string, mode: number) {
-  const temporary = `${file}.new`;
-  rmSync(temporary, { force: true });
-  writeFileSync(temporary, text, { mode, flag: "wx" });
-  chmodSync(temporary, mode);
-  renameSync(temporary, file);
+// lstat keeps a symlink as a link when saving an install file for rollback.
+const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+const description = "Lets Layby reach your other browser profiles";
+const word = String.raw`'(?:[^']|'\\'')*'`;
+const startPattern = new RegExp(
+  String.raw`^#!/bin/sh\nexec (${word}) (connect|connect-v2) (${word}) "\$@"\n$`,
+);
+
+type FileChange = { undo(): void; finish(): void };
+
+function makeFolder(path: string, changes: FileChange[], mode?: number) {
+  const before = statSync(path, { throwIfNoEntry: false });
+  if (!before) {
+    mkdirSync(path, { mode });
+    changes.push({ undo: () => rmdirSync(path), finish() {} });
+  } else if (!before.isDirectory()) {
+    throw new Error(`Not a directory: ${path}`);
+  }
+  if (mode === undefined) return;
+  if (before) {
+    const oldMode = before.mode & 0o7777;
+    changes.push({ undo: () => chmodSync(path, oldMode), finish() {} });
+  }
+  chmodSync(path, mode);
 }
 
-export function installIn(browserFolder: string, extensionId: string, program: string): void {
+function replace(file: string, text: string, mode: number, changes: FileChange[]) {
+  const temporary = `${file}.${process.pid}.new`;
+  const backup = `${file}.${process.pid}.previous`;
+  const old = entry(file);
+  if (old && !old.isFile() && !old.isSymbolicLink()) {
+    throw new Error(`Cannot replace ${file}`);
+  }
+  if (old) linkSync(file, backup);
+  let replaced = false;
+  changes.push({
+    undo() {
+      if (!replaced) rmSync(backup, { force: true });
+      else if (old) renameSync(backup, file);
+      else rmSync(file, { force: true });
+    },
+    finish() {
+      rmSync(backup, { force: true });
+      rmSync(`${file}.new`, { force: true });
+    },
+  });
+  try {
+    writeFileSync(temporary, text, { mode, flag: "wx" });
+    chmodSync(temporary, mode);
+    renameSync(temporary, file);
+    replaced = true;
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+export function installFor(browserFolders: string[], extensionId: string, program: string): void {
   if (!new RegExp(`^${EXTENSION_ID}$`).test(extensionId)) {
     throw new Error(`That isn't an extension id: ${extensionId}`);
   }
-  if (!existsSync(browserFolder) || !statSync(browserFolder).isDirectory()) {
-    throw new Error(`No browser folder at ${browserFolder}`);
+  const changes: FileChange[] = [];
+  try {
+    for (const browserFolder of browserFolders) {
+      if (!existsSync(browserFolder) || !statSync(browserFolder).isDirectory()) {
+        throw new Error(`No browser folder at ${browserFolder}`);
+      }
+      const folder = resolve(browserFolder);
+      const start = join(laybyFolder(folder), "start");
+      makeFolder(laybyFolder(folder), changes, 0o700);
+      makeFolder(join(folder, "NativeMessagingHosts"), changes);
+      replace(
+        start,
+        `#!/bin/sh\nexec ${quoted(program)} connect-v2 ${quoted(folder)} "$@"\n`,
+        0o700,
+        changes,
+      );
+      const contents = {
+        name: HELPER_NAME,
+        description: `${description} (${helperVersion})`,
+        path: start,
+        type: "stdio",
+        allowed_origins: [`chrome-extension://${extensionId}/`],
+      };
+      replace(installFile(folder), `${JSON.stringify(contents, null, 2)}\n`, 0o600, changes);
+    }
+  } catch (error) {
+    const failures: unknown[] = [];
+    for (const change of changes.reverse()) {
+      try {
+        change.undo();
+      } catch (failure) {
+        failures.push(failure);
+      }
+    }
+    if (failures.length) {
+      throw new Error(`Could not restore browser registrations: ${failures.join("; ")}`, {
+        cause: error,
+      });
+    }
+    throw error;
   }
-  // Chrome needs a full path, and runs the script from a folder of its own choosing.
-  const folder = resolve(browserFolder);
-  const start = join(laybyFolder(folder), "start");
-  mkdirSync(laybyFolder(folder), { recursive: true });
-  chmodSync(laybyFolder(folder), 0o700);
-  replace(start, `#!/bin/sh\nexec ${quoted(program)} connect ${quoted(folder)} "$@"\n`, 0o700);
-  mkdirSync(join(folder, "NativeMessagingHosts"), { recursive: true });
-  const contents = {
-    name: HELPER_NAME,
-    description: "Lets Layby reach your other browser profiles",
-    path: start,
-    type: "stdio",
-    allowed_origins: [`chrome-extension://${extensionId}/`],
-  };
-  replace(installFile(folder), `${JSON.stringify(contents, null, 2)}\n`, 0o600);
+  for (const change of changes) {
+    try {
+      change.finish();
+    } catch (error) {
+      console.error(`Could not remove an install backup: ${String(error)}`);
+    }
+  }
 }
 
-// lstat, so a link counts even when it leads nowhere, and is never followed.
-const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
-
-const isStartScript = (path: string) =>
-  (entry(path)?.isFile() ?? false) &&
-  /^#!\/bin\/sh\nexec .* connect .* "\$@"\n$/s.test(readFileSync(path, "utf8"));
+const readStart = (path: string) =>
+  entry(path)?.isFile() ? startPattern.exec(readFileSync(path, "utf8")) : null;
 
 // --browser-folder can name any folder, so only the two files that make Chrome run the helper are
 // removed. The saved profiles and rules stay.
 export function uninstallFrom(browserFolder: string): boolean {
   const layby = laybyFolder(browserFolder);
   const start = join(layby, "start");
-  const scripts = entry(layby)?.isDirectory() && isStartScript(start) ? [start] : [];
+  const scripts = entry(layby)?.isDirectory() && readStart(start) ? [start] : [];
   const installs = [installFile(browserFolder), `${installFile(browserFolder)}.new`].filter(entry);
   if (scripts.length === 0 && installs.length === 0) return false;
 
@@ -139,12 +215,45 @@ export function uninstallFrom(browserFolder: string): boolean {
   return true;
 }
 
-export function allowedExtension(browserFolder: string): string | null {
+function readInstall(browserFolder: string) {
   try {
     const raw: unknown = JSON.parse(readFileSync(installFile(browserFolder), "utf8"));
     const parsed = v.safeParse(InstallFileSchema, raw);
-    if (!parsed.success) return null;
-    return parsed.output.allowed_origins[0].slice("chrome-extension://".length, -1);
+    return parsed.success ? parsed.output : null;
+  } catch {
+    return null;
+  }
+}
+
+export function allowedExtension(browserFolder: string): string | null {
+  return (
+    readInstall(browserFolder)?.allowed_origins[0].slice("chrome-extension://".length, -1) ?? null
+  );
+}
+
+export type Registration = {
+  program: string;
+  folder: string;
+  origin: string;
+  command: "connect" | "connect-v2";
+  version: string | undefined;
+};
+
+const unquote = (value: string) => value.slice(1, -1).replaceAll("'\\''", "'");
+
+export function readRegistration(folder: string): Registration | null {
+  const install = readInstall(folder);
+  if (!install || install.path !== join(laybyFolder(folder), "start")) return null;
+  try {
+    const start = readStart(install.path);
+    if (!start) return null;
+    const program = unquote(start[1]!);
+    const command = start[2] === "connect-v2" ? "connect-v2" : "connect";
+    if (!isAbsolute(program) || unquote(start[3]!) !== folder) return null;
+    const version = install.description.startsWith(`${description} (`)
+      ? install.description.slice(description.length + 2, -1)
+      : undefined;
+    return { program, folder, command, version, origin: install.allowed_origins[0] };
   } catch {
     return null;
   }

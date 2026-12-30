@@ -18,11 +18,17 @@ import { meet, type PeerMessage } from "./peers";
 import { locateProfile } from "./profile-folder";
 import { forgetUnlocated, openRecords, readSavedProfile } from "./records";
 import { createRequests } from "./requests";
+import { relaySearch } from "./search";
+import { helperVersion, newerVersion } from "./version";
 
 type Hello = Extract<ToHelper, { type: "hello" }>;
 type Send = (message: FromHelper) => void;
 
-export async function connect(installedFolder: string, origin: string): Promise<void> {
+export async function connect(
+  installedFolder: string,
+  origin: string,
+  canRestart: boolean,
+): Promise<void> {
   process.umask(0o077);
   const program = parentProgram();
   const extension = allowedExtension(installedFolder);
@@ -35,14 +41,21 @@ export async function connect(installedFolder: string, origin: string): Promise<
 
   let session: ReturnType<typeof joinProfiles> | undefined;
   let incompatible = false;
-  async function stop() {
+  let stopping = false;
+  async function stop(replaced = false) {
+    if (stopping) return;
+    stopping = true;
     (await session)?.stop();
+    if (replaced) {
+      send({ type: "replaced" });
+      await new Promise<void>((resolve) => process.stdout.write("", () => resolve()));
+    }
     process.exit(0);
   }
 
   const read = createReader(
     (raw) => {
-      if (incompatible) return;
+      if (incompatible || stopping) return;
       const message = readToHelper(raw);
       if (!message) return console.error("ignored an unknown message from Layby");
       if (session) {
@@ -62,8 +75,9 @@ export async function connect(installedFolder: string, origin: string): Promise<
     },
   );
 
-  process.once("SIGTERM", stop);
-  process.once("SIGINT", stop);
+  process.once("SIGTERM", () => void stop());
+  process.once("SIGINT", () => void stop());
+  if (canRestart) process.once("SIGUSR2", () => void stop(true));
   for await (const chunk of process.stdin) read(chunk);
   await stop();
 }
@@ -103,12 +117,20 @@ async function joinProfiles(
       if (candidate !== browserFolder) forgetUnlocated(candidate, id);
     }
   }
+  const welcome = {
+    type: "welcome" as const,
+    protocol: PROTOCOL,
+    version: helperVersion,
+    can: ["search"],
+  };
   if (!folder) {
-    send({ type: "welcome", protocol: PROTOCOL, others: [], expect: [], shared: null });
+    send({ ...welcome, others: [], expect: [], shared: null });
     return {
       receive(message: Exclude<ToHelper, Hello>) {
-        if (message.type === "open") {
+        if (message.type === "open" || message.type === "show") {
           send({ type: "answer", requestId: message.requestId, result: "no-such-profile" });
+        } else if (message.type === "search") {
+          send({ type: "results", requestId: message.requestId, profiles: [] });
         }
       },
       stop() {},
@@ -127,6 +149,8 @@ async function joinProfiles(
   const waiting: FromHelper[] = [];
   let welcomed = false;
   let last: OtherProfile[] = [];
+  const searches = relaySearch(() => peers, notify);
+  let newest = hello.version;
 
   function notify(message: FromHelper) {
     if (welcomed) send(message);
@@ -159,6 +183,7 @@ async function joinProfiles(
     for (const { id, here } of last) {
       if (here && !next.some((other) => other.id === id && other.here)) {
         requests.left(id);
+        searches.left(id);
         for (const [requestId, from] of askedBy) {
           if (from === id) askedBy.delete(requestId);
         }
@@ -172,6 +197,15 @@ async function joinProfiles(
     switch (message.type) {
       case "hello":
       case "share":
+        if (
+          message.type === "hello" &&
+          message.version &&
+          newest &&
+          newerVersion(message.version, newest)
+        ) {
+          newest = message.version;
+          if (welcomed) send({ type: "update", version: newest });
+        }
         if (message.shared && isNewer(message.shared, shared)) {
           shared = message.shared;
           records.saveShared(shared);
@@ -191,13 +225,24 @@ async function joinProfiles(
         break;
       }
       case "answer":
-        requests.settle(message.requestId, message.result);
+        requests.settle(message.requestId, message.result, from);
+        break;
+      case "find":
+        searches.find(from, message.requestId, message.query);
+        break;
+      case "found":
+        searches.received(from, message.requestId, message.tabs);
+        break;
+      case "show":
+        askedBy.set(message.requestId, from);
+        notify({ ...message, from });
+        break;
     }
   }
 
   const peers = await meet({
     folder: join(browserFolder, "Layby", `v${PROTOCOL}`, "live"),
-    hello: () => ({ type: "hello", profile, shared }),
+    hello: () => ({ type: "hello", profile, shared, version: hello.version }),
     beforeGreeted: (id) =>
       requests.expectedBy(id).map((item) => ({
         type: "expect",
@@ -225,8 +270,7 @@ async function joinProfiles(
   }
   last = others();
   send({
-    type: "welcome",
-    protocol: PROTOCOL,
+    ...welcome,
     others: last,
     expect: [...expected.values()],
     shared: initial,
@@ -234,6 +278,7 @@ async function joinProfiles(
   welcomed = true;
   expected.clear();
   for (const message of waiting.splice(0)) send(message);
+  if (newest && newest !== hello.version) send({ type: "update", version: newest });
 
   async function open(message: Extract<ToHelper, { type: "open" }>) {
     const { to, requestId, reason } = message;
@@ -274,6 +319,21 @@ async function joinProfiles(
         case "open":
           void open(message);
           break;
+        case "search":
+          searches.search(message.requestId, message.query);
+          break;
+        case "found":
+          searches.found(message.requestId, message.tabs);
+          break;
+        case "show": {
+          const { to, requestId, tab } = message;
+          if (peers.send(to, { type: "show", requestId, tab })) {
+            requests.add(message, "open");
+          } else {
+            send({ type: "answer", requestId, result: "no-such-profile" });
+          }
+          break;
+        }
         case "answer": {
           const from = askedBy.get(message.requestId);
           askedBy.delete(message.requestId);
@@ -284,6 +344,7 @@ async function joinProfiles(
     stop() {
       watcher?.close();
       requests.stop();
+      searches.stop();
       peers.stop();
     },
   };
