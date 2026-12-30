@@ -186,7 +186,12 @@ test.each(["rule", "move"] as const)(
     await pretend.start(() => startBackground([arrivingFeature]));
     // The page has redirected before the helper says which address to expect.
     await pretend.person.fromApp(BIRCH, { leadsTo: CEDAR });
-    const request = { requestId: crypto.randomUUID(), from: crypto.randomUUID(), url: BIRCH, reason };
+    const request = {
+      requestId: crypto.randomUUID(),
+      from: crypto.randomUUID(),
+      url: BIRCH,
+      reason,
+    };
     await pretend.helper.say({
       type: "welcome",
       protocol: 1,
