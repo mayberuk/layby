@@ -71,6 +71,7 @@ test("the extension has the id its key gives, and asks for no access to web page
     "alarms",
     "favicon",
     "nativeMessaging",
+    "offscreen",
     "scripting",
     "storage",
     "tabGroups",

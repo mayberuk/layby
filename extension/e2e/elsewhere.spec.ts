@@ -1,5 +1,5 @@
 import { chromium, expect } from "@playwright/test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,14 +7,18 @@ import { fileURLToPath } from "node:url";
 import { chromiumProgram, screen, throwawayBrowserFolder } from "../../helper/e2e/chromium.ts";
 import { idFromKey, test } from "./extension.ts";
 
+declare const chrome: {
+  alarms: { create(name: string, info: { when: number }): Promise<void> };
+  runtime: { getManifest(): { version: string } };
+};
+
 const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
 const HOME = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
 
 /**
- * Stands for a helper that can search, with one tab open in a profile named Home. With `newer`, it
- * says each time that another profile runs that version, then asks for a search.
+ * Stands for a helper that can search, with one tab open in a profile named Home.
  */
-const standIn = (log: string, newer: string | null) => `#!${process.execPath}
+const standIn = (log: string) => `#!${process.execPath}
 const { appendFileSync } = require("node:fs");
 let held = Buffer.alloc(0);
 function send(message) {
@@ -35,11 +39,6 @@ process.stdin.on("data", (chunk) => {
     const { type, requestId } = message;
     if (type === "hello") {
       send({ type: "welcome", protocol: 1, others, shared: null, expect: [], version: "2.0.0", can: ["search"] });
-      const newer = ${JSON.stringify(newer)};
-      if (newer) {
-        send({ type: "update", version: newer });
-        send({ type: "find", requestId: "${HOME}", from: "${HOME}", query: "nothing like this" });
-      }
     }
     if (type === "search") send({ type: "results", requestId, profiles: [{ id: "${HOME}", name: "Home", tabs: [tab] }] });
     if (type === "show") send({ type: "answer", requestId, result: "done" });
@@ -48,14 +47,11 @@ process.stdin.on("data", (chunk) => {
 `;
 
 /** Puts the stand-in where this browser data folder looks for helpers. Returns what it heard. */
-async function install(
-  folder: string,
-  newer: string | null = null,
-): Promise<() => Promise<string>> {
+async function install(folder: string): Promise<() => Promise<string>> {
   const log = join(folder, "heard.jsonl");
   const program = join(folder, "stand-in.cjs");
   await writeFile(log, "");
-  await writeFile(program, standIn(log, newer));
+  await writeFile(program, standIn(log));
   await chmod(program, 0o755);
   await mkdir(join(folder, "NativeMessagingHosts"), { recursive: true });
   await writeFile(
@@ -103,10 +99,12 @@ test("search finds a tab in another profile and asks it to show it @smoke", asyn
   }
 });
 
-test("reloads by itself for a newer version, comes back, and doesn't loop", async () => {
+test("reloads by itself once its files are replaced with another version", async () => {
+  const work = await mkdtemp(join(tmpdir(), "layby-files-"));
+  const files = join(work, "extension");
+  await cp(build, files, { recursive: true });
   // Installed as "Load unpacked", which is what a reload keeps.
-  const folder = await throwawayBrowserFolder(build, ["Default"]);
-  const heard = await install(folder, "9.0.0");
+  const folder = await throwawayBrowserFolder(files, ["Default"]);
   const context = await chromium.launchPersistentContext(folder, {
     executablePath: chromiumProgram,
     headless: false,
@@ -114,19 +112,28 @@ test("reloads by itself for a newer version, comes back, and doesn't loop", asyn
     env: await screen(),
   });
   try {
-    const types = async () =>
-      (await heard())
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line).type);
-    // The answer after the second hello shows it read the same news again and stayed.
-    await expect
-      .poll(async () => (await types()).join(), { timeout: 20_000 })
-      .toMatch(/^hello,(.*,)?hello,(.*,)?found$/);
-    expect((await types()).filter((type) => type === "hello")).toHaveLength(2);
+    const running = () => context.serviceWorkers()[0] ?? context.waitForEvent("serviceworker");
+    await running();
+    const manifest = join(files, "manifest.json");
+    const before = JSON.parse(await readFile(manifest, "utf8")) as object;
+    await writeFile(manifest, JSON.stringify({ ...before, version: "2.0.1" }));
+    // Each poll asks for a look now, instead of at the next minute.
+    const look = async () => {
+      try {
+        return await (
+          await running()
+        ).evaluate(() => {
+          void chrome.alarms.create("new-files", { when: Date.now() });
+          return chrome.runtime.getManifest().version;
+        });
+      } catch {
+        return "reloading";
+      }
+    };
+    await expect.poll(look, { timeout: 90_000, intervals: [5_000] }).toBe("2.0.1");
   } finally {
     await context.close();
     await rm(folder, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
   }
 });
