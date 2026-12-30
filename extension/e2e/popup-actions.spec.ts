@@ -201,7 +201,10 @@ test("reopening from search by keyboard", async ({ context, origin }) => {
   await popup.keyboard.type("elm");
   await expect(rows(popup)).toHaveText([/Elm.*Closed/]);
   await popup.keyboard.press("Enter");
-  await expect(message(popup)).toHaveText("Elm is open again.Undo");
+  // The search can say nothing matches for a moment, while the tab moves between its lists.
+  await expect(message(popup).filter({ hasText: "open again" })).toHaveText(
+    "Elm is open again.Undo",
+  );
   await expect(footer(popup)).toHaveText("Closed tabs2");
 });
 
