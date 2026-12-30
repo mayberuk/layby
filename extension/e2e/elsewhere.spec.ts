@@ -72,7 +72,7 @@ test("the popup's gear opens Settings", async ({ context, origin }) => {
   await popup.goto(`${origin}/popup.html`);
   const opened = context.waitForEvent("page");
   await popup.getByRole("button", { name: "Settings" }).click();
-  await expect.poll(async () => (await opened).url()).toBe(`${origin}/rules.html`);
+  await expect.poll(async () => (await opened).url()).toBe(`${origin}/rules.html#pane=closing`);
 });
 
 test("search finds a tab in another profile and asks it to show it @smoke", async () => {

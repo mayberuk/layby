@@ -254,7 +254,13 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
 
   return {
     connect() {
-      if (view?.helper === "connecting" || view?.helper === "here") return;
+      // One that can't search is being updated, so asking again has to start it afresh.
+      const isCurrent = view?.helper === "here" && view.can?.includes("search");
+      if (view?.helper === "connecting" || isCurrent) return;
+      clearTimeout(waiting);
+      line?.close();
+      line = null;
+      forgetRequests();
       show("connecting");
       hello().catch((error: unknown) => {
         console.error("Layby couldn't connect to its helper.", error);

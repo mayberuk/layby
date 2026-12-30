@@ -228,7 +228,9 @@ export function Popup() {
               className={css.gear}
               aria-label="Settings"
               title="Settings"
-              onClick={() => void openRules().catch(() => say("That didn’t work. Try again."))}
+              onClick={() =>
+                void openRules("pane=closing").catch(() => say("That didn’t work. Try again."))
+              }
             >
               <Settings size={16} aria-hidden="true" />
             </button>

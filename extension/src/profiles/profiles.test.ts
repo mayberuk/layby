@@ -492,10 +492,26 @@ describe("connecting again", () => {
     expect(await loadProfiles()).toEqual({ helper: "here", others: [home] });
   });
 
+  test("starts a helper that can't search afresh when a page asks, so an update is seen", async () => {
+    await start();
+    await welcome();
+    await ask({ do: "connect" });
+    await pretend.settle();
+    expect(hellos()).toHaveLength(2);
+  });
+
   test("does nothing when a page asks while connecting or connected", async () => {
     await start();
     await ask({ do: "connect" });
-    await welcome();
+    await pretend.helper.say({
+      type: "welcome",
+      protocol: 1,
+      others: [home],
+      shared: null,
+      expect: [],
+      version: "2.0.0",
+      can: ["search"],
+    });
     await ask({ do: "connect" });
     await pretend.settle();
     expect(hellos()).toHaveLength(1);
