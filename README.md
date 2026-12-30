@@ -55,7 +55,7 @@ Then, in each profile, open `chrome://extensions`, turn on Developer mode, choos
 
 Set up the helper as above first.
 
-1. Open the Rules page in the profile that links from other apps open in now. Under **Links from other apps**, press **Turn on**. The switch is separate in each profile, so turn it on in every one that may get a link.
+1. Open Settings in the profile that links from other apps open in now. Under **Links**, turn on **Open each link in the right profile**. The switch is separate in each profile, so turn it on in every one that may get a link.
 2. Press **New link rule**, say which site or address it's for, pick the profile it opens in, and press **Done**.
 3. Click such a link in another app. It may show in the first profile for a moment, then opens in the one you chose.
 
