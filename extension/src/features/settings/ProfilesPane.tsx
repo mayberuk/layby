@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ProfilesView } from "../../chrome/session";
 import { Lead, PaneHead } from "../../ui/Pane";
 import { Row, Rows, Scope, THIS_PROFILE } from "../../ui/Rows";
@@ -15,19 +16,30 @@ export function ProfilesPane(props: {
 }) {
   const { view, findable } = props;
   const health = healthOf(view);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isRetried = useRef(false);
+  // A state that changes takes its Try again button away, which would leave the focus on the page.
+  useLayoutEffect(() => {
+    if (!isRetried.current || document.activeElement !== document.body) return;
+    isRetried.current = false;
+    heading.current?.focus();
+  });
   const helper = health !== "connecting" && (
     <HelperSection
       key={health}
       health={health}
       helperVersion={view.version}
       laybyVersion={props.laybyVersion}
-      onRetry={props.onRetry}
+      onRetry={() => {
+        isRetried.current = true;
+        props.onRetry();
+      }}
     />
   );
 
   return (
     <>
-      <PaneHead title="Profiles" />
+      <PaneHead ref={heading} title="Profiles" />
       <Lead>
         Rules, closing times and snooze times are the same everywhere. Anything marked “
         {THIS_PROFILE}” is set in each profile.

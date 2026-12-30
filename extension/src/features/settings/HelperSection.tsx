@@ -101,9 +101,10 @@ export function HelperSection(props: {
         </div>
         <div className={css.after}>
           <small>{fix.after}</small>
+          {/* Not disabled while it looks, which would drop the focus. */}
           <Button
-            disabled={isLooking}
             onClick={() => {
+              if (isLooking) return;
               setLooking(true);
               props.onRetry();
             }}

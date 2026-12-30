@@ -142,8 +142,8 @@ test("Try again with no helper shows that it looked again, each time", async ({ 
   const fix = page.locator("[data-helper]");
   for (let press = 0; press < 2; press++) {
     await fix.getByRole("button", { name: "Try again" }).click();
-    await expect(fix.getByRole("button", { name: "Looking…" })).toBeDisabled();
-    await expect(fix.getByRole("button", { name: "Try again" })).toBeEnabled();
+    await expect(fix.getByRole("button", { name: "Looking…" })).toBeFocused();
+    await expect(fix.getByRole("button", { name: "Try again" })).toBeFocused();
   }
 });
 
