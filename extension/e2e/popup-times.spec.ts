@@ -311,7 +311,9 @@ test("the first week lists what would have closed, and a row goes to the tab", a
   await expect(footer).toHaveText("Would have closed1");
   await footer.click();
   await expect(popup.getByRole("heading", { name: "Would have closed" })).toBeVisible();
-  await expect(popup.getByText(/^Closing starts on \w+day, \d{1,2}:\d\d (am|pm)\.$/)).toBeVisible();
+  await expect(
+    popup.getByText(/^Closing starts on \w+day, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d (am|pm)\.$/),
+  ).toBeVisible();
   await expect(popup.locator("[data-row]")).toHaveText(["Birch notesUnused for 20 minutes"]);
   await expect(button(popup, "Back to tabs")).toBeFocused();
   await popup.keyboard.press("Escape");
