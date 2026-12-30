@@ -5,6 +5,7 @@ import {
   type FromHelper,
   inParts,
   isNewer,
+  merged,
   type OtherProfile,
   PROTOCOL,
   readToHelper,
@@ -138,9 +139,9 @@ async function joinProfiles(
     };
   }
   const saved = records.shared();
-  const initial = saved && isNewer(saved, hello.shared) ? saved : null;
-  let shared = initial ?? hello.shared;
-  if (hello.shared && isNewer(hello.shared, saved)) records.saveShared(hello.shared);
+  let shared = hello.shared ? merged(hello.shared, saved) : saved;
+  const initial = shared && isNewer(shared, hello.shared) ? shared : null;
+  if (shared) records.saveShared(shared);
 
   const requests = createRequests((requestId, result) =>
     send({ type: "answer", requestId, result }),
@@ -207,8 +208,10 @@ async function joinProfiles(
           newest = message.version;
           if (welcomed) send({ type: "update", version: newest });
         }
-        if (message.shared && isNewer(message.shared, shared)) {
-          shared = message.shared;
+        if (message.shared) {
+          const next = merged(message.shared, shared);
+          if (!isNewer(next, shared)) break;
+          shared = next;
           records.saveShared(shared);
           notify({ type: "share", shared });
         }
@@ -308,15 +311,16 @@ async function joinProfiles(
           records.save({ ...profile, folder, lookup });
           peers.tellAll(message);
           break;
-        case "share":
-          if (isNewer(message.shared, shared)) {
-            shared = message.shared;
+        case "share": {
+          const next = merged(message.shared, shared);
+          if (isNewer(next, shared)) {
+            shared = next;
             records.saveShared(shared);
-            peers.tellAll(message);
-          } else if (shared && isNewer(shared, message.shared)) {
-            send({ type: "share", shared });
+            peers.tellAll({ ...message, shared });
           }
+          if (shared && isNewer(shared, message.shared)) send({ type: "share", shared });
           break;
+        }
         case "open":
           void open(message);
           break;
