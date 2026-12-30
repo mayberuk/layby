@@ -26,6 +26,7 @@ export default defineConfig({
     incognito: "not_allowed",
     action: { default_title: "Layby" },
     commands: {
+      _execute_action: { suggested_key: { default: "Alt+L" } },
       snooze: { suggested_key: { default: "Alt+S" }, description: "Snooze this tab" },
     },
   },

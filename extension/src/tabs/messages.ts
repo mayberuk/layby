@@ -1,4 +1,4 @@
-import type { Edit, Rule, RuleGroup } from "@layby/shared";
+import type { Edit, Rule, RuleGroup, Settings } from "@layby/shared";
 
 export type Ask =
   | { do: "look" }
@@ -14,6 +14,8 @@ export type Ask =
   | { do: "remove"; key: string }
   | { do: "clear" }
   | { do: "edit"; edit: Edit }
+  /** Settings about this profile alone. */
+  | { do: "prefer"; prefs: Partial<Pick<Settings, "ask" | "findable" | "installedAt">> }
   /** Tries the helper again. */
   | { do: "connect" }
   /** Turns link handling on or off in this profile. */

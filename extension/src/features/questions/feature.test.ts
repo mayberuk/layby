@@ -17,7 +17,7 @@ import * as stores from "../../chrome/store";
 import { liveTabs, unloadTab } from "../../chrome/tabs";
 import { loadWatch } from "../../chrome/watch";
 import background from "../../entrypoints/background";
-import { RulesPage } from "../../entrypoints/rules/RulesPage";
+import { Settings } from "../../entrypoints/rules/Settings";
 import { createKeeper } from "../../tabs/keeper";
 import type { CardAnswer } from "../../tabs/messages";
 import type { SavedTab } from "../../tabs/saved-tab";
@@ -641,7 +641,7 @@ describe("a page another profile's card sent here", () => {
       snoozed: [],
       currentTabId: null,
     });
-    const html = renderToStaticMarkup(createElement(RulesPage));
+    const html = renderToStaticMarkup(createElement(Settings));
     expect(html).not.toContain(`data-rule="${rule!.id}"`);
     expect(html).toContain(">acme.example</button>");
     expect(html).toContain(">report</button>");

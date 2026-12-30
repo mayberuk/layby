@@ -1,6 +1,6 @@
 import { applyEdit, type Edit } from "@layby/shared";
 import { now } from "../chrome/clock";
-import { loadSettings } from "../chrome/settings";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { goToTab, placeTab, setPinned } from "../chrome/tabs";
 import type { Feature } from "./feature";
 import type { Keeper } from "./keeper";
@@ -67,6 +67,11 @@ async function edit(keeper: Keeper, change: Edit): Promise<Answer> {
   return { ok: true, undo: saved.id };
 }
 
+async function prefer(prefs: Extract<Ask, { do: "prefer" }>["prefs"]): Promise<Answer> {
+  await saveSettings({ ...(await loadSettings(now())), ...prefs });
+  return done;
+}
+
 async function reopenIn(keeper: Keeper, key: string, windowId: number): Promise<Answer> {
   const { store } = keeper;
   const [tab] = await store.get([key]);
@@ -112,6 +117,8 @@ async function act(keeper: Keeper, message: Ask, features: Feature[]): Promise<A
       return keep(keeper, message.key, message.kept);
     case "edit":
       return edit(keeper, message.edit);
+    case "prefer":
+      return prefer(message.prefs);
     case "connect":
       keeper.profiles?.connect();
       return done;
