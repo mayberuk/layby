@@ -269,7 +269,7 @@ test(
       for (const box of await page.locator("textarea").all()) await expect(box).toHaveValue("");
     }
 
-    await waiting(popup).getByRole("button", { name: "editor" }).click();
+    await waiting(popup).getByRole("button", { name: "editor Typed text", exact: true }).click();
     await expect
       .poll(() => popup.evaluate(async () => (await chrome.tabs.query({ active: true }))[0]?.title))
       .toBe("editor");
