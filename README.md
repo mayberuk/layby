@@ -18,7 +18,7 @@ You need Chrome or Chromium 127 or newer, or Helium built on Chromium 127 or new
 
 6. Pin Layby: press the puzzle-piece button beside the address bar, then the pin next to Layby, if it isn't pinned already.
 
-A tab headed **Welcome to Layby** opens by itself. Keep or untick the rules it suggests, then press the button at the bottom. With no websites open it suggests none: press **Start**. Layby's Rules page opens, and you're done. Nothing closes in the first week: Layby only shows what it would have closed.
+A tab headed **Welcome to Layby** opens by itself. Keep or untick the rules it suggests, then press the button at the bottom. It mostly needs two or more tabs on a site to suggest one; if it suggests none, press **Start**. Layby's Rules page opens, and you're done. A **!** beside Profiles there is expected without [the helper](#the-helper). Nothing closes in the first week: Layby only shows what it would have closed.
 
 ![The welcome page that opens after installing](docs/install/welcome.png)
 
