@@ -14,7 +14,7 @@ import { openStore } from "../../chrome/store";
 import * as chromeTabs from "../../chrome/tabs";
 import * as timers from "../../chrome/timers";
 import * as watching from "../../chrome/watch";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import type { Feature } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
@@ -64,7 +64,7 @@ function expectLogged(times: number): void {
 
 /** Every feature unless given a list, because the hardest faults hide where they meet. */
 const start = (list?: Feature[]) =>
-  pretend.start(() => (list ? startBackground(list) : background.main()));
+  pretend.start(() => (list ? startBackground(list) : startFeatures()));
 
 type Setup = {
   shared?: Partial<Shared>;

@@ -564,6 +564,7 @@ test("features run in the order that handles arriving tabs before outgoing links
     "order",
     "snooze",
     "closing",
+    "elsewhere",
   ]);
 });
 

@@ -4,7 +4,7 @@ import { ask } from "../../chrome/messages";
 import { saveSettings } from "../../chrome/settings";
 import { openStore } from "../../chrome/store";
 import * as chromeTabs from "../../chrome/tabs";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -21,7 +21,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 
 async function begin(
   tabs: PretendTab[] = [{ url: FRONT }, { url: ADDRESS }],

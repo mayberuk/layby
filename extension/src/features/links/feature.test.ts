@@ -13,7 +13,7 @@ import { ask } from "../../chrome/messages";
 import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
 import { currentWindowId, unloadTab } from "../../chrome/tabs";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import type { SavedTab } from "../../tabs/saved-tab";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 
@@ -76,7 +76,7 @@ function expectLogged(...texts: string[]): void {
   logged.mockClear();
 }
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 
 async function begin({
   rules = [acmeGoesHome],

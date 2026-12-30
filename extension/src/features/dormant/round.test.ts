@@ -12,7 +12,7 @@ import { ask } from "../../chrome/messages";
 import { saveSettings } from "../../chrome/settings";
 import { openStore } from "../../chrome/store";
 import * as chromeTabs from "../../chrome/tabs";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import * as arranging from "../../tabs/arrange";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 /** Every feature, because the closing round sets the timer and the order round places a woken tab. */
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 
 /** Opens these windows at noon. The first tab of each is in front, and Layby was installed long ago. */
 async function begin(...windows: (string | PretendTab)[][]): Promise<void> {

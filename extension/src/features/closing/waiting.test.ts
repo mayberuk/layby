@@ -17,7 +17,7 @@ import * as timers from "../../chrome/timers";
 import * as toolbar from "../../chrome/toolbar";
 import * as typed from "../../chrome/typed";
 import * as watching from "../../chrome/watch";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { answerTo } from "../../tabs/useAction";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
@@ -52,7 +52,7 @@ function expectLogged(times: number): void {
   logged.mockClear();
 }
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 
 const save = (shared: Partial<Shared> = {}) =>
   saveSettings({

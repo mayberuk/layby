@@ -16,7 +16,7 @@ import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
 import { liveTabs, unloadTab } from "../../chrome/tabs";
 import { loadWatch } from "../../chrome/watch";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import { Settings } from "../../entrypoints/rules/Settings";
 import { createKeeper } from "../../tabs/keeper";
 import type { CardAnswer } from "../../tabs/messages";
@@ -97,7 +97,7 @@ function expectLogged(...texts: string[]): void {
   logged.mockClear();
 }
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 const welcome = (profiles = [home, freelance], expected: Expected[] = []) =>
   pretend.helper.say({
     type: "welcome",
