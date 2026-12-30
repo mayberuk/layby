@@ -125,7 +125,7 @@ export function LinksSection(props: {
   }
 
   return (
-    <div ref={section} tabIndex={-1} data-links>
+    <div ref={section} className={css.section} tabIndex={-1} data-links>
       <Section title="Links from other apps" action={<Scope>{THIS_PROFILE}</Scope>}>
         <Rows>
           <Row

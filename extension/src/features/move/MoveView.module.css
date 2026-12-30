@@ -52,9 +52,11 @@
   font-size: 13.5px;
 }
 
+/* A long title takes a line to itself. Sharing one, it left a gap after the cut. */
 .what {
   display: flex;
-  gap: 0.3em;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
   white-space: nowrap;
 }
 

@@ -91,7 +91,7 @@ export function MoveView(props: {
               <span className={css.title} title={title}>
                 {title}
               </span>
-              <span>closes here and opens there.</span>
+              <span>closes here and opens in the profile you pick.</span>
             </p>
             {others.map(({ id, name }) => (
               <button

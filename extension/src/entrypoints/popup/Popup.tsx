@@ -19,11 +19,13 @@ import {
   type SectionsInput,
   wouldHaveClosed,
 } from "../../features/open-tabs/sections";
+import { questionCard } from "../../features/questions/card-state";
 import { QuestionPanel } from "../../features/questions/QuestionPanel";
 import { SearchResults } from "../../features/search/SearchResults";
 import { useElsewhere } from "../../features/search/useElsewhere";
 import { SnoozeView } from "../../features/snooze/SnoozeView";
 import type { Ask } from "../../tabs/messages";
+import { useProfiles } from "../../profiles/useProfiles";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { useAction } from "../../tabs/useAction";
 import { useSettings } from "../../tabs/useSettings";
@@ -45,6 +47,7 @@ export function Popup() {
   const [list, setList] = useState<"closed" | "first-week" | "move" | null>(null);
   const closed = useClosedTabs(isSearching || list === "closed");
   const elsewhere = useElsewhere(query);
+  const { others } = useProfiles();
   const { shown, run, edit, say, hide } = useAction();
   /** The key of the tab the snooze view is for. */
   const [snoozing, setSnoozing] = useState<string | null>(null);
@@ -306,6 +309,7 @@ export function Popup() {
                     tab={current}
                     line={described.line}
                     hasRule={described.rule !== null}
+                    asked={questionCard(current, others)?.kind}
                     onRule={() => toRules(described.rule, current.key)}
                     onSnooze={() => {
                       hide();

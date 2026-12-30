@@ -406,6 +406,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
 - **(new)** It isn't asked when the helper isn't answering, when there's no other profile, when a link rule names this profile, or when Chrome has just started.
 - It goes away after 8 seconds, and waits while you hover over it or use it. **(new)** Escape closes it too. Either way the question is gone. In the popup it waits for an answer.
+- In the popup, while it asks "Wrong profile?", the current tab below has no **Move** button and **Snooze** isn’t lime, so the card holds the one Move. **(new)** Snooze isn’t lime under **Always** either.
 - **(new)** A question follows the page if its address changes in place. **Move** and **Always** still use the address that was clicked. Opening a new page in the tab clears the question, even at the same address. A page the browser unloads and loads again is the same page, so its unanswered question stays.
 - **(new)** A page counts as one you can't open by its title, such as "You need access" or "Access denied".
 - After **Move**, the other profile opens the page in front and asks there whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
@@ -484,7 +485,7 @@ One page opens after a new install, in each profile. **(new)** **Suggest rules**
 - **(new)** There's no box to name the profile. The helper gives every profile [Chrome's own name](#sharing-between-profiles), and would overwrite a typed one.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start". With none ticked, it says "Start without rules".
 - **(new)** A site with two or more tabs gets its own group, closing after 3 days. A `localhost` tab closes after 12 hours, search results after 2 hours, and a calendar is pinned. A site is left out when a tab rule already covers any of its tabs.
-- **Links from other apps** is a checkbox, off to begin with. If ticked, the Links section opens next, at its next step.
+- Under **Links from other apps**, the page says what setting them up does and needs. **Set this up next** is a checkbox, off to begin with. If ticked, the Links section opens next, at its next step.
 - **(new)** The Rules pane then says how many rules were added, with **Undo**.
 - Closing the page adds nothing, and Layby still works.
 

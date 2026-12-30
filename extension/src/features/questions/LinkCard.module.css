@@ -42,6 +42,8 @@
   margin: 2px 0 14px;
   color: var(--muted);
   overflow-wrap: anywhere;
+  /* The page card uses the system font, whose width differs by machine. */
+  text-wrap: pretty;
 }
 
 .actions {

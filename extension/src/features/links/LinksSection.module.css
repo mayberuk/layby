@@ -1,3 +1,10 @@
+/* It takes the focus, and its outline is drawn inside its edges, so they stand clear of the text. */
+.section {
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: 12px;
+}
+
 .box {
   display: flex;
   flex-direction: column;

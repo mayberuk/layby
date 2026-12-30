@@ -299,6 +299,20 @@ export const scenes: Record<string, Scene> = {
     press: ["Would have closed"],
     shows: "Closing starts",
   },
+  move: {
+    windows: [
+      [
+        tab("docs.example.com/retry-budget", "Quarterly summary of every retry budget", 0, {
+          active: true,
+        }),
+      ],
+    ],
+    shared: everydayRules,
+    closed: [],
+    profiles: { helper: "here", others: otherProfiles },
+    press: ["Move"],
+    shows: "Move to another profile",
+  },
   search: {
     windows: [[current, ...others], [timePackage]],
     closed: closedTabs([goBackoff, ...old]),

@@ -60,7 +60,15 @@ test(
     await expect(page.getByText(introduction, { exact: true })).toBeVisible();
     await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(3);
     await expect(button(page, "Add 3 rules and start")).toBeVisible();
-    await expect(tick(page, "Links from other apps")).not.toBeChecked();
+    await expect(page.getByRole("heading", { name: "Links from other apps" })).toBeVisible();
+    await expect(
+      page.getByText(
+        "Links from chat and email can open in the right profile. " +
+          "This needs a small helper app, and Layby in each profile.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(tick(page, "Set this up next")).not.toBeChecked();
     expect(await tabs(page)).toEqual(untouched(all));
     await tick(page, /birch\.example/).uncheck();
     await button(page, "Add 2 rules and start").click();
@@ -104,7 +112,7 @@ test("by keyboard, ticked links are carried on to the Rules page", async ({ cont
 
   await tick(page, /calendar\.example/).focus();
   await page.keyboard.press("Tab");
-  await expect(tick(page, "Links from other apps")).toBeFocused();
+  await expect(tick(page, "Set this up next")).toBeFocused();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
   await expect(button(page, "Add 1 rule and set up links")).toBeFocused();
@@ -185,7 +193,7 @@ test("with nothing ticked, only the links are set up", async ({ context }) => {
 
   await tick(page, /calendar\.example/).uncheck();
   await expect(button(page, "Start without rules")).toBeVisible();
-  await tick(page, "Links from other apps").check();
+  await tick(page, "Set this up next").check();
   await button(page, "Start without rules and set up links").click();
 
   await expect(page).toHaveURL(/\/rules\.html$/);

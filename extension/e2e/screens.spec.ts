@@ -536,3 +536,73 @@ test("the popup asks about the current tab and keeps asking", async ({ page }) =
   await expect(question.getByRole("combobox", { name: "Profile" })).toHaveValue("Acme");
   await expect(question.getByRole("button", { name: "Move" })).toBeVisible();
 });
+
+const LIME = "rgb(228, 242, 34)";
+
+for (const [scene, snooze, move] of [
+  ["question-wrong", "plain", 0],
+  ["question-moved", "plain", 1],
+  ["question-open", "lime", 1],
+] as const) {
+  test(`beside the ${scene} card there is one lime button and one Move`, async ({ page }) => {
+    await open(page, scene);
+    const current = page.getByRole("region", { name: "Current tab" });
+    const button = current.getByRole("button", { name: "Snooze" });
+
+    if (snooze === "lime") await expect(button).toHaveCSS("background-color", LIME);
+    else await expect(button).not.toHaveCSS("background-color", LIME);
+    await expect(current.getByRole("button", { name: "Move", exact: true })).toHaveCount(move);
+  });
+}
+
+test("the Move view gives a cut title a line to itself and names no unpicked profile", async ({
+  page,
+}) => {
+  await open(page, "move");
+  const sentence = page.locator("p", { hasText: "closes here" });
+
+  await expect(sentence).toContainText("closes here and opens in the profile you pick.");
+  const [title, rest] = await sentence.locator("span").all();
+  const [whole, cut, after] = await Promise.all(
+    [sentence, title!, rest!].map(async (each) => (await each.boundingBox())!),
+  );
+  expect(after!.y).toBeGreaterThanOrEqual(cut!.y + cut!.height);
+  // The cut title runs to the paragraph's right padding, so nothing is left blank after it.
+  expect(whole!.x + whole!.width - (cut!.x + cut!.width)).toBeCloseTo(8, 0);
+});
+
+test("the focus outline around the Links section stays clear of its words", async ({ page }) => {
+  await open(page, "links-helper");
+  const section = page.locator("[data-links]");
+
+  await expect(section).toBeFocused();
+  const outer = (await section.boundingBox())!;
+  const heading = (await page
+    .getByRole("heading", { name: "Links from other apps" })
+    .boundingBox())!;
+  const scope = (await section.getByText("Only in this profile").boundingBox())!;
+  // A 2px outline drawn inside the edge, and some air.
+  expect(heading.x - outer.x).toBeGreaterThanOrEqual(6);
+  expect(outer.x + outer.width - (scope.x + scope.width)).toBeGreaterThanOrEqual(6);
+});
+
+test("a card's line never wraps a single word onto the next", async ({ page }) => {
+  await open(page, "card-open");
+
+  const lines = await page.locator("section p").evaluate((line) => {
+    // Just too narrow for one line, which is where a lone last word happens.
+    line.style.width = "max-content";
+    line.style.width = `${line.getBoundingClientRect().width - 2}px`;
+    const text = line.firstChild as Text;
+    const topOf = (word: string) => {
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf(word));
+      range.setEnd(text, text.data.indexOf(word) + word.length);
+      return range.getBoundingClientRect().top;
+    };
+    return { first: topOf("You"), beforeLast: topOf("left"), last: topOf("it.") };
+  });
+
+  expect(lines.last).toBeGreaterThan(lines.first);
+  expect(lines.beforeLast).toBe(lines.last);
+});
