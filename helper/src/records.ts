@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { isNewer, merged, type SharedCopy, SharedCopySchema } from "@layby/shared/protocol";
+import { isNewer, type SharedCopy, SharedCopySchema } from "@layby/shared/protocol";
 import * as v from "valibot";
 
 const FolderName = v.pipe(
@@ -128,10 +128,8 @@ export function openRecords(browserFolder: string): Records {
         if (other.id !== id && other.folder === folder) rmSync(fileOf(other.id), { force: true });
       }
     },
-    saveShared(offered) {
-      const mine = shared();
-      const copy = merged(offered, mine);
-      if (!isNewer(copy, mine)) return;
+    saveShared(copy) {
+      if (!isNewer(copy, shared())) return;
       write(join(version, `shared-${copy.changedAt}.json`), copy);
       for (const old of versions()) {
         if (old.copy.changedAt < copy.changedAt) rmSync(join(version, old.file), { force: true });
