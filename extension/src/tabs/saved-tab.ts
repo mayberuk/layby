@@ -96,6 +96,8 @@ export const OpenTabSchema = v.object({
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
   arrival: v.optional(ArrivalSchema),
+  /** The address another app asked for, noted before a redirect while link handling is off. */
+  clicked: v.optional(v.string()),
   waiting: v.optional(
     v.object({
       at: v.number(),

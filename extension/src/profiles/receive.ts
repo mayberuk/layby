@@ -59,7 +59,8 @@ function tabFor(url: string, saved: OpenTab[], live: Map<number, LiveTab>): Open
     const shown = live.get(tab.tabId);
     if (!shown) return 0;
     if (tab.arrival?.asked === url) return 3;
-    if (shown.pendingUrl === url) return 2;
+    // No higher, so that one restored from before a restart can't outrank the tab just opened.
+    if (shown.pendingUrl === url || tab.clicked === url) return 2;
     return tab.url === url || shown.url === url ? 1 : 0;
   }
   return saved

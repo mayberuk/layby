@@ -13,6 +13,7 @@ import { ask } from "../chrome/messages";
 import { saveSettings } from "../chrome/settings";
 import { openStore } from "../chrome/store";
 import { linksFeature } from "../features/links/feature";
+import { arrivingFeature } from "../profiles/receive";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { startBackground } from "./start";
 
@@ -175,6 +176,30 @@ describe("no arrival is saved for", () => {
     expect(await arrivals()).toEqual([]);
   });
 });
+
+test.each(["rule", "move"] as const)(
+  "a profile started for a redirecting link confirms it with link handling off (%s)",
+  async (reason) => {
+    pretend = pretendChrome({ now: NOON, windows: [[{ url: NEW_TAB }]] });
+    pretend.helper.is("here");
+    await saveSettings({ version: 1, installedAt: NOON, shared: newShared(), linksOn: false });
+    await pretend.start(() => startBackground([arrivingFeature]));
+    // The page has redirected before the helper says which address to expect.
+    await pretend.person.fromApp(BIRCH, { leadsTo: CEDAR });
+    const request = { requestId: crypto.randomUUID(), from: crypto.randomUUID(), url: BIRCH, reason };
+    await pretend.helper.say({
+      type: "welcome",
+      protocol: 1,
+      others: [],
+      shared: null,
+      expect: [request],
+    });
+    expect(pretend.helper.received().slice(1)).toEqual([
+      { type: "answer", requestId: request.requestId, result: "done" },
+    ]);
+    expect(await arrivals()).toEqual([]);
+  },
+);
 
 describe("while link handling is off", () => {
   test("no arrival is saved", async () => {
