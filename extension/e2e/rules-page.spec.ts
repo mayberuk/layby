@@ -526,11 +526,11 @@ test("with no helper, turning links on shows the install command and Cancel goes
   await linking(page).click();
   await expect(links.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
   await expect(links.getByText(INSTALL)).toBeVisible();
-  await expect(button(page, "Check now")).toBeVisible();
+  await expect(button(page, "Try again")).toBeVisible();
   await button(page, "Cancel").click();
 
   await expect(linking(page)).not.toBeChecked();
-  await expect(button(page, "Check now")).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
   expect(await linksOn(page)).toBeUndefined();
 });
 
@@ -560,7 +560,7 @@ test("link setup advances to the website access step when the helper answers", a
   const page = await openPane(context, origin, "Links");
   await noHelper(page);
   await linking(page).click();
-  await expect(button(page, "Check now")).toBeVisible();
+  await expect(button(page, "Try again")).toBeVisible();
 
   await page.evaluate(async () => {
     await chrome.storage.session.set({ profiles: { helper: "here", others: [] } });
@@ -570,7 +570,7 @@ test("link setup advances to the website access step when the helper answers", a
   await expect(
     page.getByRole("heading", { name: "Chrome will ask about all your websites" }),
   ).toBeVisible();
-  await expect(button(page, "Check now")).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
   expect(await linksOn(page)).toBeUndefined();
   await button(page, "Turn on without the card").click();
 
@@ -578,7 +578,7 @@ test("link setup advances to the website access step when the helper answers", a
   await expect(button(page, "New link rule")).toBeVisible();
 });
 
-test("the install command checks for the helper every 3 seconds, and on Check now", async ({
+test("the install command checks for the helper every 3 seconds, and on Try again", async ({
   context,
   origin,
 }) => {
@@ -599,7 +599,7 @@ test("the install command checks for the helper every 3 seconds, and on Check no
 
   await page.clock.install();
   await linking(page).click();
-  await expect(button(page, "Check now")).toBeVisible();
+  await expect(button(page, "Try again")).toBeVisible();
   await page.clock.pauseAt(Date.now() + 10_000);
 
   let before = await connects();
@@ -608,11 +608,11 @@ test("the install command checks for the helper every 3 seconds, and on Check no
   await page.clock.runFor(3_000);
   expect(await connects()).toBe(before + 2);
 
-  await button(page, "Check now").click();
+  await button(page, "Try again").click();
   expect(await connects()).toBe(before + 3);
 
   await button(page, "Cancel").click();
-  await expect(button(page, "Check now")).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
   before = await connects();
   await page.clock.runFor(9_000);
   expect(await connects()).toBe(before);
@@ -626,7 +626,7 @@ test("links turn on when the helper answers while an edit is still being saved",
   const page = await openPane(context, origin, "Links");
   await noHelper(page);
   await linking(page).click();
-  await expect(button(page, "Check now")).toBeVisible();
+  await expect(button(page, "Try again")).toBeVisible();
 
   await page.evaluate(() => {
     (globalThis as unknown as Edits).held = true;
@@ -642,7 +642,7 @@ test("links turn on when the helper answers while an edit is still being saved",
     new BroadcastChannel("layby").postMessage("profiles");
   });
   await button(page, "Turn on without the card").click();
-  await expect(button(page, "Check now")).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
   expect(await linksOn(page)).toBeUndefined();
   await page.evaluate(() => {
     const state = globalThis as unknown as Edits;

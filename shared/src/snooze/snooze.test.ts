@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
-import { firstSquare, parseSnooze, sayShortly, sayTime, SQUARES, squares } from "./snooze";
+import {
+  firstSquare,
+  parseSnooze,
+  sayShortly,
+  sayStart,
+  sayTime,
+  SQUARES,
+  squares,
+} from "./snooze";
 
 // The tables below make dates as the file loads, so the zone is set first.
 vi.stubEnv("TZ", "America/New_York");
@@ -189,4 +197,23 @@ test("with times of its own, the grid's rows and first square use them", () => {
 
   expect(rows.map(({ hour }) => hour)).toEqual([7, 13, 19]);
   expect(firstSquare(now, own)).toEqual(new Date(2026, 11, 30, 7));
+});
+
+test("once today has no time left, the grid begins tomorrow", () => {
+  const grid = squares(dec(29, 18));
+
+  expect(grid.filter(({ day }) => day === 0).map(({ at }) => at)).toEqual([
+    dec(30),
+    dec(30, 14),
+    dec(30, 18),
+  ]);
+  expect(grid.some(({ past }) => past)).toBe(false);
+});
+
+test.each([
+  [dec(30, 14, 10), "tomorrow, 2:10 pm"],
+  [jan(4, 14, 10), "Monday, 2:10 pm"],
+  [jan(5, 14, 10), "Tuesday, Jan 5, 2:10 pm"],
+])("a first week ending %s is said as %s", (at, said) => {
+  expect(sayStart(at, tuesday)).toBe(said);
 });

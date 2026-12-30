@@ -76,7 +76,11 @@ export function SnoozePane(props: {
               <Fragment key={row}>
                 <span>{clock(hour)}</span>
                 {grid.slice(row * SQUARES.days, (row + 1) * SQUARES.days).map((square) => (
-                  <i key={square.day} data-first={square.at.getTime() === first ? "" : undefined} />
+                  <i
+                    key={square.day}
+                    data-first={square.at.getTime() === first ? "" : undefined}
+                    data-past={square.past ? "" : undefined}
+                  />
                 ))}
               </Fragment>
             ))}

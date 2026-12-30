@@ -4,7 +4,7 @@ export const SQUARES = { days: 7 } as const;
 export type SnoozeTimes = { morning: number; afternoon: number; evening: number; tonight: number };
 export const SNOOZE_TIMES: SnoozeTimes = { morning: 9, afternoon: 14, evening: 18, tonight: 20 };
 
-/** `day` counts from today. */
+/** `day` counts from the grid's first day. */
 export type Square = { day: number; hour: number; at: Date; past: boolean };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -85,11 +85,13 @@ export function parseSnooze(text: string, now: Date, times = SNOOZE_TIMES): Date
   return at > now ? at : null;
 }
 
-/** A row for morning, afternoon and evening, each seven days from today. */
+/** A row for morning, afternoon and evening, each seven days from the first with a time to come. */
 export function squares(now: Date, times = SNOOZE_TIMES): Square[] {
-  return [times.morning, times.afternoon, times.evening].flatMap((hour) =>
+  const hours = [times.morning, times.afternoon, times.evening];
+  const first = hours.some((hour) => on(now, 0, hour) > now) ? 0 : 1;
+  return hours.flatMap((hour) =>
     Array.from({ length: SQUARES.days }, (_, day) => {
-      const at = on(now, day, hour);
+      const at = on(now, first + day, hour);
       return { day, hour, at, past: at <= now };
     }),
   );
@@ -125,6 +127,12 @@ export function sayTime(at: Date, now: Date): string {
             ? `next ${weekday}`
             : `${at.getDate()} ${MONTHS[at.getMonth()]}`;
   return `${day}, ${clockTime(at)}`;
+}
+
+/** A week from now is today's weekday, which would read as today, so it gets its date. */
+export function sayStart(at: Date, now: Date): string {
+  const date = `${MONTHS[at.getMonth()]!.slice(0, 3)} ${at.getDate()}`;
+  return sayTime(at, now).replace(/^next (\w+), /, `$1, ${date}, `);
 }
 
 /** The short form of `sayTime`, for a row in a list. */

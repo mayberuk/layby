@@ -109,7 +109,7 @@ test(
     await expect(explanation(page)).toHaveCount(0);
 
     installHelper();
-    await button(page, "Check now").press("Enter");
+    await button(page, "Try again").press("Enter");
     await expect(explanation(page)).toBeFocused();
     await expect(explanation(page)).toContainText("Read and change all your data on all websites");
     await expect(linking(page)).not.toBeChecked();
@@ -143,8 +143,8 @@ test("Cancel leaves links off, and links can go on without the card", async ({
   installHelper();
   await linking(page).press("Enter");
   // The page may have asked the helper before it was installed.
-  await expect(button(page, "Check now").or(explanation(page))).toBeVisible();
-  if (await button(page, "Check now").isVisible()) await button(page, "Check now").press("Enter");
+  await expect(button(page, "Try again").or(explanation(page))).toBeVisible();
+  if (await button(page, "Try again").isVisible()) await button(page, "Try again").press("Enter");
 
   await button(page, "Cancel").press("Enter");
   await expect(linking(page)).not.toBeChecked();
@@ -199,8 +199,8 @@ test("once Chrome grants access, links go on and aren't explained again", async 
   await grantNext(page);
   await linking(page).press("Enter");
   // The page may have asked the helper before it was installed.
-  await expect(button(page, "Check now").or(explanation(page))).toBeVisible();
-  if (await button(page, "Check now").isVisible()) await button(page, "Check now").press("Enter");
+  await expect(button(page, "Try again").or(explanation(page))).toBeVisible();
+  if (await button(page, "Try again").isVisible()) await button(page, "Try again").press("Enter");
 
   await button(page, "Continue to Chrome’s question").press("Enter");
   await expect(linking(page)).toBeChecked();

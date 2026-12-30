@@ -245,7 +245,8 @@ describe("sharing while some profiles still use version 1", () => {
 
       const next = arriving(copy(theirs), mine, "home", 1000);
 
-      expect(next?.isJoined).toBe(join);
+      expect(next?.isJoined).toBe(true);
+      expect(next!.shared.changedAt).toBeGreaterThan(200);
       expect(next?.shared).toMatchObject({ ...choices, closeAfter: null });
       expect(sites(next?.shared)).toEqual(
         join ? ["acme.example", "home.example"] : ["acme.example"],
@@ -271,10 +272,24 @@ describe("sharing while some profiles still use version 1", () => {
     };
     send("acme");
 
-    for (const name of order) open(name);
+    // The first one opens again, to get what the second sent back.
+    for (const name of [...order, order[0]!]) open(name);
 
     expect(has.home).toMatchObject(choices);
     expect(has.acme).toMatchObject(choices);
+  });
+
+  test("a version 1 edit leaves open profiles with the same choices", () => {
+    const { has, send } = network({
+      home: value({ ...choices, members: ["home", "acme", "old"] }),
+      acme: value({ ...choices, members: ["home", "acme", "old"] }),
+      old: value({ changedAt: 200, members: ["home", "acme", "old"] }),
+    });
+
+    send("old");
+
+    expect(has.home).toMatchObject(choices);
+    expect(has.acme).toEqual(has.home);
   });
 
   test("an explicit reset reaches other profiles even if another field is absent", () => {

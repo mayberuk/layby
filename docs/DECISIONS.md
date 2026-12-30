@@ -92,6 +92,7 @@ What was chosen, why, and what was turned down. The product design was worked ou
 | --- | --- | --- | --- |
 | Each feature is one round that runs after the comparison and changes only what differs. They're listed in `features/index.ts` | A stopped background, a missed event or a refused drag is put right by the next run | Reacting to each event with its own code, which needs more code to repair half-done work | Suggested |
 | Each profile keeps its own copy of the shared rules, and the later change wins as a whole | Every profile works with the helper stopped. The price is that two profiles edited while apart keep only the later set | | Suggested |
+| A profile that gets a copy without one of the later choices keeps its own and sends the result on as a new change | Version 1 drops them when it saves, and profiles could end up disagreeing for good | Having the helper merge copies as well, which could still lose a choice | Suggested |
 | A profile's first meeting with the shared rules keeps both sets | Rules made before sharing aren't lost | Keeping only the later set | Suggested |
 | Profiles are listed under Chrome's own names, which the helper reads | Nothing to type, and no new permission | Asking the person to type a name | Suggested |
 | One command installs the helper, with no id to copy | The manifest's `key` gives Layby the same id on every computer | Copying the id from `chrome://extensions` | Suggested |

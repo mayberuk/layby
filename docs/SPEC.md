@@ -110,7 +110,7 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first. **(new)** **Start closing now**, on Settings' Closing pane, ends that week early in that profile.
-  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it, including "Same address as another tab" for an overdue duplicate. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer.
+  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it, including "Same address as another tab" for an overdue duplicate. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer. A start a week off falls on today's weekday, so it comes with its date: "Tuesday, Jan 5, 2:10 pm".
 - **(new)** Closing unused tabs can be switched off on that pane, the same in every profile. Usual time limits stop applying, dormant tabs wake, and the two times are hidden but kept. **Close duplicates** has a switch of its own.
 - Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as Settings, which also never go dormant.
 - **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
@@ -191,7 +191,7 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 | `5:10pm` | Today, or tomorrow if that time has passed |
 | `fri 2` | Friday at 2 pm. Hours before 7 with no am or pm mean the afternoon |
 
-- The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am.
+- The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am. **(new)** Times already past are left blank, and once today has none left, the grid begins tomorrow.
 - **(new)** Settings' Snooze pane changes those three times, and the time "tonight" means, the same in every profile. The grid, the typed words and the table above then use the new times.
 - A time that can't be read does nothing and shows examples.
 - When the time comes, the tab opens **in the background**, **(new)** at the end of its old window. The toolbar icon gets a small dot, which goes when you open the popup, and the tab is listed under "Just back". You stay on the tab you're using.
@@ -289,7 +289,7 @@ Rules, groups, tab order, time limits, snooze times, the closing switches, where
 
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
-- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. The switches for closing unused and duplicate tabs, the link destination and the snooze times are the exception. A profile still on version 1 drops them when it saves, so a copy without one never takes it away from a copy that has it, and that profile gets them back once it's updated.
+- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. A profile still on version 1 drops the closing switches, the link destination and the snooze times when it saves. An updated profile that has them keeps them and sends them on again.
 - **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
 - Another profile is listed under the name its browser has for it. If the helper can't read the name, it keeps the saved name or uses "Unnamed profile" on the first connection. A new name shows when that profile next connects.
 - Chrome, Chrome Beta, Chromium and Helium each share rules and list profiles within their own browser. A profile can find and reopen a closed profile in the same browser even when both use a helper installed for a different browser.

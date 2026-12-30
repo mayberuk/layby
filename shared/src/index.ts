@@ -40,6 +40,7 @@ export {
   firstSquare,
   parseSnooze,
   sayShortly,
+  sayStart,
   sayTime,
   SNOOZE_TIMES,
   SQUARES,

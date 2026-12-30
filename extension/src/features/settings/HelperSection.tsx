@@ -1,16 +1,12 @@
 import { Check, CircleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Button } from "../../ui/Button";
+import { CommandBox } from "../../ui/CommandBox";
 import { Ok, Row, Rows, Scope } from "../../ui/Rows";
 import { Section } from "../../ui/Section";
 import { type Health, shortVersion } from "./helper-health";
-import css from "./Settings.module.css";
 
 export const INSTALL =
   "curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh";
 export const CHECK = "~/.layby/layby-helper check";
-// With no helper the answer comes back too fast for "Looking" to be seen or read out.
-const LOOKING_FOR = 500;
 
 function fixFor(health: "missing" | "old" | "silent", have: string, needs: string) {
   switch (health) {
@@ -48,16 +44,8 @@ export function HelperSection(props: {
   onRetry: () => void;
 }) {
   const { health } = props;
-  const [copied, setCopied] = useState("Copy");
-  const [isLooking, setLooking] = useState(false);
   const have = shortVersion(props.helperVersion);
   const needs = shortVersion(props.laybyVersion);
-
-  useEffect(() => {
-    if (!isLooking) return;
-    const timer = setTimeout(() => setLooking(false), LOOKING_FOR);
-    return () => clearTimeout(timer);
-  }, [isLooking]);
 
   if (health === "working")
     return (
@@ -82,37 +70,14 @@ export function HelperSection(props: {
       title="Helper"
       action={<Ok icon={<CircleAlert size={16} aria-hidden="true" />}>{fix.status}</Ok>}
     >
-      <div className={css.fix} data-helper={health}>
-        <b>{fix.title}</b>
-        <p>{fix.text}</p>
-        <div className={css.command}>
-          <code>{fix.command}</code>
-          <Button
-            main
-            onClick={() =>
-              void navigator.clipboard.writeText(fix.command).then(
-                () => setCopied("Copied"),
-                () => setCopied("Couldn’t copy"),
-              )
-            }
-          >
-            <span aria-live="polite">{copied}</span>
-          </Button>
-        </div>
-        <div className={css.after}>
-          <small>{fix.after}</small>
-          {/* Not disabled while it looks, which would drop the focus. */}
-          <Button
-            onClick={() => {
-              if (isLooking) return;
-              setLooking(true);
-              props.onRetry();
-            }}
-          >
-            {isLooking ? "Looking…" : "Try again"}
-          </Button>
-        </div>
-      </div>
+      <CommandBox
+        data-helper={health}
+        title={fix.title}
+        text={fix.text}
+        command={fix.command}
+        after={fix.after}
+        onRetry={props.onRetry}
+      />
     </Section>
   );
 }

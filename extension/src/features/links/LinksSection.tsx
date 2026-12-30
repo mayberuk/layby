@@ -1,9 +1,9 @@
-import { Copy } from "lucide-react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { askPageAccess } from "../../chrome/access";
 import { ask } from "../../chrome/messages";
 import type { HelperState } from "../../chrome/session";
 import { Button } from "../../ui/Button";
+import { CommandBox } from "../../ui/CommandBox";
 import { Row, Rows, Scope, THIS_PROFILE } from "../../ui/Rows";
 import { Section } from "../../ui/Section";
 import { Switch } from "../../ui/Switch";
@@ -30,7 +30,6 @@ export function LinksSection(props: {
 }) {
   const { linksOn, helper, setup, onSetup } = props;
   const isTurningOn = setup === "turn-on";
-  const [copied, setCopied] = useState("Copy");
   const access = usePageAccess();
   const section = useRef<HTMLDivElement>(null);
   const explanation = useRef<HTMLDivElement>(null);
@@ -95,7 +94,6 @@ export function LinksSection(props: {
 
   function turnOn() {
     isSent.current = false;
-    setCopied("Copy");
     onSetup("turn-on");
   }
 
@@ -115,13 +113,6 @@ export function LinksSection(props: {
 
   function cancel() {
     onSetup(null);
-  }
-
-  function copy() {
-    navigator.clipboard.writeText(props.install).then(
-      () => setCopied("Copied"),
-      () => setCopied("Couldn’t copy"),
-    );
   }
 
   return (
@@ -147,21 +138,15 @@ export function LinksSection(props: {
           {linksOn && props.children}
         </Rows>
         {step === "helper" && (
-          <div className={css.box}>
-            <h3 className={css.boxTitle}>First, install the helper</h3>
-            <span>Paste this in Terminal.</span>
-            <div className={css.row}>
-              <code className={css.command}>{props.install}</code>
-              <Button icon={<Copy size={16} aria-hidden="true" />} onClick={copy}>
-                <span aria-live="polite">{copied}</span>
-              </Button>
-            </div>
-            <div className={css.row}>
-              <Button main onClick={connect}>
-                Check now
-              </Button>
+          <div className={css.install}>
+            <CommandBox
+              title="First, install the helper"
+              command={props.install}
+              after="Paste this in Terminal. Layby connects by itself when it’s done."
+              onRetry={connect}
+            >
               <Button onClick={() => press(cancel)}>Cancel</Button>
-            </div>
+            </CommandBox>
           </div>
         )}
         {step === "lost" && (

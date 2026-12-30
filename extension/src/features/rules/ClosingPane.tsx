@@ -1,4 +1,4 @@
-import { LIMITS, sayTime, type Shared } from "@layby/shared";
+import { LIMITS, sayStart, type Shared } from "@layby/shared";
 import { Check } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { askPageAccess } from "../../chrome/access";
@@ -45,9 +45,7 @@ export function ClosingPane(props: {
   const own = shared.rules.filter(
     (rule) => rule.when !== "link" && rule.then.close !== undefined,
   ).length;
-  // A week from now is the same weekday, which needs no "next" here.
-  const starts =
-    waiting && sayTime(new Date(waiting.starts), new Date(props.now)).replace(/^next /, "");
+  const starts = waiting && sayStart(new Date(waiting.starts), new Date(props.now));
   const explanation = useRef<HTMLDivElement>(null);
   const isExplaining = props.isExplaining && access === false;
 
