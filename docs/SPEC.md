@@ -307,7 +307,7 @@ Rules, groups, tab order, time limits, snooze times, the closing switches, where
 - The install and update command is `curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh`. If one browser registration fails, the installer restores the registrations it already changed.
 - `~/.layby/layby-helper check` shows the registered program and version, which profiles are connected, and how to fix a registration or profile lookup that failed.
 - A successful install closes running helpers. Helpers that support the replacement notice tell Layby to reconnect within seconds. Other drops use the normal reconnect delay.
-- The helper tells older open profiles when another profile has loaded a newer Layby, so they can reload the extension.
+- Each profile reloads when it detects changes to its own extension files. See [Updating](#updating).
 - **Try again** reads "Looking…" for at least half a second.
 
 A connection that worked and then dropped is also tried again after a minute.
