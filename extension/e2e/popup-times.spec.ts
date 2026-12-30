@@ -163,7 +163,10 @@ test("a pressed square snoozes, and choosing the row opens the tab again", async
 
   await row(popup, "Cedar report").click();
 
-  await expect(message(popup)).toHaveText("Cedar report is open again.Undo");
+  // The search can say nothing matches for a moment, while the tab moves between its lists.
+  await expect(message(popup).filter({ hasText: "open again" })).toHaveText(
+    "Cedar report is open again.Undo",
+  );
   await expect.poll(() => tabsAt(popup, front)).toBe(1);
 });
 
