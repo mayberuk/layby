@@ -85,10 +85,13 @@ async function always(keeper: Keeper, tab: OpenTab, question: Question): Promise
 }
 
 async function openCopy(keeper: Keeper, tab: OpenTab, url: string): Promise<Answer> {
-  const tabId = await openInFront(url);
+  await keeper.store.write({ put: [{ ...tab, askedForCopy: true, openingCopy: true }] });
+  const tabId = await openInFront(url, tab);
   const { saved } = await keeper.sync();
   const put = saved.flatMap((each) => {
-    if (each.key === tab.key) return [{ ...withoutQuestion(each), askedForCopy: true }];
+    if (each.key === tab.key) {
+      return [{ ...withoutQuestion(each), askedForCopy: true, openingCopy: undefined }];
+    }
     return each.tabId === tabId ? [{ ...each, askedForCopy: true, fromApp: true }] : [];
   });
   await keeper.store.write({ put });

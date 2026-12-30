@@ -318,8 +318,24 @@ export function follow(seen: Seen): {
     return first;
   }
 
+  // The worker can stop after Chrome opens a requested copy and before its record is saved.
+  const copyRequests = saved.filter((tab) => tab.openingCopy);
+  const copies = new Set<number>();
+  for (const tab of live) {
+    if (copyRequests.length === 0) break;
+    if (pairs.has(tab)) continue;
+    const opener = latestById.get(tab.opener ?? -1);
+    const request = copyRequests.findIndex(
+      (source) => source.key === opener?.key || (opener === undefined && source.url === tab.url),
+    );
+    if (request < 0) continue;
+    copyRequests.splice(request, 1);
+    copies.add(tab.tabId);
+  }
+
   for (const [tab, record] of pairs) {
     const latest = { ...latestById.get(tab.tabId)!, ...moves?.marksFor(tab, record) };
+    if (latest.openingCopy) latest.openingCopy = undefined;
     latestById.set(tab.tabId, latest);
     if (!isSame(record, latest)) put.push(latest);
   }
@@ -331,6 +347,10 @@ export function follow(seen: Seen): {
     const latest = back
       ? asOpen(back, tab, true, seen)
       : asNew(tab, opener, isDormant(tab.group), seen);
+    if (copies.has(tab.tabId)) {
+      latest.askedForCopy = true;
+      latest.fromApp = true;
+    }
     latestById.set(tab.tabId, latest);
     added.push(latest);
   }

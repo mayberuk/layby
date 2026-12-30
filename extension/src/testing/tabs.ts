@@ -67,6 +67,7 @@ type Query = {
   url?: string | string[];
 };
 type Creating = {
+  openerTabId?: number;
   url?: string;
   active?: boolean;
   index?: number;
@@ -333,7 +334,7 @@ export function createTabs(
     Object.assign(tab, { pendingUrl: url, status: "loading", pinned: where.pinned ?? false });
     insert(window, tab, where.index);
     // A link's tab is in its opener's group from the start.
-    tab.openerTabId = where.opener?.id ?? where.from;
+    tab.openerTabId = where.opener?.id ?? where.from ?? where.openerTabId;
     tab.groupId = where.opener?.groupId ?? groupHere(window, tab);
     const active = where.active ?? true;
     onCreated.emit({ ...describe(tab), active });
@@ -821,7 +822,7 @@ export function createTabs(
           load(tab, RELOAD, tab.url, tab.title);
         }),
       create(where: Creating) {
-        const known = ["url", "active", "index", "windowId", "pinned"];
+        const known = ["url", "active", "index", "windowId", "pinned", "openerTabId"];
         onlyOptions("chrome.tabs.create", where, known);
         return editing("tabs.create", () => describe(open(where)));
       },

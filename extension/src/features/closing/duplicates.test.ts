@@ -110,6 +110,28 @@ test("Open another copy keeps both copies through their idle deadlines", async (
   expect(copies()).toHaveLength(2);
 });
 
+test("an intentional copy stays protected if the worker stops just after opening it", async () => {
+  await begin(undefined, { linksOn: true });
+  await pretend.tick(MINUTE);
+  await pretend.person.fromApp(ADDRESS);
+  const [original] = copies();
+  if (!original) throw new Error("No original tab.");
+  pretend.stopAt("tabs.create", "after");
+  await expect(pretend.answerCard(original.tabId, "another-copy")).rejects.toThrow(
+    "message channel closed",
+  );
+  expect(copies()).toHaveLength(2);
+
+  await start();
+  const copy = copies().find(({ tabId }) => tabId !== original.tabId)!;
+  expect((await open()).find(({ tabId }) => tabId === copy.tabId)?.askedForCopy).toBe(true);
+  await pretend.person.close(original.tabId);
+  await pretend.person.open(ADDRESS, { active: true });
+  await pretend.person.go(pretend.tabs().find(({ url }) => url === FRONT)!.tabId);
+  await pretend.tick(2 * HOUR);
+  expect(copies().some(({ tabId }) => tabId === copy.tabId)).toBe(true);
+});
+
 test("a failed save leaves the duplicate open, and a retry closes it", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   await begin();

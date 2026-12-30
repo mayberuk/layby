@@ -104,6 +104,7 @@ export const OpenTabSchema = v.object({
     }),
   ),
   question: v.optional(QuestionSchema),
+  openingCopy: v.optional(v.literal(true)),
   /** Another profile was asked to open it. */
   sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });

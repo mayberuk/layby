@@ -26,7 +26,9 @@ export function duplicateKeys(
 ): Set<string> {
   if (settings.shared.closesDuplicates === false) return new Set();
   const stable = new Map(
-    live.filter((tab) => tab.url && !tab.pendingUrl).map((tab) => [tab.tabId, tab.url]),
+    live
+      .filter(({ url, pendingUrl }) => url && (pendingUrl ?? url) === url)
+      .map(({ tabId, url }) => [tabId, url]),
   );
   const copies = saved.filter(
     (tab) => !tab.askedForCopy && !tab.sending && stable.get(tab.tabId) === tab.url,

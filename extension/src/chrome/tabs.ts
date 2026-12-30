@@ -87,14 +87,24 @@ export async function openTab(where: {
   return id;
 }
 
-/** As the current tab of the window used last, which comes to the front. */
-export async function openInFront(url: string): Promise<number> {
+/** Opens as the current tab in the opener’s window, or the window used last. */
+export async function openInFront(
+  url: string,
+  opener?: Pick<LiveTab, "tabId" | "windowId">,
+): Promise<number> {
   // Rejects when the profile has no normal window.
-  const window = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
-  if (window?.id === undefined) return openWindow(url, true);
-  const { id } = await chrome.tabs.create({ url, windowId: window.id, active: true });
+  const windowId =
+    opener?.windowId ??
+    (await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null))?.id;
+  if (windowId === undefined) return openWindow(url, true);
+  const { id } = await chrome.tabs.create({
+    url,
+    windowId,
+    active: true,
+    openerTabId: opener?.tabId,
+  });
   if (id === undefined) throw new Error("Chrome gave the new tab no id");
-  await chrome.windows.update(window.id, { focused: true });
+  await chrome.windows.update(windowId, { focused: true });
   return id;
 }
 
