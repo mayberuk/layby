@@ -14,7 +14,7 @@ curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh
 
 The script checks the download and installs the helper at `~/.layby/layby-helper`. It registers the helper for Helium, Chrome, Chrome Beta and Chromium where it finds their data folders. If a registration fails, the earlier registrations are restored. Your saved profiles and rules stay in those folders.
 
-Load the Layby extension from its separate zip in each profile. Unzip it, open `chrome://extensions`, turn on Developer mode, then choose **Load unpacked** and select the extracted folder.
+Load the Layby extension in each profile as [Install](../README.md#install) says.
 
 A successful update closes the browser's running helpers. Helpers from this release send a replacement notice so Layby can reconnect within seconds. Version 1 helpers close their connection.
 
