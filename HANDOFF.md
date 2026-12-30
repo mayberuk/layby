@@ -55,7 +55,7 @@ Flow tests run the real background code on the pretend Chrome. The Chromium test
 
 Two sets of tests run two profiles with the real helper, in Chromium on Linux. In [one](extension/e2e/profiles.spec.ts), the profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. In [the other](extension/e2e/links-profiles.spec.ts), a link with a rule opens once in the other profile, also when that one has no window, and stays when links are off. Others cover [Move](extension/e2e/move.spec.ts), [the card and already-open links](extension/e2e/questions.spec.ts), and, on the build as installed with no website access, [sharing, a link rule, Move and a waiting overdue tab](extension/e2e/without-access.spec.ts). GitHub's Mac job tests the helper, not the extension. Search across profiles has a browser test with a stand-in helper, and the self-reload one with real replaced files.
 
-The upgrade from version 1 was tried once by hand, on Linux in Chromium and Helium. Rules, link rules, closed tabs and snoozed tabs were kept, both profiles showed their own names, search found a tab in the other one and `layby-helper check` found nothing wrong. Not tried: macOS, and installing from a published release.
+The upgrade from version 1 was tried once by hand, on Linux in Chromium and Helium. Rules, link rules, closed tabs and snoozed tabs were kept, both profiles showed their own names, search found a tab in the other one and `layby-helper check` found nothing wrong. After version 2.0.0 was released on 30 December, its install command and extension zip were checked from GitHub on Linux and on GitHub's Apple silicon and Intel Macs. Not tried: the upgrade on macOS.
 
 ### What wasn't tested
 
