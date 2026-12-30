@@ -194,7 +194,10 @@ test(
     await popup.getByRole("button", { name: /^Closed tabs/ }).click();
     const duplicate = popup.getByRole("button", { name: /Same address as another tab.*Undo/ });
     await duplicate.click();
-    await expect.poll(() => context.pages().filter((page) => page.url() === ACME)).toHaveLength(2);
+    // Chrome is asked, because a tab the extension opens loads before the made-up site can answer.
+    await expect
+      .poll(() => panel.evaluate(async (url) => (await chrome.tabs.query({ url })).length, ACME))
+      .toBe(2);
     expect(newer.isClosed()).toBe(false);
   },
 );

@@ -1233,7 +1233,10 @@ test.describe("from the popup", () => {
       .toEqual([far, "Far behind"]);
   });
 
-  test("while the tabs are read only the search box shows", async ({ context, origin }) => {
+  test("while the tabs are read only the search box and the gear show", async ({
+    context,
+    origin,
+  }) => {
     const holder = await openPopup(context, origin);
     await holdReads(holder);
     const popup = await context.newPage();
@@ -1241,7 +1244,8 @@ test.describe("from the popup", () => {
 
     await expect(search(popup)).toBeVisible();
     await expect(openRows(popup)).toHaveCount(0);
-    await expect(popup.getByRole("button")).toHaveCount(0);
+    await expect(popup.getByRole("button")).toHaveCount(1);
+    await expect(popup.getByRole("button", { name: "Settings" })).toBeVisible();
     await expect(popup.getByRole("alert")).toHaveCount(0);
     await release(holder);
     await expect(popup.getByRole("button", { name: /Closed tabs/ })).toBeVisible();

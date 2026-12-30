@@ -105,7 +105,7 @@ const test = base.extend<{ profiles: Profiles }>({
         removeHelper() {
           execFileSync(helper, ["uninstall", "--browser-folder", folder]);
           // Only the start script puts these words together, with this test's own folder.
-          execFileSync("pkill", ["-f", `connect ${folder}`]);
+          execFileSync("pkill", ["-f", `connect(-v2)? ${folder}`]);
         },
       });
     } finally {
