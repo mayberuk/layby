@@ -36,6 +36,14 @@ const NOTHING_TO_FIND = ["", "about:blank", "chrome://newtab/", "chrome://new-ta
 type Placed = { windowId: number; index: number };
 const byPlace = (a: Placed, b: Placed) => a.windowId - b.windowId || a.index - b.index;
 
+// A restored window has new ids, but Chrome keeps the tabs in the same places and groups.
+const matchesRestoredPlace = (record: SavedTab, tab: LiveTab) =>
+  record.windowId !== tab.windowId &&
+  record.index === tab.index &&
+  record.pinned === tab.pinned &&
+  record.group?.title === tab.group?.title &&
+  record.group?.color === tab.group?.color;
+
 function pairUp({ saved, live, restored, newSession }: Seen): Map<LiveTab, OpenTab> {
   const pairs = new Map<LiveTab, OpenTab>();
   const records = new Set(saved.toSorted(byPlace));
@@ -84,8 +92,14 @@ function putInOf(record: SavedTab, { group }: LiveTab, newSession: boolean): str
 }
 
 /** The Dormant group a tab is still in since Layby put it there. */
-function parkedInOf(record: SavedTab, { group }: LiveTab, seen: Seen): number | undefined {
+function parkedInOf(
+  record: SavedTab,
+  tab: LiveTab,
+  isBack: boolean,
+  seen: Seen,
+): number | undefined {
   const { parkedIn } = record;
+  const { group } = tab;
   if (parkedIn === undefined || !group) return undefined;
   // Chrome makes a group before it's given a name, and a stop can come between the two.
   const isUnnamed = group.title === "" && !record.dormant;
@@ -96,6 +110,8 @@ function parkedInOf(record: SavedTab, { group }: LiveTab, seen: Seen): number | 
   // Chrome gives the groups it restores other ids, so their names have to do.
   if (seen.newSession) isSame = isLike;
   else if (record.state !== "open") isSame ||= isLike;
+  else if (isBack && seen.restored.has(tab.tabId) && matchesRestoredPlace(record, tab))
+    isSame = true;
   else if (parkedIn === "new") {
     // One that was there before is the person's, unless the tab never left it.
     const isKnown = seen.saved.some((tab) => tab.group?.id === group.id);
@@ -147,7 +163,7 @@ function asOpen(record: SavedTab, tab: LiveTab, isBack: boolean, seen: Seen): Op
   };
   const putIn = putInOf(record, tab, newSession);
   if (latest.putIn !== putIn) latest.putIn = putIn;
-  const parkedIn = parkedInOf(record, tab, seen);
+  const parkedIn = parkedInOf(record, tab, isBack, seen);
   if (latest.parkedIn !== parkedIn) latest.parkedIn = parkedIn;
   // Parsing drops the fields of the state it was in.
   const opened: OpenTab = record.state === "open" ? latest : v.parse(OpenTabSchema, latest);
@@ -287,12 +303,19 @@ export function follow(seen: Seen): {
   const waiting = new Set<SavedTab>([...missing, ...away]);
 
   function takeBack(tab: LiveTab): SavedTab | undefined {
-    const mayBeAny = newSession || restored.has(tab.tabId);
+    const wasRestored = restored.has(tab.tabId);
+    const mayBeAny = newSession || wasRestored;
+    let first: SavedTab | undefined;
     for (const record of waiting) {
       if (record.url !== tab.url || !(mayBeAny || isReopening(record))) continue;
-      waiting.delete(record);
-      return record;
+      first ??= record;
+      if (!wasRestored) break;
+      if (!matchesRestoredPlace(record, tab)) continue;
+      first = record;
+      break;
     }
+    if (first) waiting.delete(first);
+    return first;
   }
 
   for (const [tab, record] of pairs) {

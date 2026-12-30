@@ -343,7 +343,7 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 - **(new)** Only a group that Layby recorded making is its Dormant group. A grey group of yours with that name keeps its name, gets no tabs and loses none. When you've dragged tabs into Layby's group and the last one it put there leaves, the group is yours.
 - They still close on the "Any other tab" limit.
 - Both times are set on the "Any other tab" line of the Rules page. Either can be "never", and closing always comes later than dormant.
-- **(new)** Each window has its own Dormant group.
+- **(new)** Each window has its own Dormant group. When Chrome restores the last closed window, Layby still wakes the tabs it put in that group when you click them.
 
 **Done when**
 - A tab that any tab rule matches never becomes dormant.

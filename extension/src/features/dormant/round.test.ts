@@ -271,6 +271,30 @@ describe("a dormant tab", () => {
     expect([await marksOf(BIRCH), await marksOf(CEDAR)]).toEqual([awake, awake]);
   });
 
+  test.each([false, true])(
+    "still wakes after restoring the last window (background stopped: %s)",
+    async (stop) => {
+      await begin([ACME, { url: ELM, group: { title: "Dormant 2", color: "grey" } }, BIRCH, CEDAR]);
+      await pretend.tick(12 * HOUR);
+      const before = await recordOf(BIRCH);
+      const window = pretend.tabs()[0]!.windowId;
+      await pretend.person.closeWindow(window);
+      expect(pretend.tabs()).toEqual([]);
+      if (stop) {
+        pretend.stop();
+        await start();
+      }
+      await pretend.person.reopenLast();
+      const restored = await recordOf(BIRCH);
+      expect(restored.windowId).not.toBe(window);
+      expect(restored.group?.id).not.toBe(before.group?.id);
+      expect(restored.parkedIn).toBe(restored.group?.id);
+      await pretend.person.go(idOf(BIRCH));
+      await pretend.person.go(idOf(ELM));
+      expect(bars()).toEqual([[ACME, `Dormant 2: ${ELM}`, BIRCH, `Dormant 1: ${CEDAR}`]]);
+    },
+  );
+
   test("is still in the group after Chrome restarts, and still wakes", async () => {
     await beginDormant(BIRCH, CEDAR);
     pretend.quit();

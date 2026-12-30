@@ -939,6 +939,25 @@ describe("Layby's Dormant group", () => {
     expect(put[0]?.parkedIn).toBe(parkedIn);
   });
 
+  test("follows the original Dormant group when a restored window has two copies of a page", () => {
+    const theirs = { ...DORMANT, id: 10 };
+    const restored = new Set([50, 51]);
+    const saved = [
+      openTab("parked", 1, { ...isIn, index: 1 }),
+      openTab("theirs", 2, { group: theirs, movedByHand: true }),
+    ];
+    const live = [
+      liveTab(50, { windowId: 2, group: { ...theirs, id: 60 } }),
+      liveTab(51, { windowId: 2, index: 1, ...like(61) }),
+    ];
+    const { put } = compare({ saved, live, restored });
+    expect(put).toMatchObject([
+      { key: "theirs", movedByHand: true },
+      { key: "parked", parkedIn: 61, dormant: true, movedByHand: false },
+    ]);
+    expect(put[0]?.parkedIn).toBeUndefined();
+  });
+
   test.each([
     ["the group of that name", "Dormant 2", 60],
     ["no group of another name", "Dormant", undefined],
