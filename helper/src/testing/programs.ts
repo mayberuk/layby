@@ -24,7 +24,9 @@ export function buildPrograms() {
 }
 
 export function start(browser: string, folder: string, origin: string) {
-  const child = spawn(browser, [folder, origin]);
+  const child = spawn(browser, [folder, origin], {
+    env: { ...process.env, HOME: folder, XDG_CONFIG_HOME: folder, HELIUM_CONFIG_HOME: folder },
+  });
   const messages: FromHelper[] = [];
   const joinParts = createJoiner();
   let bytesRead = 0;
@@ -66,6 +68,7 @@ export function start(browser: string, folder: string, origin: string) {
 
   return {
     messages,
+    exited: () => exit,
     async silentExit() {
       if (bytesRead) throw new Error("unexpected output");
       return Promise.race([exit, once(child.stdout, "data").then(() => "unexpected output")]);

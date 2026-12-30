@@ -1,10 +1,11 @@
 import { applyEdit, type Edit } from "@layby/shared";
 import { now } from "../chrome/clock";
-import { loadSettings } from "../chrome/settings";
+import { loadSettings, saveSettings } from "../chrome/settings";
 import { goToTab, placeTab, setPinned } from "../chrome/tabs";
 import type { Feature } from "./feature";
 import type { Keeper } from "./keeper";
 import type { Answer, Ask } from "./messages";
+import type { RestoredPrefs } from "./saved-tab";
 import { saveShared } from "./shared";
 import { answering, dropUndo, reopen, undo, undoFor } from "./undo";
 
@@ -57,14 +58,24 @@ async function keep({ store }: Keeper, key: string, kept: boolean): Promise<Answ
   return done;
 }
 
-async function edit(keeper: Keeper, change: Edit): Promise<Answer> {
+async function edit(keeper: Keeper, change: Edit, prefs?: RestoredPrefs): Promise<Answer> {
   const at = now();
-  const { shared } = await loadSettings(at);
+  const { shared, ask, findable } = await loadSettings(at);
   const next = applyEdit(shared, change, at);
-  if (next === shared) return done;
-  const saved = { ...undoFor([], at), shared };
-  await saveShared(keeper, next, saved, at);
+  const changed = next !== shared;
+  if (!changed && !prefs) return done;
+  const saved = {
+    ...undoFor([], at),
+    ...(changed && { shared }),
+    ...(prefs && { prefs: { ask: ask ?? "card", findable: findable ?? true } }),
+  };
+  await saveShared(keeper, changed ? next : null, saved, at, prefs);
   return { ok: true, undo: saved.id };
+}
+
+async function prefer(prefs: Extract<Ask, { do: "prefer" }>["prefs"]): Promise<Answer> {
+  await saveSettings({ ...(await loadSettings(now())), ...prefs });
+  return done;
 }
 
 async function reopenIn(keeper: Keeper, key: string, windowId: number): Promise<Answer> {
@@ -112,6 +123,10 @@ async function act(keeper: Keeper, message: Ask, features: Feature[]): Promise<A
       return keep(keeper, message.key, message.kept);
     case "edit":
       return edit(keeper, message.edit);
+    case "restore":
+      return edit(keeper, { type: "restore", shared: message.shared }, message.prefs);
+    case "prefer":
+      return prefer(message.prefs);
     case "connect":
       keeper.profiles?.connect();
       return done;

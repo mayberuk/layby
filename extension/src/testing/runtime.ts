@@ -47,6 +47,8 @@ export function createRuntime(wire: Wire) {
   const onStartup = createEvent<[]>(wire);
   const onInstalled = createEvent<[{ reason: string }]>(wire);
   const unanswered = new Set<(error: Error) => void>();
+  let version = "2.0.0";
+  let reloads = 0;
 
   // Pages send the messages, so a stop fails those in progress, as Chrome does.
   wire.onStop(() => {
@@ -122,10 +124,18 @@ export function createRuntime(wire: Wire) {
     onStartup,
     onInstalled,
     duringError,
+    version: (to: string) => void (version = to),
+    reloads: () => reloads,
     sendFrom: (tabId: number, url: string, message: unknown) =>
       deliver(message, { id: extensionId, url, origin: new URL(url).origin, tab: { id: tabId } }),
     api: Object.assign(api, {
       sendMessage,
+      getManifest: () => ({ manifest_version: 3, name: "Layby", version }),
+      // As in Chrome, the background code ends here.
+      reload() {
+        reloads++;
+        wire.stop();
+      },
       getURL(path: string) {
         const address = extensionOrigin + path.replace(/^\//, "");
         return address.startsWith(iconStore) ? new URL(address).href : address;

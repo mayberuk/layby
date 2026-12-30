@@ -10,7 +10,13 @@ export function copyOf(shared: Shared, me: string): SharedCopy | null {
   return { changedAt: shared.changedAt, value };
 }
 
-/** What to save when a value arrives, or null to keep what's here. A joined one is sent back. */
+// Version 1 drops these when it saves, so a copy without one keeps what this profile has.
+const LATER = ["closesUnused", "closesDuplicates", "otherLink", "snooze"] as const;
+
+/**
+ * What to save when a value arrives, or null to keep what's here. A joined one is sent back, as is
+ * one that lacked a choice: filled in, it's a new change, for the profiles that took it without.
+ */
 export function arriving(
   copy: SharedCopy,
   shared: Shared,
@@ -19,11 +25,22 @@ export function arriving(
 ): { shared: Shared; isJoined: boolean } | null {
   const read = v.safeParse(SharedSchema, copy.value);
   if (!read.success) return null;
-  const theirs = read.output;
+  const {
+    closesUnused = shared.closesUnused,
+    closesDuplicates = shared.closesDuplicates,
+    otherLink = shared.otherLink,
+    snooze = shared.snooze,
+  } = read.output;
+  const theirs = { ...read.output, closesUnused, closesDuplicates, otherLink, snooze };
   if (!isNewer({ changedAt: theirs.changedAt, value: theirs }, copyOf(shared, me))) return null;
 
   // Not just whether it lists me: rules I only received would then join every later value, and
   // bring back what was deleted from it.
   const joined = hasAllRulesOf(theirs, shared, me) ? null : joinShared(theirs, shared, me, now);
-  return { shared: joined ?? theirs, isJoined: joined !== null };
+  if (joined) return { shared: joined, isJoined: true };
+  if (LATER.every((name) => read.output[name] === theirs[name])) {
+    return { shared: theirs, isJoined: false };
+  }
+  const changedAt = Math.max(now, theirs.changedAt + 1);
+  return { shared: { ...theirs, changedAt }, isJoined: true };
 }

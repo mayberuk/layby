@@ -7,10 +7,11 @@ import { markWaiting } from "../../chrome/toolbar";
 import { typedText } from "../../chrome/typed";
 import { saveWatch } from "../../chrome/watch";
 import { closeTabs, type MayClose } from "../../tabs/close";
+import { duplicateKeys, type Reason } from "../../tabs/closing";
 import type { Feature, Round } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { closeWaiting, keepWaiting, withoutWaiting } from "./answers";
-import { closingOf, mayCloseUnused, waitingLimit } from "./may-close";
+import { closingOf, mayCloseUnused, waitingReason } from "./may-close";
 
 const TIMER = "check";
 const ACCESS = "access-changed";
@@ -27,10 +28,11 @@ const foundEmpty = new Map<number, Pick<OpenTab, "key" | "url" | "lastUsed">>();
 const usedSinceCheck = new Set<number>();
 
 /** The soonest time still ahead at which a tab closes or goes dormant. */
-function nextTime(tabs: OpenTab[], round: Round): number | null {
-  const { settings, rules, now: at } = round;
-  const times = tabs.flatMap((tab) => [
-    closingOf(tab, round, at)?.at ?? null,
+function nextTime(round: Round): number | null {
+  const { saved, live, settings, rules, now: at } = round;
+  const duplicates = duplicateKeys(saved, live);
+  const times = saved.flatMap((tab) => [
+    closingOf(tab, round, at, duplicates)?.at ?? null,
     dormantAt(
       {
         ...tab,
@@ -65,7 +67,7 @@ async function showCount(count: number): Promise<void> {
   }
 }
 
-type Overdue = { tab: OpenTab; limit: number };
+type Overdue = { tab: OpenTab; why: Reason };
 
 /** Saves which overdue tabs wait for the person. `empty` are those that hold no typed text. */
 async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: boolean }> {
@@ -74,11 +76,12 @@ async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: 
   isAccessNew = false;
   try {
     const loaded = new Set(live.filter((tab) => tab.loaded).map(({ tabId }) => tabId));
+    const duplicates = duplicateKeys(saved, live);
     const isStillWaiting = (tab: OpenTab) =>
-      !isAskingAgain && waitingLimit(tab, round, at) !== null;
+      !isAskingAgain && waitingReason(tab, round, at, duplicates) !== null;
     const overdue = saved.flatMap((tab): Overdue[] => {
-      const closing = isStillWaiting(tab) ? null : closingOf(tab, round, at);
-      return closing && closing.at <= at ? [{ tab, limit: closing.limit }] : [];
+      const closing = isStillWaiting(tab) ? null : closingOf(tab, round, at, duplicates);
+      return closing && closing.at <= at ? [{ tab, why: closing.why }] : [];
     });
     const answers = await Promise.all(
       overdue.map(async ({ tab }) => {
@@ -114,7 +117,7 @@ async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: 
 }
 
 async function round(given: Round): Promise<boolean> {
-  const { keeper, saved, now: at } = given;
+  const { keeper, now: at } = given;
   let { watch } = given;
   const wakeAt = async (time: number) => {
     watch = { ...watch, awakeSince: time };
@@ -127,34 +130,34 @@ async function round(given: Round): Promise<boolean> {
   usedSinceCheck.clear();
   const { empty, isChanged } = await askOverdue(current);
   if (empty.length === 0) {
-    await setNextCheck(watch, nextTime(saved, current));
+    await setNextCheck(watch, nextTime(current));
     return isChanged;
   }
 
   const refused = new Set<Refusal | null>();
   const hear = (_key: string, why: Refusal | null) => void refused.add(why);
-  const wanted = empty.map(({ tab, limit }) => {
-    const why = { kind: "unused" as const, ms: limit };
-    return { key: tab.key, leaving: { to: "closed" as const, why, closedAt: at } };
-  });
+  const wanted = empty.map(({ tab, why }) => ({
+    key: tab.key,
+    leaving: { to: "closed" as const, why, closedAt: at },
+  }));
   const asked = new Map(empty.map(({ tab }) => [tab.key, tab]));
-  const isUnused = mayCloseUnused(current);
-  const mayClose: MayClose = (tab, live, all, time) => {
+  const isUnused = mayCloseUnused(current, new Map(empty.map(({ tab, why }) => [tab.key, why])));
+  const mayClose: MayClose = (tab, live, all, time, saved) => {
     const before = asked.get(tab.key);
     if (before?.url !== tab.url || before.lastUsed !== tab.lastUsed) return false;
     // Chrome may give the tab a new id when unloading it.
     if (usedSinceCheck.has(before.tabId) || usedSinceCheck.has(tab.tabId)) return false;
     if (!live.loaded) foundEmpty.set(tab.tabId, before);
-    return isUnused(tab, live, all, time);
+    return isUnused(tab, live, all, time, saved);
   };
   await closeTabs(keeper, wanted, mayClose, hear, "quietly");
   if (now() - at > LATE) await wakeAt(now());
-  const left = await keeper.store.open();
-  const open = new Set(left.map((tab) => tab.tabId));
+  const { saved, live } = await keeper.sync();
+  const open = new Set(saved.map((tab) => tab.tabId));
   for (const id of foundEmpty.keys()) {
     if (!open.has(id)) foundEmpty.delete(id);
   }
-  await setNextCheck(watch, nextTime(left, { ...given, watch }));
+  await setNextCheck(watch, nextTime({ ...given, watch, saved, live }));
   if (refused.has("dragging")) soon("after-drag");
   if (refused.has("failed")) throw new Error("An unused tab couldn't be closed yet.");
   return true;

@@ -1,6 +1,7 @@
 import { shownAddress } from "@layby/shared";
 import { AlarmClock, ArrowRightLeft, Pin, TimerOff } from "lucide-react";
 import { faviconUrl } from "../../chrome/favicon";
+import type { Card } from "../../tabs/messages";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { Button } from "../../ui/Button";
 import css from "./CurrentTab.module.css";
@@ -10,6 +11,8 @@ export function CurrentTab(props: {
   /** Its group and when it closes. */
   line: string;
   hasRule: boolean;
+  /** The question showing above, whose card has buttons of its own. */
+  asked?: Card["kind"];
   onRule: () => void;
   onSnooze: () => void;
   onKeep: () => void;
@@ -37,7 +40,11 @@ export function CurrentTab(props: {
         </div>
       </div>
       <div className={css.actions}>
-        <Button main icon={<AlarmClock size={16} aria-hidden="true" />} onClick={props.onSnooze}>
+        <Button
+          main={props.asked !== "wrong" && props.asked !== "moved"}
+          icon={<AlarmClock size={16} aria-hidden="true" />}
+          onClick={props.onSnooze}
+        >
           Snooze
         </Button>
         <Button
@@ -55,9 +62,11 @@ export function CurrentTab(props: {
         >
           {tab.pinned ? "Pinned" : "Pin"}
         </Button>
-        <Button icon={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={props.onMove}>
-          Move
-        </Button>
+        {props.asked !== "wrong" && (
+          <Button icon={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={props.onMove}>
+            Move
+          </Button>
+        )}
       </div>
     </section>
   );

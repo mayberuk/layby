@@ -1,7 +1,8 @@
 import { type Changed, onChanged } from "../chrome/changes";
 import { ask } from "../chrome/messages";
 import { openStore, type Store } from "../chrome/store";
-import { currentTabId } from "../chrome/tabs";
+import { currentTabId, liveTabs } from "../chrome/tabs";
+import { duplicateKeys } from "./closing";
 import type { ClosedTab } from "./saved-tab";
 import type { TabsView } from "./useTabs";
 
@@ -66,10 +67,12 @@ export function createLiveTabs(): LiveTabs {
     const known = view.status === "ready" ? view : null;
     // Older records would otherwise pass for the tabs Chrome has now.
     if (!known && !(await looked)) throw new Error("Chrome's tabs couldn't be recorded.");
-    const [open, current] =
+    const [open, current, duplicates] =
       !known || changed.has("open")
-        ? await Promise.all([records.open(), currentTabId()])
-        : [known.open, known.currentTabId];
+        ? await Promise.all([records.open(), currentTabId(), liveTabs()]).then(
+            ([saved, current, live]) => [saved, current, duplicateKeys(saved, live)] as const,
+          )
+        : [known.open, known.currentTabId, known.duplicates];
     let closedCount = known?.closedCount ?? 0;
     let list: ClosedTab[] | null = null;
     let snoozed = known?.snoozed ?? [];
@@ -82,6 +85,7 @@ export function createLiveTabs(): LiveTabs {
     const next: TabsView = {
       status: "ready",
       open,
+      duplicates,
       closedCount,
       snoozed,
       currentTabId: current,

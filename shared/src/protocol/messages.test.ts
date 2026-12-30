@@ -113,7 +113,7 @@ test("drops unknown fields on messages and records while preserving the shared v
       others: [{ ...freelance, here: false, folder: "Freelance" }],
       shared: { ...shared, name: "Acme" },
       expect: [{ ...expected, name: "Acme" }],
-      name: "Acme",
+      folder: "Acme",
     }),
   ).toStrictEqual({
     type: "welcome",

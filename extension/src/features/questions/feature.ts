@@ -1,4 +1,4 @@
-import { dismissCard, showCard } from "../../chrome/card";
+import { dismissCard, isPageLoaded, showCard } from "../../chrome/card";
 import { loadProfiles } from "../../chrome/session";
 import type { LiveTab } from "../../chrome/tabs";
 import { markTab } from "../../chrome/toolbar";
@@ -16,7 +16,7 @@ import {
   questionId,
   withoutQuestion,
 } from "./answers";
-import { questionCard } from "./card-state";
+import { cantOpen, questionCard } from "./card-state";
 
 /** A card that comes later than this would interrupt, so only the icon is marked. */
 const SHOW_WITHIN = 60_000;
@@ -65,8 +65,27 @@ async function otherProfiles({ profiles }: Keeper) {
   return (view && view.helper !== "connecting" ? view : await loadProfiles()).others;
 }
 
+/** Whether "Wrong profile?" is still to be asked, and undefined until the page can tell. */
+async function isWanted(tab: Asking, { keeper, settings, rules }: Round) {
+  if (settings.ask === "never") return false;
+  const { otherLink } = settings.shared;
+  if (otherLink == null) return true;
+  const { url, asked = url } = tab.question;
+  const covering = (address: string) =>
+    rules.settle({ url: address, title: tab.title }, ["link"]).profile;
+  if (covering(url) !== null || covering(asked) !== null) return true;
+  const isThere =
+    otherLink === settings.profileId ||
+    (await otherProfiles(keeper)).some(({ id }) => id === otherLink);
+  if (!isThere) return true;
+  // Other links have a home, so only a page this profile can't open is asked about.
+  if (!(await isPageLoaded(tab.tabId))) return undefined;
+  return cantOpen({ title: tab.title, status: null });
+}
+
 /** Drops questions whose page has gone, and puts the others on the page or marks the icon. */
-async function round({ keeper, saved, live, settings, now: at }: Round): Promise<boolean> {
+async function round(given: Round): Promise<boolean> {
+  const { keeper, saved, live, settings, now: at } = given;
   const byId = new Map(live.map((tab) => [tab.tabId, tab]));
   const rules = new Set(settings.shared.rules.map(({ id }) => id));
   const put: OpenTab[] = [];
@@ -75,15 +94,24 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
   for (const tab of saved) {
     const shown = byId.get(tab.tabId);
     if (!tab.question || !shown || !hasStarted(shown)) continue;
+    if (!shown.loaded) {
+      // Its card and icon mark went with the page, so both are due again.
+      tried.delete(questionId(tab.key, tab.question));
+      if (!tab.question.unloaded) {
+        put.push({ ...tab, question: { ...tab.question, unloaded: true, shown: false } });
+      }
+      continue;
+    }
     const question = await currentQuestion(tab);
     const isUndone = tab.question.kind === "rule-saved" && !rules.has(tab.question.rule ?? "");
-    if (question === null || isUndone) {
+    const wanted = question?.kind === "wrong" ? await isWanted({ ...tab, question }, given) : true;
+    if (question === null || isUndone || wanted === false) {
       await mark(tab.tabId, false);
       dropped.push(tab);
       put.push(withoutQuestion(tab));
       continue;
     }
-    if (!question) continue;
+    if (!question || wanted === undefined) continue;
     if (question !== tab.question) put.push({ ...tab, question });
     // Nobody would see a card behind another tab, and it goes away by itself.
     if (question.shown || tab.sending || !shown.active || !shown.loaded) continue;
@@ -97,7 +125,8 @@ async function round({ keeper, saved, live, settings, now: at }: Round): Promise
     const id = questionId(tab.key, tab.question);
     const card = questionCard(tab, others);
     if (tried.get(id) === "showing") continue;
-    if (!card || tried.has(id) || at - tab.question.at > SHOW_WITHIN) {
+    const isIconOnly = settings.ask === "icon" && tab.question.kind === "wrong";
+    if (!card || isIconOnly || tried.has(id) || at - tab.question.at > SHOW_WITHIN) {
       // Without another profile there's nothing to ask, in the popup either.
       await mark(tab.tabId, card !== null);
       continue;

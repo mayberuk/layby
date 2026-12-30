@@ -8,6 +8,7 @@ export type TabsView =
   | {
       status: "ready";
       open: OpenTab[];
+      duplicates: ReadonlySet<string>;
       closedCount: number;
       /** Soonest first. */
       snoozed: SnoozedTab[];

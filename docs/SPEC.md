@@ -38,7 +38,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 | [First run](#10-first-run) | Suggests rules | [First run](mocks/first-run.html) |
 | [Shared rules](#sharing-between-profiles) | Keeps the rules the same in every profile | Not drawn |
 
-**Not built:** closing [duplicates you browsed to](#9-no-duplicates), ["Close these sooner?"](#suggestions), snoozing until a pipeline finishes, and a choice for [any other link](#8-links-from-other-apps). The rest of the table is built.
+**Left out of version 2:** ["Close these sooner?"](#suggestions) and snoozing until a pipeline finishes. The rest of the table is built.
 
 ## How to read this spec
 
@@ -56,7 +56,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 
 Clicking the toolbar icon opens the popup. From top to bottom, it shows the following.
 
-1. **Search**, for any tab, open or closed.
+1. **Search**, for any tab, open or closed. **(new)** The gear beside it opens Settings.
 2. **The current tab**, under its [question about a link](#8-links-from-other-apps) if it has one. It shows the tab's group, how long it can stay unused, and a link to **Edit rule** or **Make a rule**.
 3. **Buttons:**
    - **Snooze** sends it away until later.
@@ -73,6 +73,8 @@ Clicking the toolbar icon opens the popup. From top to bottom, it shows the foll
 
 Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. **(new)** Just back rows say "Snoozed until now", Coming back rows give the time, such as "Fri 2 pm", and a dormant tab says "Dormant" under its title. Clicking a row goes to that tab.
 
+With both closing switches off, the current tab says "Stays open" and the other tabs have no countdowns. After Just back and Coming back, the remaining rows appear under **Open tabs**. When only duplicate closing is on, its countdowns and first-week entries still appear.
+
 Pinning, unpinning, snoozing and moving show a short message with **Undo**. If Layby can't read the tabs, the popup offers **Try again**. [Finding closed tabs and Undo](#3-finding-closed-tabs)
 
 ### Moving a tab
@@ -85,9 +87,9 @@ Pinning, unpinning, snoozing and moving show a short message with **Undo**. If L
 - The tab closes here only once the other profile says the page is open there. Closed tabs then says "Moved to" and that profile's name.
 - **(new)** **Undo** opens it here again. The other profile keeps its copy.
 - **(new)** Only web pages (`http` and `https`) move. Your last open tab stays.
-- **(new)** Without the helper, Move says so, and its button opens the Rules page at the helper step. With no other profile, it says "No other profile has Layby yet".
+- **(new)** Without the helper, Move says so, and its button opens Settings at Profiles, which has the helper's install command. With no other profile, it says "No other profile has Layby yet".
 
-In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back. Alt+S opens the popup on the snooze view.
+In the popup, the arrow keys move through the list, Enter opens the first search result, and Escape goes back. **(new)** Alt+L opens the popup, and Alt+S opens it on the snooze view.
 
 **Done when**
 - Opening the popup shows every open tab in this profile once, in the right section.
@@ -107,9 +109,10 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - **(new)** A tab that is in front or playing when it closes, or when Chrome quits, was in use until then. That holds even if another tab is in front after the restart.
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
-- **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first.
-  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer.
-- Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as the Rules page, which also never go dormant.
+- **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first. **(new)** **Start closing now**, on Settings' Closing pane, ends that week early in that profile.
+  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it, including "Same address as another tab" for an overdue duplicate. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer. A start a week off falls on today's weekday, so it comes with its date: "Tuesday, Jan 5, 2:10 pm".
+- **(new)** Closing unused tabs can be switched off on that pane, the same in every profile. Usual time limits stop applying, dormant tabs wake, and the two times are hidden but kept. **Close duplicates** has a switch of its own.
+- Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as Settings, which also never go dormant.
 - **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
 - **(new)** A tab playing sound stays, and its time starts when the sound stops.
 - **(new)** After any change to rules, limits or group order, nothing closes for **15 minutes**.
@@ -139,6 +142,7 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 - So without website access, nothing closes by itself.
 - **(new)** **One question covers all waiting tabs.** The popup lists them under **Ready to close**, each marked "Typed text" or "Can't check", with **Close all** and **Keep all**. The toolbar icon shows how many are waiting.
 - **(new)** The popup says “Closing loses typed text” beside **Close all**, also when every tab is "Can't check", because Layby can't tell what those hold. **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
+- **(new)** The popup waits for **Close all** to finish. If only some of the tabs close, **Undo** brings back the ones Layby closed.
 - **(new)** When a tab says "Can't check", one line says why. Without website access, it says nothing in the list closes by itself. With access, it says Layby couldn't look into the page.
 - **(new)** Using a waiting tab, or taking it to another page, takes it off the list.
 - **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to ‘Read and change all your data on all websites’”, that this is optional, and that Layby looks for typed text and then closes the tabs that have none. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
@@ -153,7 +157,10 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 Closing is only safe if finding is easy.
 
 - Search covers the title, address and group name of open, snoozed and closed tabs, in that order. Each result says Open, Dormant, Snoozed or Closed, and matches in the title and address are highlighted. **(new)** Clicking a snoozed result opens it now.
+- **(new)** The helper also sends the query to other open profiles. A profile can hide its tabs from this search. The helper collects replies for a short time and keeps nothing after returning them. Choosing a match brings its tab forward in that profile.
 - **(new)** When you type several words, all must match. They can appear in any order and in different fields.
+- **(new)** Search also finds open tabs in your other open profiles, listed under this profile's open tabs, each saying "Open in" and the profile's name. Picking one brings that tab and its window to the front. This needs the [helper](#sharing-between-profiles). With an older helper, or none, search covers this profile only.
+- **(new)** Only the tabs that match what you typed are sent, at most 20 from each profile, and nothing about them is saved. A profile can keep its tabs out of other profiles' searches.
 - The Closed tabs list shows the newest first. Each row says why it closed, such as "Closed by you" or "Unused for 3 days". A link to a page that's [already open](#9-no-duplicates) says "Same address as another tab".
 - **(new)** Tabs that were open when Chrome quit and didn't come back say "Open when Chrome quit".
 - **(new)** Blank pages, new-tab pages and Layby's own pages stay out of the closed list.
@@ -184,7 +191,8 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 | `5:10pm` | Today, or tomorrow if that time has passed |
 | `fri 2` | Friday at 2 pm. Hours before 7 with no am or pm mean the afternoon |
 
-- The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am.
+- The grid covers seven days at 9 am, 2 pm and 6 pm. It starts on tomorrow at 9 am. **(new)** Times already past are left blank, and once today has none left, the grid begins tomorrow.
+- **(new)** Settings' Snooze pane changes those three times, and the time "tonight" means, the same in every profile. The grid, the typed words and the table above then use the new times.
 - A time that can't be read does nothing and shows examples.
 - When the time comes, the tab opens **in the background**, **(new)** at the end of its old window. The toolbar icon gets a small dot, which goes when you open the popup, and the tab is listed under "Just back". You stay on the tab you're using.
 - **(new)** A tab you had pinned or kept comes back that way. It doesn't rejoin a group you made, and rules group it as they would a new tab.
@@ -200,15 +208,26 @@ Type a time or press a square in the week grid. Both stay in step, and the butto
 
 ## 5. Rules
 
-![The Rules page, with rules written as sentences](mocks/rules.png)
+![The Rules page of version 1, with rules written as sentences](mocks/rules.png)
 
 [Open the Rules page](mocks/rules.html)
 
-Rules read as sentences: *Site is **localhost** → **Claude**, closes after 12 hours*. The page has three parts:
+Rules read as sentences: *Site is **localhost** → **Claude**, closes after 12 hours*. **(new)** They're on the Rules pane of Settings, which takes the place of version 1's Rules page. The pictures linked here show that page.
 
-- **Links from other apps:** which profile a link opens in.
-- **Tabs:** what happens to tabs in general.
-- **Tab order:** how groups are arranged.
+Settings has six panes. Each change is saved at once, with **Undo** where it can be taken back.
+
+| Pane | What it holds |
+| --- | --- |
+| Closing | The [closing](#2-automatic-closing) switches and times, the first week, and website access for [typed text](#typed-text) |
+| Rules | Tab rules, whether links join a group, and tab order |
+| Links | [Link handling](#8-links-from-other-apps), "Wrong profile?", link rules and where any other link opens |
+| Snooze | The [snooze](#4-snooze) times |
+| Profiles | How the [helper](#sharing-between-profiles) is doing, whether other profiles can find this one's tabs, and which profiles have Layby |
+| Shortcuts and data | The keys Chrome has set, the version, **Clear all** for closed tabs, and saving the rules and settings to a file |
+
+- **(new)** Addresses that opened the Rules page still work: `rules.html` alone, after adding rules, or at one rule or tab opens the Rules pane, or the Links pane for a link rule.
+- **(new)** **Restore** reads a file Layby saved. It replaces the rules, groups, order, times and switches in every profile, and this profile's "Wrong profile?" and findable choices. Which profiles are connected stays as it was. **Undo** puts both back. A failed restore or Undo leaves both as they were. Any other file is refused and changes nothing.
+- **(new)** A restored link rule that names a profile from another computer shows "another profile" until you pick one.
 
 ### Writing a rule
 
@@ -259,33 +278,37 @@ Capital letters never matter. For "address is like", the address is shown in par
 - **(new)** Layby moves a tab from one group to another, or pins a grouped tab, only if it recorded that it put the tab there. A link opened from one of Layby's groups counts.
 - **(new)** A tab that's already in a group when Layby first sees it is yours, unless a link opened it there. A link opened from your own group stays where Chrome puts it.
 - **(new)** If you rename or ungroup one of Layby's groups in the tab bar, its tabs become yours and are left alone until they close. The rule makes its group again for new tabs. Chrome sends a rename letter by letter, so copying it into the rules could merge groups halfway through a word.
-- Renaming a group on the Rules page updates every rule that uses it. **(new)** If the group in the tab bar holds a tab the new name isn't for, that tab keeps the old group, and the others move to a new one. A colour you gave the group in the tab bar stays.
+- Renaming a group on the Rules pane updates every rule that uses it. **(new)** If the group in the tab bar holds a tab the new name isn't for, that tab keeps the old group, and the others move to a new one. A colour you gave the group in the tab bar stays.
 - Giving a group a name that's already taken merges the two. **(new)** A group can't be called "Dormant", with or without a number.
-- **Links join the group of the tab that opened them** is a checkbox, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and Layby leaves it there. With the box on, a link from one of Layby's groups also follows a rename, and returns to the group when reopened, until a rule moves it to another group.
+- **Links join the group of the tab that opened them** is a switch on the Rules pane, off to begin with. It applies only when no rule sets a group. **(new)** Chrome opens a link in its opener's group either way, and Layby leaves it there. With the box on, a link from one of Layby's groups also follows a rename, and returns to the group when reopened, until a rule moves it to another group.
 - **(new)** Chrome offers nine group colours. Layby keeps grey for Dormant and uses the other eight for groups, so colours will be close to the mocks but not identical. A new group takes the first colour not in use.
 
 ### Sharing between profiles
 
-Rules, groups, tab order, time limits and the links checkbox are the same in every profile of one browser on one computer. Tabs, open, snoozed or closed, stay in their profile. Sharing needs the [helper](../helper/README.md), installed once with `vp install && vp run helper:install`. Without it, each profile keeps its own rules, and everything else works.
+Rules, groups, tab order, time limits, snooze times, the closing switches, where any other link opens and the links checkbox are the same in every profile of one browser on one computer. Tabs, open, snoozed or closed, stay in their profile. Sharing needs the [helper](../helper/README.md), installed [with one command](../helper/README.md#install-update-and-remove). Without it, each profile keeps its own rules, and everything else works.
 
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
-- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost.
+- **(new)** **After that, the later change wins as a whole.** Two profiles edited while apart, for example with the helper stopped, keep only the later set. The earlier change is lost. A profile still on version 1 drops the closing switches, the link destination and the snooze times when it saves. An updated profile that has them keeps them and sends them on again.
 - **(new)** Rules arriving from another profile end the Undo for your last rules change, so Undo can't bring back an older set. Its button goes too.
-- **(new)** Another profile is listed under the name Chrome has for it, or "Unnamed profile" if the helper can't read that. A new name shows when that profile next connects.
+- Another profile is listed under the name its browser has for it. If the helper can't read the name, it keeps the saved name or uses "Unnamed profile" on the first connection. A new name shows when that profile next connects.
+- Chrome, Chrome Beta, Chromium and Helium each share rules and list profiles within their own browser. A profile can find and reopen a closed profile in the same browser even when both use a helper installed for a different browser.
 - **Known limit:** a rule edited in another profile before a new profile has its first copy can stay in both versions. So can one edited while another profile passes its older copy on to a new one. Nothing is lost, and you can delete the double. A deleted rule can also come back when a third profile joins with newer rules of its own.
 
-**(new)** One line on the Rules page says where sharing stands:
+**(new)** Settings' Profiles pane says how the helper is doing:
 
-| When | The line says |
-| --- | --- |
-| Other profiles have Layby, open or not | "Shared with Acme and Home" |
-| This is the only one | "No other profile has Layby yet" |
-| The helper isn't installed, or doesn't allow this copy of Layby | "Rules not shared", with "In the Layby folder", `./layby-helper install` and **Try again** |
-| The helper has stopped, says nothing for 5 seconds, or is a different version from Layby | "Helper not answering", with the same command and **Try again** |
-| **Try again** was pressed | "Looking for the helper…", for at least half a second |
-| It looked again and found no helper | "Looked again, still no helper" |
-| It looked again and the helper still didn't answer | "Looked again, still not answering" |
+| State | When | What the pane shows |
+| --- | --- | --- |
+| Connected | It answered, and can search other profiles | The helper's version, and every profile with Layby |
+| Not installed | It isn't there, or doesn't allow this copy of Layby | The install command and **Try again** |
+| Needs an update | It answered, but is too old to search other profiles | The versions needed and installed, the same command and **Try again** |
+| Not answering | It stopped, says nothing for 5 seconds, or is newer than Layby | `~/.layby/layby-helper check` and **Try again** |
+
+- The install and update command is `curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh`. If one browser registration fails, the installer restores the registrations it already changed.
+- `~/.layby/layby-helper check` shows the registered program and version, which profiles are connected, and how to fix a registration or profile lookup that failed.
+- A successful install closes running helpers. Helpers that support the replacement notice tell Layby to reconnect within seconds. Other drops use the normal reconnect delay.
+- Each profile reloads when it detects changes to its own extension files. See [Updating](#updating).
+- **Try again** reads "Looking…" for at least half a second.
 
 A connection that worked and then dropped is also tried again after a minute.
 
@@ -312,7 +335,7 @@ When a rule's tabs keep closing and you never go back to them, a line appears un
 
 ![A tab just pinned, with the option to always pin that site](mocks/pinned.png)
 
-[Pin a tab](mocks/pinned.html) · [A rule that pins](mocks/rule-pin.html) · [Tab order, at the bottom of the Rules page](mocks/rules.html)
+[Pin a tab](mocks/pinned.html) · [A rule that pins](mocks/rule-pin.html) · [Tab order, at the bottom of version 1's Rules page](mocks/rules.html)
 
 **Pinning**
 - Pin a tab from the popup, or with a rule such as "Site is **calendar.google.com** → pinned".
@@ -321,13 +344,13 @@ When a rule's tabs keep closing and you never go back to them, a line appears un
 - **(new)** Deleting a rule that pins unpins the tabs it pinned. Tabs you pinned stay pinned.
 
 **Order**
-- Drag groups in the tab bar, or drag their chips on the Rules page. The arrow keys work there too. Both places always agree.
+- Drag groups in the tab bar, or drag their chips on the Rules pane. The arrow keys work there too. Both places always agree.
 - The order also includes "Other tabs" (tabs with no group) and "Dormant". New groups go just before "Other tabs".
 - **(new)** A group you made, and a tab you moved by hand, follow whatever is on their left.
 - Rules never move a tab between windows. **(new)** Each window is ordered on its own.
 
 **Done when**
-- The tab bar and the Rules page show the same order after a change in either.
+- The tab bar and the Rules pane show the same order after a change in either.
 - A change made while you're dragging a tab waits until you let go, because Chrome refuses changes during a drag.
 
 ## 7. Dormant tabs
@@ -343,8 +366,8 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 - **(new)** Layby takes a tab out of the group only if it recorded that it put it there. A tab you drag in stays, even when you click it, keep it or a rule matches it, until you drag it out. A tab you drag out counts as moved by hand.
 - **(new)** Only a group that Layby recorded making is its Dormant group. A grey group of yours with that name keeps its name, gets no tabs and loses none. When you've dragged tabs into Layby's group and the last one it put there leaves, the group is yours.
 - They still close on the "Any other tab" limit.
-- Both times are set on the "Any other tab" line of the Rules page. Either can be "never", and closing always comes later than dormant.
-- **(new)** Each window has its own Dormant group.
+- Both times are set on Settings' Closing pane, and the "Any other tab" rule line shows them. Either can be "never", and closing always comes later than dormant.
+- **(new)** Each window has its own Dormant group. When Chrome restores the last closed window, Layby still wakes the tabs it put in that group when you click them.
 
 **Done when**
 - A tab that any tab rule matches never becomes dormant.
@@ -354,14 +377,12 @@ A tab becomes dormant when you haven't used it for **12 hours** and nothing else
 
 ![A small card asking whether the link opened in the wrong profile](mocks/link-wrong-profile.png)
 
-**Not built:** a choice for any other link.
-
 Chrome opens a link from chat or email in whichever profile you used last. Layby sends it to the right one.
 
 | When you click a link | What happens | Mock |
 | --- | --- | --- |
 | A rule matches | It opens in that profile, with no card | [Link rule](mocks/rule-link.html) |
-| No rule matches | It opens in the last-used profile, which asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
+| No rule matches | It opens in the profile chosen for any other link. With none chosen, it stays in the last-used profile, which asks "Wrong profile?" | [Ask](mocks/link-wrong-profile.html) |
 | This profile can't open the page | The same question, which stays until you answer | [No access](mocks/link-no-access.html) |
 | It's already open | You go to that tab | [Already open](mocks/link-already-open.html) |
 
@@ -378,18 +399,26 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - In the profile where it ends up, a link rule's other actions apply too, such as its group.
 
 **The "Wrong profile?" card**
+- Each profile chooses where it's asked: on the page (unless changed), only on Layby's icon, or never. "Never" also drops a question that's waiting.
 - It sits inside the page, at the top right, and doesn't take the keyboard. Typing carries on in the page.
 - It stays open if you click elsewhere on the page.
+- **(new)** A mouse click on it counts only once it has been clearly in view for half a second, and not while the page covers, fades, distorts or moves it. A page can then not place it unseen over a button of its own. The keyboard always works.
 - **(new)** Without website access, and on pages that don't allow a card, the tab's toolbar icon is marked, and the popup shows the same question.
 - **(new)** The card waits until its tab is in front. A minute after the link, only the icon is marked.
 - It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
 - **(new)** It isn't asked when the helper isn't answering, when there's no other profile, when a link rule names this profile, or when Chrome has just started.
 - It goes away after 8 seconds, and waits while you hover over it or use it. **(new)** Escape closes it too. Either way the question is gone. In the popup it waits for an answer.
-- **(new)** A question follows the page if its address changes in place. **Move** and **Always** still use the address that was clicked. Opening a new page in the tab clears the question, even at the same address.
+- In the popup, while it asks "Wrong profile?", the current tab below has no **Move** button and **Snooze** isn’t lime, so the card holds the one Move. **(new)** Snooze isn’t lime under **Always** either.
+- **(new)** A question follows the page if its address changes in place. **Move** and **Always** still use the address that was clicked. Opening a new page in the tab clears the question, even at the same address. A page the browser unloads and loads again is the same page, so its unanswered question stays.
 - **(new)** A page counts as one you can't open by its title, such as "You need access" or "Access denied".
 - After **Move**, the other profile opens the page in front and asks there whether to do this **[Always or Just this once](mocks/link-moved.html)**. "Always" writes a link rule for that exact address, which you can widen from **Edit rule**.
 
-**Any other link** on the Rules page can open in the last-used profile or in one you choose. Not built.
+**Any other link** can open in the last-used profile (unless changed) or in one you choose, and every profile shares the choice.
+- A link that no rule covers then goes to the chosen profile, and nothing is asked. A link whose rule names a profile that's gone isn't one of these.
+- **(new)** In the chosen profile itself, "Wrong profile?" is asked only about a page it can't open.
+- **(new)** A page that's already open here still comes first: you go to that tab.
+- **(new)** When Chrome has just started, the link stays, because it may be a start page.
+- If the chosen profile is gone, links behave as with no choice.
 
 **How Layby knows a link came from another app (new)**
 - Chrome labels the page load `start_page`. Bookmarks, typed addresses, links in pages and restored tabs get other labels.
@@ -403,20 +432,20 @@ This feature needs a small helper app on the computer, because Chrome keeps prof
 
 ![Layby explaining Chrome's warning before it appears](mocks/links-access.png)
 
-Link handling is off until someone turns it on in the Links section of the Rules page. That section always shows the next step:
+Link handling is off until someone turns it on, on Settings' Links pane. The pane always shows the next step:
 
 | State | What it shows | Mock |
 | --- | --- | --- |
-| Off | What it does, and **Turn on** | [Off](mocks/links-off.html) |
+| Off | The switch, and that links open in the profile you used last | [Off](mocks/links-off.html) |
 | No helper yet | One command to copy. Layby carries on by itself once the helper answers | [Install the helper](mocks/links-helper.html) |
 | Ready to ask Chrome | What Chrome's warning will say, why Layby needs it, and **Turn on without the card**. Skipped if Layby has access already | [Before Chrome's warning](mocks/links-access.html) |
-| On | The link rules, and **Turn off**. Without website access, also **Show a card on the page instead** | [Rules](mocks/rules.html) |
-| Helper not answering | Where links go for now, with **Try again**. The rules stay listed. **Not built:** **Install it again** | [Not answering](mocks/links-helper-lost.html) |
+| On | **Ask "Wrong profile?"** (on the page, on Layby's icon, or never), then the link rules with **Any other link**. Without website access, the card choice has an **Allow** that goes to the Closing pane | [Rules](mocks/rules.html) |
+| Helper not answering | Where links go for now, with **Try again**. The rules stay listed, and Settings' Profiles pane says what to run | [Not answering](mocks/links-helper-lost.html) |
 
 - Turning it off keeps the rules.
 - Each profile has its own switch. With it off, no link leaves that profile, and link rules do nothing there.
 - **(new)** Turning links off keeps website access, because the [typed text check](#typed-text) uses it too.
-- The install command in the mock is a placeholder until the helper has a name in Homebrew.
+- [One command installs or updates the helper](../helper/README.md#install-update-and-remove) on Apple silicon and Intel Macs and x64 Linux. The installer checks the download against the checksum from the same release before replacing the helper.
 
 **Done when**
 - A link with a rule ends up in the right profile, whichever profile was used last and even if the right one isn't open.
@@ -424,6 +453,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - When the other profile doesn't confirm, the link is still open where it landed.
 - A tab you opened inside Chrome never triggers the question.
 - Typing in the page while the card is showing goes to the page.
+- A click doesn't count while the page covers, fades or moves the card.
 - Without the helper, everything else in Layby still works.
 - Chrome's warning never appears before Layby's explanation, including when starting from [**Check for typed text**](#typed-text).
 
@@ -437,11 +467,13 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - The whole address must match, including anything after `?`, because different values there often mean different pages. **(new)** The address clicked or the one it led to can match.
 - **(new)** When only the page the link led to is already open, Closed tabs keeps the clicked address so you can reopen it.
 - **(new)** A rule that names another profile comes first: the link goes there.
-- **Not built:** closing duplicates you browsed to. The plan was for the copy used less recently to close after an hour unused, unless pinned or kept. For now Layby leaves them alone.
+- When a whole address is open more than once in this profile, Layby keeps the most recently used copy and closes less recently used copies after an hour unused. The [automatic closing protections](#2-automatic-closing) apply. A copy with typed text or that Layby can't check waits in **Ready to close**.
+- **Close duplicates** in Settings is on by default. Turn it off to leave duplicate closing to your usual time limits.
+- A copy Layby closes this way says "Same address as another tab" in **Closed tabs**. **Undo** on that row restores its place and group and keeps it from being closed as a duplicate again.
 
 **Done when**
 - Two addresses that differ only after `?` are treated as different pages.
-- "Open another copy" never leads to that copy being closed as a duplicate. (Nothing closes duplicates yet.)
+- "Open another copy" never leads to that copy being closed as a duplicate.
 
 ## 10. First run
 
@@ -449,14 +481,14 @@ Link handling is off until someone turns it on in the Links section of the Rules
 
 [Open this mock](mocks/first-run.html)
 
-One page opens after a new install, in each profile. **(new)** Once the Rules page has loaded, **Suggest rules** opens the page again.
+One page opens after a new install, in each profile. **(new)** **Suggest rules**, on Settings' Rules pane, opens the page again.
 
 - **(new)** The introduction explains that unused tabs close automatically and can be found again, and that the first week only shows what would have closed. It appears with or without suggested rules.
 - **(new)** There's no box to name the profile. The helper gives every profile [Chrome's own name](#sharing-between-profiles), and would overwrite a typed one.
 - **Pick a few rules.** Layby suggests up to four from the tabs that are open, all ticked. The button says what will happen: "Add 4 rules and start". With none ticked, it says "Start without rules".
 - **(new)** A site with two or more tabs gets its own group, closing after 3 days. A `localhost` tab closes after 12 hours, search results after 2 hours, and a calendar is pinned. A site is left out when a tab rule already covers any of its tabs.
-- **Links from other apps** is a checkbox, off to begin with. If ticked, the Links section opens next, at its next step.
-- **(new)** The Rules page then says how many rules were added, with **Undo**.
+- Under **Links from other apps**, the page says what setting them up does and needs. **Set this up next** is a checkbox, off to begin with. If ticked, the Links section opens next, at its next step.
+- **(new)** The Rules pane then says how many rules were added, with **Undo**.
 - Closing the page adds nothing, and Layby still works.
 
 **Done when**
@@ -523,7 +555,7 @@ macOS and Linux come first.
 | Rules and settings | Chrome's extension storage, checked with Valibot |
 | Search, snooze times, dragging and pattern matching | Our own code |
 | Tests in a real browser | Playwright with Chromium |
-| Helper | Runs on Bun, compiled to a single file and installed from the checkout with one command. **(new)** Homebrew later |
+| Helper | Runs on Bun, compiled to one file per supported system and installed from GitHub releases |
 
 **The everyday commands:** `vp check` for formatting, linting and types, `vp test` for unit tests, `vp run dev` or `vp run build` for the extension, and `vp run e2e` for the browser tests. The ones with `run` are scripts that call WXT, because it has its own commands and doesn't use `vp dev` or `vp build`.
 
@@ -539,7 +571,7 @@ A small trial build of this stack worked in Chromium 161 on Linux, with Vite+ 1.
 layby/
   extension/
     src/
-      entrypoints/   background, popup, Rules page, welcome page and card. Thin files only
+      entrypoints/   background, popup, Settings, welcome page and card. Thin files only
       features/      one folder per feature
       tabs/          saved tab records, comparison with Chrome, actions and undo
       ui/            shared buttons, dropdowns and colours
@@ -571,6 +603,13 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 
 **Why the card is inside the page:** both ways were tested in Chromium 161 on Linux. When an extension opens its own toolbar popup, the popup takes the keyboard, and it closes as soon as you click the page. A card inside the page did neither.
 
+### Updating
+
+- **(new)** Replace Layby's files in the folder it's loaded from, and each open profile reloads it by itself within about two minutes. It needs no helper.
+- **(new)** It looks at its manifest once a minute, and reloads when two looks in a row find the same other version, older or newer. Files replaced without a new version number don't count.
+- **(new)** It reloads once for a version. If that didn't bring it, it doesn't try again.
+- **(new)** Coming from version 1, press **Reload** on Chrome's extensions page once in each profile.
+
 ### Permissions and privacy
 
 - Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to its helper.
@@ -578,6 +617,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - **(new)** The `favicon` permission lets Layby show page icons from Chrome's own store without making network requests.
 - **(new)** The `webNavigation` permission tells Layby how each page was opened, which is how it knows a link from another app.
 - **(new)** The `scripting` permission lets Layby put its card in a page and check for typed text, on sites you've given it access to. It adds no warning.
+- **(new)** The `offscreen` permission lets Layby open a hidden page to see [whether its files were replaced](#updating). It adds no warning.
 - **(new)** Layby is off in incognito windows. It only records tabs in normal windows.
 - Nothing leaves your computer. There's no account, server or usage tracking.
 
@@ -593,13 +633,13 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - **No "1 back, 3 closed. Undo" message.** It belongs to the demo clock. Closed tabs says why each one closed, and Undo stays with your own last action.
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The first-run page has no name box.** [First run](#10-first-run)
-- **Cards don't name this profile.** Layby doesn't know its own name, so they say "Opened here" and "Moved here".
-- **Any other link and "Close these sooner?"** aren't built.
+- **Cards don't name this profile.** They say "Opened here" and "Moved here".
+- **"Close these sooner?"** isn't built.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
 - **The prototype gets some rarer cases on the Links screen wrong.** Build what the spec says:
   - With link handling off, link rules do nothing at all, including their pin and group actions.
   - Without the card, "Wrong profile?" and "already open" both show as a mark on the toolbar icon, and clicking it shows the question.
-  - If the helper isn't answering, Move says so, and its button opens the Rules page, whether link handling is on or off.
+  - If the helper isn't answering, Move says so, and its button opens Settings at Profiles, whether link handling is on or off.
   - "Command copied" appears only once the copy has worked.
 - **The line of text under the browser on the Links screen**, the demo clock, the link buttons and the "Show links when" buttons are only there to explain the prototype.
 
@@ -607,7 +647,6 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 
 - Renaming a profile after the first run.
 - **(new)** The first week's list of tabs Layby would have closed. It's built like the closed list, without a mock.
-- **(new)** The [sharing line](#sharing-between-profiles) on the Rules page. It's built without a mock.
 - **(new)** [Ready to close](#typed-text), the question at the top of the popup, and the **Suggest rules** button. They're built without mocks.
 
 ## Open questions
@@ -626,7 +665,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run is built. "Close these sooner?" and snoozing until a pipeline finishes aren't, nor is closing duplicates you browsed to.
+Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run and closing duplicates are built. Version 2 leaves out "Close these sooner?" and snoozing until a pipeline finishes.
 
 ## Later, maybe, and no
 

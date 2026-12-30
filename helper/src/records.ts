@@ -22,6 +22,7 @@ const SavedSchema = v.object({
   id: v.pipe(v.string(), v.uuid()),
   name: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
   folder: v.nullable(FolderName),
+  lookup: v.optional(v.picklist(["folder", "name"])),
 });
 
 export type Saved = v.InferOutput<typeof SavedSchema>;
@@ -60,21 +61,42 @@ function privateFolder(folder: string) {
   chmodSync(folder, 0o700);
 }
 
+const profileFile = (browserFolder: string, id: string) =>
+  join(browserFolder, "Layby", "v1", "profiles", `${id}.json`);
+
+export function readSavedProfile(browserFolder: string, id: string): Saved | null {
+  const saved = read(profileFile(browserFolder, id), SavedSchema);
+  return saved?.id === id ? saved : null;
+}
+
+export function readSavedProfiles(browserFolder: string): Saved[] {
+  const folder = join(browserFolder, "Layby", "v1", "profiles");
+  try {
+    return readdirSync(folder)
+      .filter((file) => file.endsWith(".json"))
+      .flatMap((file) => readSavedProfile(browserFolder, file.slice(0, -".json".length)) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+export function forgetUnlocated(browserFolder: string, id: string): void {
+  if (readSavedProfile(browserFolder, id)?.folder !== null) return;
+  try {
+    rmSync(profileFile(browserFolder, id), { force: true });
+  } catch {
+    // A stale entry in a read-only folder must not block the verified profile.
+  }
+}
+
 export function openRecords(browserFolder: string): Records {
   const layby = join(browserFolder, "Layby");
   const version = join(layby, "v1");
   const profilesFolder = join(version, "profiles");
   for (const folder of [layby, version, profilesFolder]) privateFolder(folder);
 
-  const fileOf = (id: string) => join(profilesFolder, `${id}.json`);
-  const savedAs = (id: string) => {
-    const saved = read(fileOf(id), SavedSchema);
-    return saved?.id === id ? saved : null;
-  };
-  const profiles = () =>
-    readdirSync(profilesFolder)
-      .filter((file) => file.endsWith(".json"))
-      .flatMap((file) => savedAs(file.slice(0, -".json".length)) ?? []);
+  const fileOf = (id: string) => profileFile(browserFolder, id);
+  const profiles = () => readSavedProfiles(browserFolder);
   // One file for each version, so that two helpers saving at once can't replace a newer one.
   const versions = (): { file: string; copy: SharedCopy }[] => {
     const found = readdirSync(version)
@@ -95,8 +117,12 @@ export function openRecords(browserFolder: string): Records {
     profiles,
     shared,
     save(profile) {
-      const { id, name, folder } = v.parse(SavedSchema, profile);
-      write(fileOf(id), { id, name, folder: folder ?? savedAs(id)?.folder ?? null });
+      const saved = v.parse(SavedSchema, profile);
+      const { id, folder } = saved;
+      write(fileOf(id), {
+        ...saved,
+        folder: folder ?? readSavedProfile(browserFolder, id)?.folder ?? null,
+      });
       if (folder === null) return;
       for (const other of profiles()) {
         if (other.id !== id && other.folder === folder) rmSync(fileOf(other.id), { force: true });

@@ -1,4 +1,4 @@
-import { sayTime, shownAddress } from "@layby/shared";
+import { sayStart, shownAddress } from "@layby/shared";
 import { faviconUrl } from "../../chrome/favicon";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { RowList } from "../../ui/RowList";
@@ -10,8 +10,7 @@ export function WouldHaveClosed(props: {
   now: number;
   onOpen: (key: string) => void;
 }) {
-  // A week from now is the same weekday, which needs no "next" here.
-  const starts = sayTime(new Date(props.starts), new Date(props.now)).replace(/^next /, "");
+  const starts = sayStart(new Date(props.starts), new Date(props.now));
   const on = /^(today|tomorrow)/.test(starts) ? "" : "on ";
   return (
     <>

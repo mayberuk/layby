@@ -1,0 +1,44 @@
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+
+.box p {
+  margin: 0;
+}
+
+.box small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.box > div:first-child {
+  flex: 1 1 260px;
+}
+
+.box button {
+  background-color: var(--surface);
+}
+
+.explain {
+  margin: 0 8px 14px;
+}
+
+.explain ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

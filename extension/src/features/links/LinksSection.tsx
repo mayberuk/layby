@@ -1,47 +1,35 @@
-import { Copy, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { askPageAccess, hasPageAccess, onPageAccess } from "../../chrome/access";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { askPageAccess } from "../../chrome/access";
 import { ask } from "../../chrome/messages";
 import type { HelperState } from "../../chrome/session";
 import { Button } from "../../ui/Button";
+import { CommandBox } from "../../ui/CommandBox";
+import { Row, Rows, Scope, THIS_PROFILE } from "../../ui/Rows";
 import { Section } from "../../ui/Section";
+import { Switch } from "../../ui/Switch";
+import { usePageAccess } from "../../ui/usePageAccess";
 import css from "./LinksSection.module.css";
 import { type LinksSetup, linksStep } from "./links-step";
 
-// The page can't know where that folder is, so the text names it instead of giving a path.
-const COMMAND = "./layby-helper install";
 const CHECK_EVERY = 3_000;
 
 const connect = () => void ask({ do: "connect" });
-
-/** Whether Layby may use websites, asked of Chrome each time. Undefined until it has said. */
-function usePageAccess(): boolean | undefined {
-  const [access, setAccess] = useState<boolean>();
-  useEffect(() => {
-    const read = () => void hasPageAccess().then(setAccess);
-    read();
-    return onPageAccess(read);
-  }, []);
-  return access;
-}
 
 export function LinksSection(props: {
   linksOn: boolean;
   /** The helper's last answer, and "connecting" only before the first one. */
   helper: HelperState;
+  /** The command that installs the helper. */
+  install: string;
   setup: LinksSetup;
   onSetup: (setup: LinksSetup) => void;
   /** Resolves false when the setting wasn't saved. */
   onLinks: (on: boolean) => Promise<boolean>;
-  /** Missing while this profile has no id, so no link rule can name it. */
-  onNewRule?: () => void;
-  /** The link rules. */
+  /** More rows, shown while links are on. */
   children: ReactNode;
 }) {
   const { linksOn, helper, setup, onSetup } = props;
   const isTurningOn = setup === "turn-on";
-  const [copied, setCopied] = useState("Copy");
-  const [isCardAsked, setCardAsked] = useState(false);
   const access = usePageAccess();
   const section = useRef<HTMLDivElement>(null);
   const explanation = useRef<HTMLDivElement>(null);
@@ -50,7 +38,7 @@ export function LinksSection(props: {
   const isSent = useRef(false);
   const step = linksStep(linksOn, helper, setup, access);
   const isAsking = step === "helper";
-  const isExplaining = step === "access" || (linksOn && isCardAsked && access === false);
+  const isExplaining = step === "access";
 
   useEffect(() => {
     if ((isTurningOn || setup === "links") && linksOn) {
@@ -59,8 +47,6 @@ export function LinksSection(props: {
     }
     if (setup === "helper" && helper === "here") onSetup(null);
   }, [helper, isTurningOn, linksOn, onSetup, setup]);
-
-  if (isCardAsked && (!linksOn || access)) setCardAsked(false);
 
   function turnLinksOn() {
     isSent.current = true;
@@ -108,7 +94,6 @@ export function LinksSection(props: {
 
   function turnOn() {
     isSent.current = false;
-    setCopied("Copy");
     onSetup("turn-on");
   }
 
@@ -120,8 +105,7 @@ export function LinksSection(props: {
   function continueToChrome() {
     // First, because Chrome asks only while it still counts this as the click.
     const answer = askPageAccess().catch(() => false);
-    press(() => setCardAsked(false));
-    if (linksOn) return;
+    isActed.current = true;
     // Access can arrive before this answer, and would send the setting a second time.
     isSent.current = true;
     void answer.then(turnLinksOn);
@@ -129,61 +113,40 @@ export function LinksSection(props: {
 
   function cancel() {
     onSetup(null);
-    setCardAsked(false);
-  }
-
-  function copy() {
-    navigator.clipboard.writeText(COMMAND).then(
-      () => setCopied("Copied"),
-      () => setCopied("Couldn’t copy"),
-    );
   }
 
   return (
-    <div ref={section} tabIndex={-1} data-links>
-      <Section
-        title="Links from other apps"
-        action={
-          linksOn && (
-            <div className={css.actions}>
-              <button type="button" className={css.quiet} onClick={() => press(turnOff)}>
-                Turn off
-              </button>
-              {props.onNewRule && (
-                <span data-new-link>
-                  <Button icon={<Plus size={16} aria-hidden="true" />} onClick={props.onNewRule}>
-                    New link rule
-                  </Button>
-                </span>
-              )}
-            </div>
-          )
-        }
-      >
-        {step === "off" && (
-          <div className={css.box}>
-            <h3 className={css.boxTitle}>Open each link in the right profile</h3>
-            <Button main onClick={() => press(turnOn)}>
-              Turn on
-            </Button>
-          </div>
-        )}
+    <div ref={section} className={css.section} tabIndex={-1} data-links>
+      <Section title="Links from other apps" action={<Scope>{THIS_PROFILE}</Scope>}>
+        <Rows>
+          <Row
+            title="Open each link in the right profile"
+            note={
+              linksOn
+                ? undefined
+                : "Links open in the profile you used last. Your link rules are kept."
+            }
+          >
+            {(id) => (
+              <Switch
+                labelledBy={id}
+                on={linksOn}
+                onChange={() => press(linksOn ? turnOff : turnOn)}
+              />
+            )}
+          </Row>
+          {linksOn && props.children}
+        </Rows>
         {step === "helper" && (
-          <div className={css.box}>
-            <h3 className={css.boxTitle}>First, install the helper</h3>
-            <span>In the Layby folder</span>
-            <div className={css.row}>
-              <code className={css.command}>{COMMAND}</code>
-              <Button icon={<Copy size={16} aria-hidden="true" />} onClick={copy}>
-                <span aria-live="polite">{copied}</span>
-              </Button>
-            </div>
-            <div className={css.row}>
-              <Button main onClick={connect}>
-                Check now
-              </Button>
+          <div className={css.install}>
+            <CommandBox
+              title="First, install the helper"
+              command={props.install}
+              after="Paste this in Terminal. Layby connects by itself when it’s done."
+              onRetry={connect}
+            >
               <Button onClick={() => press(cancel)}>Cancel</Button>
-            </div>
+            </CommandBox>
           </div>
         )}
         {step === "lost" && (
@@ -224,19 +187,6 @@ export function LinksSection(props: {
               <Button onClick={() => press(cancel)}>Cancel</Button>
             </div>
           </div>
-        )}
-        {linksOn && props.children}
-        {linksOn && access === false && !isExplaining && (
-          <p className={css.noCard}>
-            Questions show on Layby’s icon
-            <button
-              type="button"
-              className={css.quiet}
-              onClick={() => press(() => setCardAsked(true))}
-            >
-              Show a card on the page instead
-            </button>
-          </p>
         )}
       </Section>
     </div>

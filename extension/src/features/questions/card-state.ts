@@ -87,7 +87,7 @@ export function cardText(card: Card): { title: string; line: string } {
 export function questionCard(tab: OpenTab, profiles: OtherProfile[]): Card | null {
   const { key, question } = tab;
   if (!question) return null;
-  // Nothing tells the extension this profile's own name.
+  // Cards say "here" rather than naming this profile.
   const here = "";
   switch (question.kind) {
     case "wrong": {

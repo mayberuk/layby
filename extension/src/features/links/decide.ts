@@ -25,6 +25,10 @@ export type Given = {
   lastSent: string | null;
   /** Chrome had just started, so this may be a start page. */
   isStarting: boolean;
+  /** The profile that links no rule covers open in. */
+  otherLink?: string;
+  /** False when the person never wants "Wrong profile?". */
+  asks: boolean;
 };
 
 function namedProfile({ asked, ...page }: Link, rules: Rules): string | null {
@@ -37,7 +41,7 @@ const openAt = (url: string, open: Given["open"]) =>
   open.filter((tab) => tab.url === url).toSorted((a, b) => b.lastUsed - a.lastUsed)[0];
 
 export function decide(link: Link, given: Given): Fate {
-  const { rules, view, me, open, lastSent, isStarting } = given;
+  const { rules, view, me, open, lastSent, isStarting, otherLink, asks } = given;
   const others = view.helper === "here" ? view.others : [];
   const isKnown = (id: string | null) => others.some((other) => other.id === id);
 
@@ -50,8 +54,11 @@ export function decide(link: Link, given: Given): Fate {
       ? { do: "go", key: same.key }
       : { do: "go", key: same.key, closedUrl: link.asked };
   }
+  if (profile === null && otherLink !== undefined && isKnown(otherLink) && !isStarting) {
+    return { do: "send", to: otherLink };
+  }
   const [first] = others;
-  if ((profile !== null && profile === me) || isStarting || !first) return { do: "leave" };
+  if ((profile !== null && profile === me) || isStarting || !first || !asks) return { do: "leave" };
   return { do: "ask", to: lastSent !== null && isKnown(lastSent) ? lastSent : first.id };
 }
 

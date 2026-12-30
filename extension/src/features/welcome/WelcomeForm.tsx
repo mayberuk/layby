@@ -52,14 +52,19 @@ export function WelcomeForm(props: {
           </ul>
         </Section>
       )}
-      <label className={css.links}>
-        <input
-          type="checkbox"
-          checked={isLinks}
-          onChange={(event) => setLinks(event.target.checked)}
-        />
-        Links from other apps
-      </label>
+      <Section
+        title="Links from other apps"
+        note="Links from chat and email can open in the right profile. This needs a small helper app, and Layby in each profile."
+      >
+        <label className={css.links}>
+          <input
+            type="checkbox"
+            checked={isLinks}
+            onChange={(event) => setLinks(event.target.checked)}
+          />
+          Set this up next
+        </label>
+      </Section>
       <div className={css.go}>
         <Button main disabled={props.isBusy} onClick={() => props.onBegin(picked, isLinks)}>
           {words(props.offers.length, picked.length, isLinks)}

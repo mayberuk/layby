@@ -16,6 +16,7 @@ import { openStore } from "../chrome/store";
 import { setPinned } from "../chrome/tabs";
 import { setTimer } from "../chrome/timers";
 import { loadWatch, saveWatch } from "../chrome/watch";
+import { watchForNewFiles } from "../profiles/new-files";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { arrange } from "./arrange";
 import { closeTabs } from "./close";
@@ -97,13 +98,36 @@ describe("a feature's round", () => {
     expect(rounds.at(-1)?.now).toBe(NOON + MINUTE);
   });
 
-  test("runs after any timer", async () => {
+  test("runs after a tab timer", async () => {
     const { feature, rounds } = watcher();
     await begin(feature);
     await setTimer("check", NOON + HOUR);
     await pretend.tick(HOUR);
     expect(rounds.map(({ now }) => now)).toEqual([NOON, NOON + HOUR]);
   });
+
+  test.each([true, false])(
+    "checking for new files runs no tab round (browser startup: %s)",
+    async (starting) => {
+      const { feature, rounds } = watcher();
+      const onDisk = vi.fn(async () => "2.0.0");
+      pretend = pretendChrome({ now: NOON, windows: [[{ url: ACME }]] });
+      await pretend.start(() => {
+        startBackground([feature], (run) => {
+          if (starting) run();
+        });
+        watchForNewFiles(onDisk);
+      });
+
+      await pretend.tick(MINUTE);
+      expect(onDisk).toHaveBeenCalledOnce();
+      expect(rounds.map(({ now }) => now)).toEqual(starting ? [NOON] : []);
+
+      await setTimer("check", NOON + 2 * MINUTE);
+      await pretend.tick(MINUTE);
+      expect(rounds.at(-1)?.now).toBe(NOON + 2 * MINUTE);
+    },
+  );
 
   test("runs after an edit, by the new rules", async () => {
     const { feature, rounds } = watcher();
@@ -552,6 +576,60 @@ describe("editing", () => {
   });
 });
 
+describe("restoring a settings file", () => {
+  const prefs = { ask: "icon", findable: false } as const;
+  const restore = { do: "restore", shared: { ...newShared(), closeAfter: null }, prefs } as const;
+
+  test("a failed save leaves both the rules and profile choices alone", async () => {
+    await begin();
+    const before = await loadSettings(0);
+    const store = await openStore();
+    pretend.fail("storage.set", "The disk is full.", 1);
+
+    expect(await ask(restore)).toEqual({ ok: false, problem: "not-saved" });
+    expectLogged(1);
+    expect(await loadSettings(0)).toEqual(before);
+    expect(await store.undo()).toBeNull();
+  });
+
+  test("Undo after a worker restart puts the shared and local choices back together", async () => {
+    await begin();
+    const result = await ask(restore);
+    expect(await loadSettings(0)).toMatchObject({ ...prefs, shared: { closeAfter: null } });
+    if (!result.ok || result.undo === null) throw new Error("Expected an Undo for the restore.");
+
+    pretend.stop();
+    await start();
+    const undo = { do: "undo", id: result.undo } as const;
+    const restored = await loadSettings(0);
+    pretend.fail("storage.set", "The disk is full.", 1);
+    expect(await ask(undo)).toEqual({ ok: false, problem: "not-saved" });
+    expectLogged(1);
+    expect(await loadSettings(0)).toEqual(restored);
+
+    expect(await ask(undo)).toMatchObject({ ok: true });
+    expect(await loadSettings(0)).toMatchObject({
+      ask: "card",
+      findable: true,
+      shared: { closeAfter: 3 * 24 * HOUR },
+    });
+  });
+
+  test("restoring only this profile's choices leaves the shared revision alone", async () => {
+    await begin();
+    const before = await loadSettings(0);
+    const watch = await loadWatch(0);
+    const result = await ask({ ...restore, shared: before.shared });
+    expect(await loadSettings(0)).toEqual({ ...before, ...prefs });
+    expect(await loadWatch(0)).toEqual(watch);
+    if (!result.ok || result.undo === null) throw new Error("Expected an Undo for the restore.");
+
+    expect(await ask({ do: "undo", id: result.undo })).toMatchObject({ ok: true });
+    expect(await loadSettings(0)).toEqual({ ...before, ask: "card", findable: true });
+    expect(await loadWatch(0)).toEqual(watch);
+  });
+});
+
 test("features run in the order that handles arriving tabs before outgoing links", () => {
   expect(features.map(({ name }) => name)).toEqual([
     "arriving",
@@ -564,6 +642,7 @@ test("features run in the order that handles arriving tabs before outgoing links
     "order",
     "snooze",
     "closing",
+    "elsewhere",
   ]);
 });
 

@@ -78,7 +78,10 @@ test("real Chrome opens a link from a grouped tab in that group", async ({ conte
   await page.bringToFront();
   await page.getByRole("link").click({ modifiers: ["ControlOrMeta"] });
 
-  await expect.poll(async () => (await tabs()).length).toBe(2);
+  // Both loaded first, because Chrome's address filter can leave out a tab that is still loading.
+  await expect
+    .poll(async () => (await tabs()).filter((tab) => tab.status === "complete").length)
+    .toBe(2);
   const [from, linked] = await tabs();
   expect({
     sameGroup: linked!.groupId === from!.groupId && linked!.groupId !== -1,

@@ -1,5 +1,5 @@
-import { sayTime, shownAddress } from "@layby/shared";
-import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { readRules, sayTime, shownAddress } from "@layby/shared";
+import { ArrowLeft, ChevronRight, Search, Settings } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { now } from "../../chrome/clock";
 import { faviconUrl } from "../../chrome/favicon";
@@ -8,6 +8,7 @@ import { openRules } from "../../chrome/pages";
 import { currentWindowId } from "../../chrome/tabs";
 import { popupView } from "../../chrome/toolbar";
 import { ClosedTabs } from "../../features/closed-tabs/ClosedTabs";
+import { waitingReason } from "../../features/closing/may-close";
 import { WaitingSection } from "../../features/closing/WaitingSection";
 import { WouldHaveClosed } from "../../features/first-week/WouldHaveClosed";
 import { MoveView } from "../../features/move/MoveView";
@@ -19,10 +20,13 @@ import {
   type SectionsInput,
   wouldHaveClosed,
 } from "../../features/open-tabs/sections";
+import { questionCard } from "../../features/questions/card-state";
 import { QuestionPanel } from "../../features/questions/QuestionPanel";
 import { SearchResults } from "../../features/search/SearchResults";
+import { useElsewhere } from "../../features/search/useElsewhere";
 import { SnoozeView } from "../../features/snooze/SnoozeView";
 import type { Ask } from "../../tabs/messages";
+import { useProfiles } from "../../profiles/useProfiles";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { useAction } from "../../tabs/useAction";
 import { useSettings } from "../../tabs/useSettings";
@@ -43,6 +47,8 @@ export function Popup() {
   const isSearching = query.trim() !== "";
   const [list, setList] = useState<"closed" | "first-week" | "move" | null>(null);
   const closed = useClosedTabs(isSearching || list === "closed");
+  const elsewhere = useElsewhere(query);
+  const { others } = useProfiles();
   const { shown, run, edit, say, hide } = useAction();
   /** The key of the tab the snooze view is for. */
   const [snoozing, setSnoozing] = useState<string | null>(null);
@@ -73,6 +79,7 @@ export function Popup() {
       ? {
           open: view.open,
           snoozed: view.snoozed,
+          duplicates: view.duplicates,
           shared: settings.settings.shared,
           linksOn: settings.settings.linksOn,
           watch: settings.watch,
@@ -82,11 +89,25 @@ export function Popup() {
         }
       : null;
   const current = input?.open.find((tab) => tab.tabId === input.currentTabId);
-  const described = input && current ? describeCurrent(current, input.shared, input.linksOn) : null;
-  const waiting =
-    input?.open.filter((tab) => tab.waiting && tab.tabId !== input.currentTabId) ?? [];
+  const described =
+    input && current
+      ? describeCurrent(current, input.shared, input.linksOn, input.duplicates.has(current.key))
+      : null;
+  const waiting: OpenTab[] = [];
+  if (input && settings.status === "ready") {
+    const given = { settings: settings.settings, rules: readRules(input.shared, input.linksOn) };
+    for (const tab of input.open) {
+      if (
+        tab.tabId !== input.currentTabId &&
+        waitingReason(tab, given, input.now, input.duplicates)
+      ) {
+        waiting.push(tab);
+      }
+    }
+  }
+  const waitingKeys = new Set(waiting.map(({ key }) => key));
   const headings = input
-    ? sections({ ...input, open: input.open.filter((tab) => !tab.waiting) })
+    ? sections({ ...input, open: input.open.filter((tab) => !waitingKeys.has(tab.key)) })
     : [];
   const week = input ? wouldHaveClosed(input) : null;
   const overdue = week?.tabs.length ?? 0;
@@ -97,6 +118,7 @@ export function Popup() {
   }
 
   const goTo = (key: string) => void run(() => ({ do: "go", key }), "");
+  const showElsewhere = (to: string, tab: number) => void run(() => ({ do: "show", to, tab }), "");
   // Undo is the last button of a message.
   const focusUndo = () =>
     [...(popup.current?.querySelectorAll<HTMLElement>('[role="status"] button') ?? [])]
@@ -220,6 +242,17 @@ export function Popup() {
                 setQuery(event.target.value);
               }}
             />
+            <button
+              type="button"
+              className={css.gear}
+              aria-label="Settings"
+              title="Settings"
+              onClick={() =>
+                void openRules("pane=closing").catch(() => say("That didn’t work. Try again."))
+              }
+            >
+              <Settings size={16} aria-hidden="true" />
+            </button>
           </div>
           {failed.length > 0 && (
             <div className={css.failed}>
@@ -245,6 +278,8 @@ export function Popup() {
                   onOpen={goTo}
                   onWake={wake}
                   onReopen={reopen}
+                  elsewhere={elsewhere}
+                  onShow={showElsewhere}
                 />
               </div>
             ) : list === "move" && current ? (
@@ -290,6 +325,7 @@ export function Popup() {
                     tab={current}
                     line={described.line}
                     hasRule={described.rule !== null}
+                    asked={questionCard(current, others)?.kind}
                     onRule={() => toRules(described.rule, current.key)}
                     onSnooze={() => {
                       hide();

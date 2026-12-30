@@ -9,6 +9,11 @@ export type ChromeCheck = {
 /** One list, run against both real Chromium and the pretend Chrome. */
 export const chromeChecks: ChromeCheck[] = [
   {
+    name: "the manifest gives Layby's version",
+    run: async () => chrome.runtime.getManifest().version,
+    expected: "2.0.0",
+  },
+  {
     name: "web access starts off and both permission events accept listeners",
     run: async () => {
       const changed = () => {};
@@ -179,6 +184,23 @@ export const chromeChecks: ChromeCheck[] = [
       };
     },
     expected: { places: 0, active: false, frontUnchanged: true },
+  },
+  {
+    name: "Chrome records the opener of a copy opened in front",
+    run: async () => {
+      const url = chrome.runtime.getURL("icon/16.png");
+      const opener = await chrome.tabs.create({ url, active: false });
+      const copy = await chrome.tabs.create({
+        url,
+        windowId: opener.windowId,
+        openerTabId: opener.id,
+        active: true,
+      });
+      const opened = await chrome.tabs.get(copy.id!);
+      await chrome.tabs.remove([copy.id!, opener.id!]);
+      return { fromOpener: opened.openerTabId === opener.id, active: opened.active };
+    },
+    expected: { fromOpener: true, active: true },
   },
   {
     name: "pinning a grouped tab takes it out of its group and puts it first",

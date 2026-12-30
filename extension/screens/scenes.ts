@@ -19,7 +19,7 @@ export type Scene = {
   type?: string;
   /** The popup's first read of the database fails. */
   unreadable?: boolean;
-  /** Shows the Rules page with these rules, rather than the popup. */
+  /** Shows Settings with these rules, rather than the popup. */
   rules?: Shared;
   /** Link handling is on in this profile. */
   linksOn?: boolean;
@@ -27,14 +27,14 @@ export type Scene = {
   profiles?: ProfilesView;
   /** The rules behind a popup scene. */
   shared?: Shared;
-  /** Long enough ago that the first week is over, unless given. */
+  /** Long enough ago that the first week is over for a popup scene, and now for Settings. */
   installedAt?: number;
   snoozed?: SnoozedTab[];
   /** Set on the open tabs with these titles, for states that take time to reach. */
   marks?: Record<string, Partial<OpenTab>>;
   /** Shows a page with these cards drawn on it in turn, rather than the popup. */
   cards?: Card[];
-  /** What the Rules page is asked to open, such as "rule=…". */
+  /** What Settings is asked to open, such as "rule=…". */
   at?: string;
   /** Text the screen holds once it shows what the scene is for. */
   shows: string;
@@ -197,14 +197,17 @@ const longRules: Shared = {
 const everyday = [[current, ...others, goBackoff], [timePackage]];
 
 const asleep = { "Backoff in Go, explained": { dormant: true } };
-/** The Rules page with its everyday rules, in one state of sharing them. */
-const sharing = (profiles: ProfilesView, shows: string): Scene => ({
+/** Settings with its everyday rules, at one pane and with one thing known of the helper. */
+const settings = (at: string, shows: string, profiles?: ProfilesView): Scene => ({
   windows: everyday,
   closed: closedTabs(old),
   rules: everydayRules,
+  at,
   profiles,
   shows,
 });
+const helper = (profiles: ProfilesView, shows: string) =>
+  settings("pane=profiles", shows, profiles);
 
 const otherProfile = (name: string, here: boolean) => ({ id: name, name, here });
 const otherProfiles = [otherProfile("Acme", true), otherProfile("Home", false)];
@@ -295,6 +298,25 @@ export const scenes: Record<string, Scene> = {
     closed: [],
     press: ["Would have closed"],
     shows: "Closing starts",
+  },
+  move: {
+    windows: [
+      [
+        tab(
+          "docs.example.com/retry-budget",
+          "Quarterly summary of every retry budget ".repeat(3),
+          0,
+          {
+            active: true,
+          },
+        ),
+      ],
+    ],
+    shared: everydayRules,
+    closed: [],
+    profiles: { helper: "here", others: otherProfiles },
+    press: ["Move"],
+    shows: "Move to another profile",
   },
   search: {
     windows: [[current, ...others], [timePackage]],
@@ -389,23 +411,35 @@ export const scenes: Record<string, Scene> = {
     at: "rule=calendar",
     shows: "Pinned tabs come first",
   },
-  "rules-shared": sharing({ helper: "here", others: otherProfiles }, "Shared with Acme and Home"),
-  "rules-alone": sharing({ helper: "here", others: [] }, "No other profile has Layby yet"),
-  "rules-not-answering": sharing({ helper: "stopped", others: [] }, "Helper not answering"),
-  "links-helper": {
-    windows: everyday,
-    closed: closedTabs(old),
-    rules: everydayRules,
-    press: ["Turn on"],
-    shows: "First, install the helper",
+  "settings-closing": settings("pane=closing", "Nothing closes until"),
+  "settings-closing-off": {
+    ...settings("pane=closing", "Close duplicates"),
+    rules: { ...everydayRules, closesUnused: false },
   },
+  "settings-closing-explain": {
+    ...settings("pane=closing", "Chrome will ask about all your websites"),
+    press: ["Allow"],
+  },
+  "settings-snooze": settings("pane=snooze", "How the grid will look"),
+  "settings-data": settings("pane=more", "Rules and settings"),
+  "profiles-working": helper(
+    { helper: "here", version: "2.0.0", can: ["search"], others: otherProfiles },
+    "Matches this Layby",
+  ),
+  "profiles-missing": helper({ helper: "not-installed", others: [] }, "Install it once"),
+  "profiles-old": helper(
+    { helper: "here", version: "1.0.0", others: otherProfiles },
+    "Update it to search other profiles",
+  ),
+  "profiles-silent": helper({ helper: "stopped", others: [] }, "Layby can’t reach the helper"),
+  "links-helper": settings("links", "First, install the helper"),
   "links-on": {
-    ...sharing({ helper: "here", others: otherProfiles }, "New link rule"),
+    ...settings("pane=links", "New link rule", { helper: "here", others: otherProfiles }),
     rules: withLinkRules,
     linksOn: true,
   },
   "links-helper-lost": {
-    ...sharing({ helper: "stopped", others: [] }, "The helper isn’t answering."),
+    ...settings("pane=links", "The helper isn’t answering.", { helper: "stopped", others: [] }),
     rules: withLinkRules,
     linksOn: true,
   },

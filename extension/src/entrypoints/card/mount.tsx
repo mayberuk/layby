@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { ask } from "../../chrome/messages";
 import { LinkCard } from "../../features/questions/LinkCard";
 import cardStyles from "../../features/questions/LinkCard.module.css?inline";
+import { pressGuard } from "../../features/questions/press-guard";
 import type { Card } from "../../tabs/messages";
 import buttonStyles from "../../ui/Button.module.css?inline";
 import tokens from "../../ui/tokens.css?inline";
@@ -29,6 +30,41 @@ const FRAME = `.frame {
 // Each injection runs the script afresh, so what removes the last card is kept on the page.
 const world = globalThis as { laybyCard?: () => void };
 
+/**
+ * The host is one of the page's own elements, so the page can make the card see-through or move it
+ * over a button of its own. Pointer presses count only while the card is plainly what was clicked.
+ */
+function guardPresses(shadow: ShadowRoot, host: Element, frame: Element): () => void {
+  const guard = pressGuard();
+  const sight = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const { isVisible } = entry as IntersectionObserverEntry & { isVisible?: boolean };
+        guard.sees(isVisible === true, performance.now());
+      }
+    },
+    // Chrome answers `isVisible` only with both, and 100 is the shortest delay it allows.
+    { trackVisibility: true, delay: 100 } as IntersectionObserverInit,
+  );
+  sight.observe(frame);
+  const changes = new MutationObserver(() => guard.touched(performance.now()));
+  changes.observe(host, { attributes: true });
+  shadow.addEventListener(
+    "click",
+    (event) => {
+      // A click from the keyboard counts no presses, and can't be aimed by what the page draws.
+      if ((event as MouseEvent).detail === 0 || guard.allows(performance.now())) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
+  return () => {
+    sight.disconnect();
+    changes.disconnect();
+  };
+}
+
 /** Draws the card at the page's top right, in place of any card already there. */
 export function mountCard(card: Card, mode: ShadowRootMode = "closed"): ShadowRoot {
   world.laybyCard?.();
@@ -52,9 +88,11 @@ export function mountCard(card: Card, mode: ShadowRootMode = "closed"): ShadowRo
   // Outside a modal dialog the page is inert, so the card couldn't be pressed.
   (document.querySelector("dialog:modal") ?? document.documentElement).append(host);
   host.showPopover();
+  const unguard = guardPresses(shadow, host, frame);
 
   const root = createRoot(frame);
   const remove = () => {
+    unguard();
     root.unmount();
     host.remove();
   };

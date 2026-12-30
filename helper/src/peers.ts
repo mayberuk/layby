@@ -165,6 +165,50 @@ export async function meet(options: MeetOptions): Promise<Peers> {
   };
 }
 
+function identify(socketFile: string): Promise<Profile | null> {
+  return new Promise((resolve) => {
+    const socket = connect(socketFile);
+    const deadline = setTimeout(() => finish(null), GREET_WITHIN);
+    function finish(profile: Profile | null) {
+      socket.destroy();
+      clearTimeout(deadline);
+      resolve(profile);
+    }
+    socket.on("error", () => finish(null));
+    socket.on("close", () => finish(null));
+    socket.on(
+      "data",
+      createReader(
+        (raw) => {
+          const hello = readPeerMessage(raw);
+          finish(hello?.type === "hello" ? hello.profile : null);
+        },
+        () => finish(null),
+      ),
+    );
+  });
+}
+
+export async function inspectPeers(folder: string): Promise<Profile[]> {
+  const cwd = process.cwd();
+  try {
+    process.chdir(folder);
+  } catch {
+    return [];
+  }
+  try {
+    const sockets = readdirSync(".", { withFileTypes: true });
+    const profiles = await Promise.all(
+      sockets
+        .filter((socket) => socket.isSocket() && socket.name.endsWith(".sock"))
+        .map((socket) => identify(socket.name)),
+    );
+    return profiles.filter((profile): profile is Profile => profile !== null);
+  } finally {
+    process.chdir(cwd);
+  }
+}
+
 function typeOf(raw: unknown): string {
   const type = typeof raw === "object" && raw !== null && "type" in raw ? raw.type : undefined;
   return typeof type === "string" ? type.slice(0, 40) : "no type";

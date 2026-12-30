@@ -100,6 +100,8 @@ function plan(round: Round, view: ProfilesView, closed: ClosedTab[], started: nu
         open: [...latest.values()].filter((each) => each.key !== tab.key && mayGoTo(each)),
         lastSent: lastSentTo(tab.url, closed, view.others),
         isStarting,
+        otherLink: settings.shared.otherLink ?? undefined,
+        asks: settings.ask !== "never",
       },
     );
     const other = fate.do === "go" ? latest.get(fate.key) : undefined;

@@ -43,6 +43,8 @@ export function withoutQuestion(tab: OpenTab): OpenTab {
 export async function currentQuestion(tab: OpenTab): Promise<Question | null | undefined> {
   const { question } = tab;
   if (!question) return null;
+  // Until the reload is heard of, Chrome may still name a document that isn't the page's.
+  if (question.unloaded) return question.url === tab.url ? undefined : null;
   const documentId = await mainDocumentId(tab.tabId);
   if (documentId === undefined) return undefined;
   if (question.documentId !== undefined && question.documentId !== documentId) return null;
@@ -85,10 +87,13 @@ async function always(keeper: Keeper, tab: OpenTab, question: Question): Promise
 }
 
 async function openCopy(keeper: Keeper, tab: OpenTab, url: string): Promise<Answer> {
-  const tabId = await openInFront(url);
+  await keeper.store.write({ put: [{ ...tab, askedForCopy: true, openingCopy: true }] });
+  const tabId = await openInFront(url, tab);
   const { saved } = await keeper.sync();
   const put = saved.flatMap((each) => {
-    if (each.key === tab.key) return [{ ...withoutQuestion(each), askedForCopy: true }];
+    if (each.key === tab.key) {
+      return [{ ...withoutQuestion(each), askedForCopy: true, openingCopy: undefined }];
+    }
     return each.tabId === tabId ? [{ ...each, askedForCopy: true, fromApp: true }] : [];
   });
   await keeper.store.write({ put });

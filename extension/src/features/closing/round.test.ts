@@ -14,12 +14,13 @@ import { openStore } from "../../chrome/store";
 import * as chromeTabs from "../../chrome/tabs";
 import * as timers from "../../chrome/timers";
 import * as watching from "../../chrome/watch";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import type { Feature } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { extensionOrigin } from "../../testing/runtime";
+import type { Reason } from "../../tabs/closing";
 import { mayCloseUnused, mayCloseWaiting } from "./may-close";
 import { closingFeature } from "./round";
 
@@ -64,7 +65,7 @@ function expectLogged(times: number): void {
 
 /** Every feature unless given a list, because the hardest faults hide where they meet. */
 const start = (list?: Feature[]) =>
-  pretend.start(() => (list ? startBackground(list) : background.main()));
+  pretend.start(() => (list ? startBackground(list) : startFeatures()));
 
 type Setup = {
   shared?: Partial<Shared>;
@@ -532,9 +533,16 @@ test.each([
       if (!tab || !live) throw new Error("Birch isn't open.");
       const shown = { ...live, ...change };
       const waiting = { at: round.now, url: BIRCH, why: "text" as const };
+      const reasons = new Map<string, Reason>([[tab.key, { kind: "unused", ms: 2 * HOUR }]]);
       mayClose = [
-        mayCloseUnused(round)(tab, shown, round.live, round.now),
-        mayCloseWaiting(round)({ ...tab, waiting }, shown, round.live, round.now),
+        mayCloseUnused(round, reasons)(tab, shown, round.live, round.now, round.saved),
+        mayCloseWaiting(round, reasons)(
+          { ...tab, waiting },
+          shown,
+          round.live,
+          round.now,
+          round.saved,
+        ),
       ];
       return false;
     },

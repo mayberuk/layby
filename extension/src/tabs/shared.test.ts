@@ -47,6 +47,32 @@ test("saves the value as given, the undo, and when it was edited, and tells the 
   expect(heard).toContain("settings");
 });
 
+test("replacing shared settings with older defaults saves explicit resets", async () => {
+  await keeper.inTurn(() =>
+    saveShared(
+      keeper,
+      {
+        ...before,
+        closesUnused: false,
+        closesDuplicates: false,
+        otherLink: "home",
+        snooze: { morning: 10, afternoon: 15, evening: 19, tonight: 21 },
+      },
+      null,
+      NOON,
+    ),
+  );
+
+  await save(null);
+
+  expect((await loadSettings(0)).shared).toMatchObject({
+    closesUnused: true,
+    closesDuplicates: true,
+    otherLink: null,
+    snooze: { morning: 9, afternoon: 14, evening: 18, tonight: 20 },
+  });
+});
+
 describe("a value that comes without an undo", () => {
   test("drops the undo of an earlier edit, which would bring back something older", async () => {
     await keeper.store.write({ undo: undoOfEdit });

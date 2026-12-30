@@ -4,31 +4,33 @@ Chrome keeps profiles apart. The helper is a small program on your computer that
 
 Chrome starts one helper for each profile and talks to it over standard input and output. The messages are defined in [messages.ts](../shared/src/protocol/messages.ts).
 
-## Build, install and remove
+## Install, update and remove
 
-You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command.
-
-Build the helper and install it, in a terminal, in the Layby folder:
+In a terminal, run this command to install or update the helper on an Apple silicon Mac, Intel Mac or x64 Linux computer.
 
 ```sh
-vp install && vp run helper:install
+curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh
 ```
 
-Then load Layby once in each profile, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
+The script checks the download and installs the helper at `~/.layby/layby-helper`. It registers the helper for Helium, Chrome, Chrome Beta and Chromium where it finds their data folders. If a registration fails, the earlier registrations are restored. Your saved profiles and rules stay in those folders.
 
-The install allows Layby's own id, which the `key` in its manifest keeps the same on every computer. To allow a different one, run `./helper/dist/layby-helper install --extension <id>`.
+Load the Layby extension from its separate zip in each profile. Unzip it, open `chrome://extensions`, turn on Developer mode, then choose **Load unpacked** and select the extracted folder.
 
-Remove it:
+A successful update closes the browser's running helpers. Helpers from this release send a replacement notice so Layby can reconnect within seconds. Version 1 helpers close their connection.
+
+The check command shows each browser's registration, program path, version when known, and which profiles are connected. It gives a way to fix each problem it finds.
 
 ```sh
-./helper/dist/layby-helper uninstall
+~/.layby/layby-helper check
 ```
 
-- Both act on every Chrome, Chrome Beta and Chromium folder they find. Add `--browser-folder <folder>` to act on one browser data folder only, including one that isn't in the list below.
-- Chrome runs the program from where you installed it. If you move or delete the checkout, install again.
-- Installing again replaces the start script and the allowed extension, and keeps the saved profiles and rules.
-- Restart the browser after reinstalling, or profiles that were open while you removed the helper stay hidden from the others.
-- Removing takes away what makes Chrome run the helper. The saved profiles and the helper's copy of the rules stay in the browser folder's `Layby` folder; delete it by hand if you want them gone.
+To remove the browser registrations, run `~/.layby/layby-helper uninstall`. The saved profiles and the helper's copy of the rules stay in the browser folder's `Layby` folder.
+
+### Build from the checkout
+
+With [Vite+](https://viteplus.dev/guide/) installed, run `vp install && vp run helper:install` in the Layby folder. Load `extension/.output/chrome-mv3` as the unpacked extension. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
+
+To install for one browser data folder or a different extension ID, run `./helper/dist/layby-helper install --browser-folder <folder> --extension <id>`. To remove the registrations from the checkout, run `./helper/dist/layby-helper uninstall`.
 
 ## How the helpers find each other
 
@@ -73,13 +75,14 @@ Everything is written inside the browser's own data folder:
 | Chrome | `~/.config/google-chrome` | `~/Library/Application Support/Google/Chrome` |
 | Chrome Beta | `~/.config/google-chrome-beta` | `~/Library/Application Support/Google/Chrome Beta` |
 | Chromium | `~/.config/chromium` | `~/Library/Application Support/Chromium` |
+| Helium | `~/.config/net.imput.helium` | `~/Library/Application Support/net.imput.helium` |
 
-On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
+On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set. Helium uses `$HELIUM_CONFIG_HOME` first.
 
 | File in that folder | What it is |
 | --- | --- |
 | `NativeMessagingHosts/layby.helper.json` | Tells Chrome where the start script is, and which one extension may use it |
-| `Layby/start` | The start script: `#!/bin/sh`, then `exec '<program>' connect '<browser folder>' "$@"` |
+| `Layby/start` | The script Chrome runs to start the installed helper with the browser folder and extension origin |
 | `Layby/v1/live/*.sock` | One for each connected profile. Made while running |
 | `Layby/v1/profiles/<id>.json` | A profile's `{ id, name, folder }`. Made while running |
 | `Layby/v1/shared-*.json` | The newest shared rules. Made while running |
@@ -88,11 +91,13 @@ On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
 
 The helper needs to know which profile folder it's serving, so it can open that profile later. Chrome doesn't say.
 
-So Layby saves a random one-time mark in its own storage, then sends the same mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` in each profile for it. The folder that has the mark is the right one.
+Layby saves a random one-time mark in its own storage and sends the mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` first in the browser's install folder, then in the other browser folders it knows. It puts shared rules, profile records and live connections in the browser folder that holds the mark and uses that folder to reopen closed profiles.
 
 It uses nothing else in those files, and never writes to them. It also checks which profile folders still exist, so a deleted profile leaves the list.
 
-To name the profile, it reads the `Local State` file in the browser's data folder, and takes only that folder's name from it (`profile.info_cache.<folder>.name`). It never writes to it. If the name can't be read, the profile keeps the one Layby sent, "Unnamed profile". A profile renamed in Chrome shows its new name the next time it connects.
+To name the profile, the helper reads only `profile.info_cache.<folder>.name` from the browser's `Local State` file. The helper gives the mark and name about a second to appear. If the name still can't be read, the profile keeps its saved name, or uses "Unnamed profile" on its first connection. A profile renamed in the browser shows its new name the next time it connects.
+
+Run `./helper/dist/layby-helper check` to see unresolved profile folders or names. Add `--browser-folder <folder>` to check a custom folder.
 
 ## What keeps it private
 

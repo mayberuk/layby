@@ -1,6 +1,6 @@
 # Handoff
 
-The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs, snooze, Move, links from other apps, first run and sharing rules between profiles are built. What's left is listed under [What works now](#what-works-now). The owner approved building all of version 1 on 27 December 2026.
+The popup, closed tabs, search, rules, tab order, automatic closing, dormant tabs, snooze, Move, links from other apps, first run and sharing rules between profiles are built. Version 2 adds search across profiles, a choice for any other link, closing duplicates, a Settings page, updates that take one command and a helper that says how it's doing. What's left is listed under [What works now](#what-works-now). The owner approved building all of version 1 on 27 December 2026, and version 2 afterwards.
 
 ## Read in this order
 
@@ -16,19 +16,23 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 
 - The popup lists open tabs by when they'll close, with Snooze, Keep, Pin and Move for the current tab, snoozed tabs, and the first week's list. [Popup spec](docs/SPEC.md#1-the-popup)
 - Closed and snoozed tabs can be searched and reopened, with Undo. [Finding tabs](docs/SPEC.md#3-finding-closed-tabs)
-- The Rules page writes rules that group, pin, place and time tabs, and sets the tab order. [Rules](docs/SPEC.md#5-rules)
+- Settings (the popup's gear) has six panes: Closing, Rules, Links, Snooze, Profiles, and Shortcuts and data. Its Rules pane writes rules that group, pin, place and time tabs, and sets the tab order. [Rules](docs/SPEC.md#5-rules)
 - Unused tabs go dormant and then close. **A draft is never closed without asking:** an overdue tab with typed text, or one Layby can't check, waits in the popup for Close all or Keep all. Without website access that's every overdue tab. [Typed text](docs/SPEC.md#typed-text)
 - Move sends the current tab to another profile, with Undo. [Moving a tab](docs/SPEC.md#moving-a-tab)
 - Snooze takes typed times or the week grid, and Alt+S opens it. [Snooze](docs/SPEC.md#4-snooze)
-- Rules are shared between profiles once the helper is installed, and one line on the Rules page says whether they are. [Sharing](docs/SPEC.md#sharing-between-profiles) and [how to set it up](README.md#share-rules-between-profiles)
-- With links turned on in the Links section of the Rules page, a link from another app opens in the profile its rule names, goes to the tab that already shows it, or asks "Wrong profile?". The question shows in a card on the page with website access, and in the popup with a mark on the icon. [Links](docs/SPEC.md#8-links-from-other-apps) and [how to set it up](README.md#open-links-in-the-right-profile)
-- A new install opens a first-run page that suggests rules from the open tabs, and **Suggest rules** on the Rules page opens it again. [First run](docs/SPEC.md#10-first-run)
-- **Not built:** closing duplicates you browsed to, "Close these sooner?", snoozing until a pipeline finishes, and a choice for "Any other link".
+- Rules are shared between profiles once the helper is installed, and one line in Settings says whether they are. [Sharing](docs/SPEC.md#sharing-between-profiles) and [how to set it up](README.md#share-rules-between-profiles)
+- With links turned on in Settings' Links pane, a link from another app opens in the profile its rule names, goes to the tab that already shows it, or asks "Wrong profile?". The question shows in a card on the page with website access, and in the popup with a mark on the icon. [Links](docs/SPEC.md#8-links-from-other-apps) and [how to set it up](README.md#open-links-in-the-right-profile)
+- A new install opens a first-run page that suggests rules from the open tabs, and **Suggest rules** in Settings opens it again. [First run](docs/SPEC.md#10-first-run)
+- Of two copies of a page, the one used less recently closes after an unused hour, with Undo. It can be switched off, as can closing altogether.
+- Search finds open tabs in your other profiles too, and shows one where it is. Each profile can stop being findable.
+- A link no rule names can go to the profile chosen for **Any other link**.
+- Layby reloads by itself once its files are replaced. The helper installs and updates with one command from the latest GitHub release, and `layby-helper check` says what's wrong. [The helper](helper/README.md)
+- **Left out of version 2:** "Close these sooner?" and snoozing until a pipeline finishes.
 - GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
 
 ### What wasn't done
 
-Left for after version 1:
+Left for later:
 
 - After you close the last window while Chrome keeps running, as on a Mac, and reopen it, Layby doesn't recognise its Dormant group. The pages still load when clicked, but they don't leave the group.
 - A group of yours with the same name as a rule's, where tabs Layby added can be moved later.
@@ -47,9 +51,11 @@ Run `vp run screens` to see each scene in light and dark. Open one on its own, s
 
 ### What's covered
 
-Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Rules page in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, keeping a page with typed text open and asking, also for editors that keep their text box empty (a real CodeMirror 5 was tried once on 30 December), turning on website access, and first run. [Browser tests](extension/e2e)
+Flow tests run the real background code on the pretend Chrome. The Chromium tests use throwaway profiles and open the popup and Settings in browser tabs. They cover recording and snooze across restarts, popup actions and Undo, rules and order moving real tabs, moves by hand, dormant tabs, keeping a page with typed text open and asking, also for editors that keep their text box empty (a real CodeMirror 5 was tried once on 30 December), turning on website access, and first run. [Browser tests](extension/e2e)
 
-Two sets of tests run two profiles with the real helper, in Chromium on Linux. In [one](extension/e2e/profiles.spec.ts), the profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. In [the other](extension/e2e/links-profiles.spec.ts), a link with a rule opens once in the other profile, also when that one has no window, and stays when links are off. Others cover [Move](extension/e2e/move.spec.ts), [the card and already-open links](extension/e2e/questions.spec.ts), and, on the build as installed with no website access, [sharing, a link rule, Move and a waiting overdue tab](extension/e2e/without-access.spec.ts). GitHub's Mac job tests the helper, not the extension.
+Two sets of tests run two profiles with the real helper, in Chromium on Linux. In [one](extension/e2e/profiles.spec.ts), the profiles join their rules, pass on a new rule and a delete, and a closed one catches up when it opens. In [the other](extension/e2e/links-profiles.spec.ts), a link with a rule opens once in the other profile, also when that one has no window, and stays when links are off. Others cover [Move](extension/e2e/move.spec.ts), [the card and already-open links](extension/e2e/questions.spec.ts), and, on the build as installed with no website access, [sharing, a link rule, Move and a waiting overdue tab](extension/e2e/without-access.spec.ts). GitHub's Mac job tests the helper, not the extension. Search across profiles has a browser test with a stand-in helper, and the self-reload one with real replaced files.
+
+The upgrade from version 1 was tried once by hand, on Linux in Chromium and Helium. Rules, link rules, closed tabs and snoozed tabs were kept, both profiles showed their own names, search found a tab in the other one and `layby-helper check` found nothing wrong. Not tried: macOS, and installing from a published release.
 
 ### What wasn't tested
 
@@ -80,7 +86,7 @@ GitHub's Mac job opens a link from another app with the browser open and closed,
 
 ### 2. Draw the missing screens
 
-Renaming a profile after the first run isn't drawn. The first week's list, the Rules page's sharing line, **Ready to close**, the question in the popup and the **Suggest rules** button were built without a mock, so the owner hasn't seen them in one.
+Renaming a profile after the first run isn't drawn. The first week's list, the sharing line in Settings, **Ready to close**, the question in the popup and the **Suggest rules** button were built without a mock, so the owner hasn't seen them in one.
 
 To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its state to the list in [docs/prototype/build.ts](docs/prototype/build.ts), and run `vp run mocks`. Then link it from the spec. Smaller details still marked **(new)** in the spec are suggestions, and can change freely.
 
@@ -92,7 +98,7 @@ To draw one, change [docs/prototype/app.js](docs/prototype/app.js), add its stat
 
 ## Building the rest
 
-Next are "Close these sooner?", closing duplicates you browsed to and snoozing until a pipeline finishes. [Build order](docs/SPEC.md#build-order). The helper also takes a `rename` [message](shared/src/protocol/messages.ts), which the extension doesn't send.
+Next are "Close these sooner?" and snoozing until a pipeline finishes. [Build order](docs/SPEC.md#build-order). The helper also takes a `rename` [message](shared/src/protocol/messages.ts), which the extension doesn't send.
 
 **Links:**
 
@@ -116,7 +122,7 @@ Next are "Close these sooner?", closing duplicates you browsed to and snoozing u
 
 **Features:** a [`Feature`](extension/src/tabs/feature.ts) can listen, run a round and answer messages, inside `inTurn` with `answer` or outside it with `direct`. Add it to [features/index.ts](extension/src/features/index.ts). Move, group and pin tabs only through `arrange`, and close them through `closeTabs` inside `keeper.inTurn`. Only automatic closing passes `"quietly"`.
 
-**Rules page:** its sections are Links from other apps, Tabs and Tab order. Both rule lists are one [`RuleList`](extension/src/features/rules/RuleList.tsx), told which kind to show. `rules.html#rule=<id>` opens a rule, and `#tab=<key>` starts a rule from a tab.
+**Settings** (`rules.html`, the old Rules address, which opens at Rules): [Settings.tsx](extension/src/entrypoints/rules/Settings.tsx) holds the panes and `#pane=<name>` opens one. Both rule lists are one [`RuleList`](extension/src/features/rules/RuleList.tsx), told which kind to show. `rules.html#rule=<id>` opens a rule, and `#tab=<key>` starts a rule from a tab.
 
 Also:
 

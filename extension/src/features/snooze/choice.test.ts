@@ -62,3 +62,12 @@ test("the view opens on tomorrow 9 am, with past squares disabled and one in the
   expect(labelled('disabled=""')).toEqual(["Today, 9:00 am", "Today, 2:00 pm"]);
   expect(markup).toContain(">Snooze until tomorrow, 9:00 am</button>");
 });
+
+test("typed words and squares use the times from Settings", () => {
+  const times = { morning: 7, afternoon: 13, evening: 19, tonight: 22 };
+
+  expect(chosenTime(firstChoice(tuesday, times), tuesday, times)).toEqual(
+    new Date(2026, 11, 30, 7),
+  );
+  expect(chosenTime(typed("tonight"), tuesday, times)).toEqual(new Date(2026, 11, 29, 22));
+});

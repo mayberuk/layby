@@ -1,6 +1,10 @@
-export const SQUARES = { days: 7, hours: [9, 14, 18] } as const;
+export const SQUARES = { days: 7 } as const;
 
-/** `day` counts from today. */
+/** Hours of the day. */
+export type SnoozeTimes = { morning: number; afternoon: number; evening: number; tonight: number };
+export const SNOOZE_TIMES: SnoozeTimes = { morning: 9, afternoon: 14, evening: 18, tonight: 20 };
+
+/** `day` counts from the grid's first day. */
 export type Square = { day: number; hour: number; at: Date; past: boolean };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -61,7 +65,7 @@ function daysAhead(word: string, now: Date): number | null {
 }
 
 /** Null when the text can't be read, or its time has passed. */
-export function parseSnooze(text: string, now: Date): Date | null {
+export function parseSnooze(text: string, now: Date, times = SNOOZE_TIMES): Date | null {
   const typed = text.trim().toLowerCase();
   const [, count, unit] = WAIT.exec(typed) ?? [];
   if (unit) return after(Number(count), unit[0] as keyof typeof MINUTES_IN, now);
@@ -76,22 +80,26 @@ export function parseSnooze(text: string, now: Date): Date | null {
   }
   const days = daysAhead(word, now);
   if (days === null) return null;
-  const at = on(now, days, ...(clock ?? ([word === "tonight" ? 20 : 9, 0] as const)));
+  const usual = word === "tonight" ? times.tonight : times.morning;
+  const at = on(now, days, ...(clock ?? ([usual, 0] as const)));
   return at > now ? at : null;
 }
 
-export function squares(now: Date): Square[] {
-  return SQUARES.hours.flatMap((hour) =>
+/** A row for morning, afternoon and evening, each seven days from the first with a time to come. */
+export function squares(now: Date, times = SNOOZE_TIMES): Square[] {
+  const hours = [times.morning, times.afternoon, times.evening];
+  const first = hours.some((hour) => on(now, 0, hour) > now) ? 0 : 1;
+  return hours.flatMap((hour) =>
     Array.from({ length: SQUARES.days }, (_, day) => {
-      const at = on(now, day, hour);
+      const at = on(now, first + day, hour);
       return { day, hour, at, past: at <= now };
     }),
   );
 }
 
-/** Tomorrow at 9 am. */
-export function firstSquare(now: Date): Date {
-  return on(now, 1, SQUARES.hours[0]);
+/** Tomorrow morning. */
+export function firstSquare(now: Date, times = SNOOZE_TIMES): Date {
+  return on(now, 1, times.morning);
 }
 
 // Counted on UTC dates, which have no clock changes.
@@ -119,6 +127,12 @@ export function sayTime(at: Date, now: Date): string {
             ? `next ${weekday}`
             : `${at.getDate()} ${MONTHS[at.getMonth()]}`;
   return `${day}, ${clockTime(at)}`;
+}
+
+/** A week from now is today's weekday, which would read as today, so it gets its date. */
+export function sayStart(at: Date, now: Date): string {
+  const date = `${MONTHS[at.getMonth()]!.slice(0, 3)} ${at.getDate()}`;
+  return sayTime(at, now).replace(/^next (\w+), /, `$1, ${date}, `);
 }
 
 /** The short form of `sayTime`, for a row in a list. */

@@ -53,11 +53,17 @@ for (const scene of [
   }
 }
 
-const rulesScenes = [
+const settingsScenes = [
   "rules",
-  "rules-shared",
-  "rules-alone",
-  "rules-not-answering",
+  "settings-closing",
+  "settings-closing-off",
+  "settings-closing-explain",
+  "settings-snooze",
+  "settings-data",
+  "profiles-working",
+  "profiles-missing",
+  "profiles-old",
+  "profiles-silent",
   "links-helper",
   "links-on",
   "links-helper-lost",
@@ -68,18 +74,16 @@ const rulesScenes = [
   "rules-long",
 ];
 
-for (const scene of rulesScenes) {
+for (const scene of settingsScenes) {
   for (const { suffix, surface, scheme } of themes) {
     test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       const errors = await open(page, `${scene}${suffix}`);
 
-      await expect(page.locator("[data-rules]")).toHaveCSS("background-color", surface);
-      // A dropdown's hidden input isn't pressed, and a checkbox is pressed by its whole label.
+      await expect(page.locator("[data-settings]")).toHaveCSS("background-color", surface);
+      // Neither a dropdown's hidden input nor the file chooser's is pressed.
       const sizes = await page
-        .locator(
-          'button, input:not([aria-hidden="true"]):not([type="checkbox"]), a[href], select, label:has(input[type="checkbox"])',
-        )
+        .locator('button, input:not([aria-hidden="true"]):not([hidden]), a[href], select')
         .evaluateAll((found) => found.map((each) => each.getBoundingClientRect().toJSON()));
       expect(sizes.length).toBeGreaterThan(0);
       expect(sizes.filter(({ width, height }) => width < 24 || height < 24)).toEqual([]);
@@ -91,7 +95,7 @@ for (const scene of rulesScenes) {
 const savedRows = (page: Page) => page.locator("[data-rule]");
 const anyOther = (page: Page) => page.getByRole("listitem").filter({ hasText: "Any other tab" });
 
-test("the Rules page lists the made-up rules, what they match, and the order", async ({ page }) => {
+test("the Rules pane lists the made-up rules, what they match, and the order", async ({ page }) => {
   await open(page, "rules");
 
   await expect(savedRows(page)).toHaveText([
@@ -102,7 +106,8 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
     /search\.example.*closes after 2 hours.*1 open$/,
     /calendar\.example.*pinned.*1 open$/,
   ]);
-  await expect(anyOther(page)).toContainText("2 open");
+  await expect(anyOther(page)).toContainText("dormant after 12 hours");
+  await expect(anyOther(page)).toContainText("closes after 3 days");
   await expect(page.locator("button[draggable=true]")).toHaveText([
     "Reviews",
     "Claude",
@@ -111,46 +116,36 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
     "Other tabs",
     "Dormant",
   ]);
-  await expect(page.getByRole("heading", { name: "Links from other apps" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Rules/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
-const SETUP = "In the Layby folder./layby-helper install";
+const INSTALL =
+  "curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh";
 
-for (const [scene, line] of [
-  ["rules", `Rules not shared${SETUP}Try again`],
-  ["rules-shared", "Shared with Acme and Home"],
-  ["rules-alone", "No other profile has Layby yet"],
-  ["rules-not-answering", `Helper not answering${SETUP}Try again`],
+for (const [scene, status, command] of [
+  ["profiles-missing", "Not installed", INSTALL],
+  ["profiles-old", "Needs an update", INSTALL],
+  ["profiles-silent", "Not answering", "~/.layby/layby-helper check"],
 ] as const) {
-  test(`the ${scene} scene says where sharing stands`, async ({ page }) => {
+  test(`the ${scene} scene says what is wrong with the helper`, async ({ page }) => {
     await open(page, scene);
 
-    await expect(page.locator("[data-sharing]")).toHaveText(line);
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+    await expect(page.locator("[data-helper] code")).toHaveText(command);
   });
 }
 
-test("each Try again with no helper shows that it looked again", async ({ page }) => {
-  await open(page, "rules");
-  const line = page.locator("[data-sharing]");
-  const status = line.getByRole("status");
-  // A word can come and go between two looks at the page, so each one is recorded.
-  await status.evaluate((element) => {
-    const said: string[] = [];
-    Object.assign(window, { said });
-    new MutationObserver(() => said.push(element.textContent)).observe(element, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-  });
-  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
-  const once = ["Looking for the helper…", "Looked again, still no helper"];
-
-  await line.getByRole("button", { name: "Try again" }).click();
-  await expect.poll(said).toEqual(once);
-  await line.getByRole("button", { name: "Try again" }).click();
-  await expect.poll(said).toEqual([...once, ...once]);
+test("Try again with no helper shows that it looked again, each time", async ({ page }) => {
+  await open(page, "profiles-missing");
+  const fix = page.locator("[data-helper]");
+  for (let press = 0; press < 2; press++) {
+    await fix.getByRole("button", { name: "Try again" }).click();
+    await expect(fix.getByRole("button", { name: "Looking…" })).toBeFocused();
+    await expect(fix.getByRole("button", { name: "Try again" })).toBeFocused();
+  }
 });
 
 test("the editor scene has the mock's two conditions and their matches", async ({ page }) => {
@@ -185,11 +180,11 @@ test("the new-rule scene offers the open tabs, and the pin scene the pinning rul
   );
 });
 
-test("with no rules only the Any other tab row and the button show", async ({ page }) => {
+test("with no rules the list has only Any other tab and the button", async ({ page }) => {
   await open(page, "rules-empty");
 
-  await expect(page.getByRole("listitem")).toHaveCount(1);
   await expect(anyOther(page)).toBeVisible();
+  await expect(savedRows(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New tab rule" })).toBeVisible();
 });
 
@@ -452,7 +447,8 @@ for (const [scene, button, answer] of [
   test(`${button} sends its answer and takes the card away`, async ({ page }) => {
     await openCard(page, scene);
 
-    await page.getByRole("button", { name: button }).click();
+    // The card ignores the pointer at first. questions.spec.ts clicks it with the mouse.
+    await page.getByRole("button", { name: button }).press("Enter");
 
     await expect(card(page)).toHaveCount(0);
     await expect.poll(() => sent(page)).toBe(answered(answer));
@@ -465,7 +461,7 @@ test("Move sends the chosen profile", async ({ page }) => {
   await expect(profile).toHaveValue("Freelance");
 
   await profile.selectOption("Home");
-  await page.getByRole("button", { name: "Move" }).click();
+  await page.getByRole("button", { name: "Move" }).press("Enter");
 
   await expect(card(page)).toHaveCount(0);
   await expect.poll(() => sent(page)).toBe(answered({ move: "Home" }));
@@ -484,7 +480,7 @@ test("a refused answer shows why and resumes the countdown when the card is left
   await openCard(page, "card-refused");
 
   const always = page.getByRole("button", { name: "Always" });
-  await always.click();
+  await always.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("The other profile can’t open this page.");
   await expect(always).toBeFocused();
   await page.clock.fastForward(60_000);
@@ -509,7 +505,7 @@ test("Escape dismisses the card while its answer is still pending", async ({ pag
   });
 
   const always = page.getByRole("button", { name: "Always" });
-  await always.click();
+  await always.press("Enter");
   await expect(card(page)).toHaveAttribute("aria-busy", "true");
   await always.press("Escape");
 
@@ -539,4 +535,74 @@ test("the popup asks about the current tab and keeps asking", async ({ page }) =
   await expect(question).toContainText("Opened here. Move it to:");
   await expect(question.getByRole("combobox", { name: "Profile" })).toHaveValue("Acme");
   await expect(question.getByRole("button", { name: "Move" })).toBeVisible();
+});
+
+const LIME = "rgb(228, 242, 34)";
+
+for (const [scene, snooze, move] of [
+  ["question-wrong", "plain", 0],
+  ["question-moved", "plain", 1],
+  ["question-open", "lime", 1],
+] as const) {
+  test(`beside the ${scene} card there is one lime button and one Move`, async ({ page }) => {
+    await open(page, scene);
+    const current = page.getByRole("region", { name: "Current tab" });
+    const button = current.getByRole("button", { name: "Snooze" });
+
+    if (snooze === "lime") await expect(button).toHaveCSS("background-color", LIME);
+    else await expect(button).not.toHaveCSS("background-color", LIME);
+    await expect(current.getByRole("button", { name: "Move", exact: true })).toHaveCount(move);
+  });
+}
+
+test("the Move view gives a cut title a line to itself and names no unpicked profile", async ({
+  page,
+}) => {
+  await open(page, "move");
+  const sentence = page.locator("p", { hasText: "closes here" });
+
+  await expect(sentence).toContainText("closes here and opens in the profile you pick.");
+  const [title, rest] = await sentence.locator("span").all();
+  const [whole, cut, after] = await Promise.all(
+    [sentence, title!, rest!].map(async (each) => (await each.boundingBox())!),
+  );
+  expect(after!.y).toBeGreaterThanOrEqual(cut!.y + cut!.height);
+  // The cut title runs to the paragraph's right padding, so nothing is left blank after it.
+  expect(whole!.x + whole!.width - (cut!.x + cut!.width)).toBeCloseTo(8, 0);
+});
+
+test("the focus outline around the Links section stays clear of its words", async ({ page }) => {
+  await open(page, "links-helper");
+  const section = page.locator("[data-links]");
+
+  await expect(section).toBeFocused();
+  const outer = (await section.boundingBox())!;
+  const heading = (await page
+    .getByRole("heading", { name: "Links from other apps" })
+    .boundingBox())!;
+  const scope = (await section.getByText("Only in this profile").boundingBox())!;
+  // A 2px outline drawn inside the edge, and some air.
+  expect(heading.x - outer.x).toBeGreaterThanOrEqual(6);
+  expect(outer.x + outer.width - (scope.x + scope.width)).toBeGreaterThanOrEqual(6);
+});
+
+test("a card's line never wraps a single word onto the next", async ({ page }) => {
+  await open(page, "card-open");
+
+  const lines = await page.locator("section p").evaluate((line) => {
+    // Just too narrow for one line, which is where a lone last word happens.
+    line.style.width = "max-content";
+    line.style.width = `${line.getBoundingClientRect().width - 2}px`;
+    const text = line.firstChild as Text;
+    const topOf = (word: string) => {
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf(word));
+      range.setEnd(text, text.data.indexOf(word) + word.length);
+      return range.getBoundingClientRect().top;
+    };
+    return { first: topOf("You"), beforeLast: topOf("left"), last: topOf("it.") };
+  });
+
+  expect(lines.last).toBeGreaterThan(lines.first);
+  expect(lines.beforeLast).toBe(lines.last);
 });

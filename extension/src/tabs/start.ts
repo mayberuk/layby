@@ -6,6 +6,7 @@ import { loadSettings } from "../chrome/settings";
 import { onTabChange, refusal } from "../chrome/tabs";
 import { onTimer, setTimer, soon } from "../chrome/timers";
 import { loadWatch, rememberStartNoted, saveWatch, startNoted } from "../chrome/watch";
+import { NEW_FILES } from "../profiles/new-files";
 import { createProfiles, RECONNECT } from "../profiles/profiles";
 import { answer } from "./actions";
 import { dropArrivals, noteStart } from "./arrivals";
@@ -116,7 +117,10 @@ async function runRounds(keeper: Keeper, features: Feature[]): Promise<void> {
 }
 
 /** Everything the background code remembers is made in here, because Chrome can stop it any time. */
-export function startBackground(features: Feature[] = []): void {
+export function startBackground(
+  features: Feature[] = [],
+  onStart: (run: () => void) => void = (run) => run(),
+): void {
   const restored = new Set<number>();
   const moved = new Set<number>();
   let opening: Promise<Keeper> | null = null;
@@ -199,6 +203,7 @@ export function startBackground(features: Feature[] = []): void {
       });
   });
   onTimer((name) => {
+    if (name === NEW_FILES) return;
     void runSoon();
     if (name === RECONNECT) {
       openKeeper()
@@ -216,8 +221,16 @@ export function startBackground(features: Feature[] = []): void {
   });
 
   async function respond(keeper: Keeper, message: Ask, from: From): Promise<Answer> {
-    if (message.do !== "move" && message.do !== "card") return answer(keeper, message, features);
+    if (
+      message.do !== "move" &&
+      message.do !== "card" &&
+      message.do !== "search" &&
+      message.do !== "show"
+    ) {
+      return answer(keeper, message, features);
+    }
     if (from.page !== null) {
+      if (!("key" in message)) return { ok: false, problem: "failed" };
       const [tab] = await keeper.store.get([message.key]);
       if (tab?.state !== "open" || tab.tabId !== from.page) return { ok: false, problem: "failed" };
     }
@@ -241,5 +254,5 @@ export function startBackground(features: Feature[] = []): void {
     }
   });
 
-  void runSoon();
+  onStart(() => void runSoon());
 }

@@ -6,11 +6,12 @@ export const CLOSED_WITHIN = 60_000;
 export const EXPECTED_FOR = 5 * 60_000;
 
 type Kind = "open" | "closed";
-type Request = { requestId: string; to: string; url: string; reason: Reason };
+type Target = { requestId: string; to: string };
+type Request = Target | (Target & { url: string; reason: Reason });
 
 export type Requests = {
   add(request: Request, kind: Kind): void;
-  settle(requestId: string, result: Result): void;
+  settle(requestId: string, result: Result, from?: string): void;
   left(profileId: string): void;
   expectedBy(profileId: string): { requestId: string; url: string; reason: Reason }[];
   stop(): void;
@@ -34,9 +35,9 @@ export function createRequests(answer: (requestId: string, result: Result) => vo
     held.delete(requestId);
   }
 
-  function settle(requestId: string, result: Result): void {
+  function settle(requestId: string, result: Result, from?: string): void {
     const request = held.get(requestId);
-    if (!request) return;
+    if (!request || (from !== undefined && request.to !== from)) return;
     const first = !request.answered;
     request.answered = true;
     clearTimeout(request.deadline);
@@ -67,9 +68,11 @@ export function createRequests(answer: (requestId: string, result: Result) => vo
       }
     },
     expectedBy(profileId) {
-      return [...held.values()]
-        .filter(({ to, kind }) => to === profileId && kind === "closed")
-        .map(({ requestId, url, reason }) => ({ requestId, url, reason }));
+      return [...held.values()].flatMap((request) =>
+        request.to === profileId && request.kind === "closed" && "url" in request
+          ? [{ requestId: request.requestId, url: request.url, reason: request.reason }]
+          : [],
+      );
     },
     stop() {
       for (const requestId of held.keys()) forget(requestId);

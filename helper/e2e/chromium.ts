@@ -52,15 +52,16 @@ async function loadUnpacked(context: BrowserContext, extensionFolder: string): P
 export async function throwawayBrowserFolder(
   extensionFolder: string,
   profiles: string[],
+  folder = mkdtempSync(join(tmpdir(), "layby-")),
+  environment?: Record<string, string>,
 ): Promise<string> {
-  const folder = mkdtempSync(join(tmpdir(), "layby-"));
   for (const profile of profiles) {
     const context = await chromium.launchPersistentContext(folder, {
       executablePath: chromiumProgram,
       headless: false,
       ignoreDefaultArgs: ["--disable-extensions"],
       args: [`--profile-directory=${profile}`, "--enable-unsafe-extension-debugging"],
-      env: await screen(),
+      env: environment ?? (await screen()),
     });
     try {
       await loadUnpacked(context, extensionFolder);

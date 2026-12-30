@@ -116,8 +116,8 @@ async function openAll(panel: Page, urls: string[]): Promise<Page[]> {
   return pages;
 }
 
-/** Makes Layby and every wait 30 days old, and these pages unused for that many days. */
-async function backdate(panel: Page, urls: string[], days: number): Promise<void> {
+/** Makes Layby and every wait 30 days old, and these pages unused for the given time. */
+async function backdate(panel: Page, urls: string[], unused: number): Promise<void> {
   await panel.evaluate(
     async ({ pages, unused, long }) => {
       const longAgo = Date.now() - long;
@@ -144,7 +144,7 @@ async function backdate(panel: Page, urls: string[], days: number): Promise<void
       });
       db.close();
     },
-    { pages: urls, unused: days * DAY, long: 30 * DAY },
+    { pages: urls, unused, long: 30 * DAY },
   );
 }
 
@@ -168,7 +168,7 @@ test(
   { tag: "@smoke" },
   async ({ panel }) => {
     await openAll(panel, [ACME, BIRCH]);
-    await backdate(panel, [BIRCH], 4);
+    await backdate(panel, [BIRCH], 4 * DAY);
     await fireTimer(panel);
     await expect.poll(() => listed(panel)).toEqual({ [ACME]: "open", [BIRCH]: ["closed", unused] });
     const open = await panel.evaluate(async () =>
@@ -176,6 +176,29 @@ test(
     );
     expect(open).toContain(ACME);
     expect(open).not.toContain(BIRCH);
+  },
+);
+
+test(
+  "a closed duplicate can be undone from Closed tabs",
+  { tag: "@smoke" },
+  async ({ context, origin, panel }) => {
+    const [older] = await openAll(panel, [ACME]);
+    await backdate(panel, [ACME], 1.5 * HOUR);
+    const newer = await context.newPage();
+    await newer.goto(ACME);
+    await expect.poll(() => older?.isClosed()).toBe(true);
+
+    const popup = await context.newPage();
+    await popup.goto(`${origin}/popup.html`);
+    await popup.getByRole("button", { name: /^Closed tabs/ }).click();
+    const duplicate = popup.getByRole("button", { name: /Same address as another tab.*Undo/ });
+    await duplicate.click();
+    // Chrome is asked, because a tab the extension opens loads before the made-up site can answer.
+    await expect
+      .poll(() => panel.evaluate(async (url) => (await chrome.tabs.query({ url })).length, ACME))
+      .toBe(2);
+    expect(newer.isClosed()).toBe(false);
   },
 );
 
@@ -200,7 +223,7 @@ for (const { left, what, expected } of [
     await returnTo(panel);
 
     await watchFront(panel);
-    await backdate(panel, [FORM], 4);
+    await backdate(panel, [FORM], 4 * DAY);
     await fireTimer(panel);
     await expect.poll(() => listed(panel)).toEqual({ [FORM]: expected });
     expect(questions).toEqual([]);
@@ -227,7 +250,7 @@ test.describe("with sound", () => {
       .toEqual([TONE]);
     await panel.evaluate(() => chrome.runtime.sendMessage({ do: "look" }));
 
-    await backdate(panel, [TONE, BIRCH], 4);
+    await backdate(panel, [TONE, BIRCH], 4 * DAY);
     await fireTimer(panel);
     await expect.poll(() => listed(panel)).toEqual({ [TONE]: "open", [BIRCH]: ["closed", unused] });
   });

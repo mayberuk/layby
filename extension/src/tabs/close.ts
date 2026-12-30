@@ -10,7 +10,13 @@ import {
 import type { Keeper } from "./keeper";
 import type { Leaving, OpenTab } from "./saved-tab";
 
-export type MayClose = (tab: OpenTab, live: LiveTab, all: LiveTab[], now: number) => boolean;
+export type MayClose = (
+  tab: OpenTab,
+  live: LiveTab,
+  all: LiveTab[],
+  now: number,
+  saved: OpenTab[],
+) => boolean;
 
 type Wanted = { key: string; leaving: Leaving };
 type OnAnswer = (key: string, refused: Refusal | null) => void;
@@ -34,7 +40,7 @@ async function closeQuietly(
     if (!tab || !shown) return "gone";
     // A comparison takes the mark off a tab that went to another page.
     if (closing.has(key) && !tab.leaving) return "stays";
-    return mayClose(tab, shown, live, now()) ? tab : "stays";
+    return mayClose(tab, shown, live, now(), saved) ? tab : "stays";
   }
 
   const before = await look();
@@ -62,9 +68,9 @@ async function closeQuietly(
     if (typeof unloaded === "string") return unloaded === "gone" ? "closing" : "stayed";
 
     const why = await removeTab(unloaded.tabId).then(() => null, refusal);
-    const isGone = why === null || why === "gone";
-    onAnswer(key, isGone ? null : why);
-    return isGone ? "closing" : "stayed";
+    if (why === null || why === "gone") return "closing";
+    onAnswer(key, why);
+    return "stayed";
   } finally {
     closing.delete(key);
   }
@@ -93,6 +99,7 @@ export async function closeTabs(
     for (const tab of tabs) {
       const list = await closeQuietly(keeper, tab, mayClose, onAnswer);
       if (list) result[list].push(tab.key);
+      if (list === "closing") onAnswer(tab.key, null);
     }
     await keeper.sync().catch(() => {});
     return result;
@@ -117,7 +124,7 @@ export async function closeTabs(
     const { key, tabId } = tab;
     const live = byId.get(tabId);
     if (!live) continue;
-    if (!mayClose(tab, live, all, now())) {
+    if (!mayClose(tab, live, all, now(), saved)) {
       closing.delete(key);
       stayed.add(key);
       continue;

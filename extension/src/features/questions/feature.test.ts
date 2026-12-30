@@ -14,10 +14,10 @@ import {
 import { ask } from "../../chrome/messages";
 import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
-import { liveTabs } from "../../chrome/tabs";
+import { liveTabs, unloadTab } from "../../chrome/tabs";
 import { loadWatch } from "../../chrome/watch";
-import background from "../../entrypoints/background";
-import { RulesPage } from "../../entrypoints/rules/RulesPage";
+import { startFeatures } from "../../testing/features";
+import { Settings } from "../../entrypoints/rules/Settings";
 import { createKeeper } from "../../tabs/keeper";
 import type { CardAnswer } from "../../tabs/messages";
 import type { SavedTab } from "../../tabs/saved-tab";
@@ -97,7 +97,7 @@ function expectLogged(...texts: string[]): void {
   logged.mockClear();
 }
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 const welcome = (profiles = [home, freelance], expected: Expected[] = []) =>
   pretend.helper.say({
     type: "welcome",
@@ -156,6 +156,106 @@ async function receive(url = ACME): Promise<void> {
   const requestId = crypto.randomUUID();
   await pretend.helper.say({ type: "open", requestId, from: HOME, url, reason: "card" });
 }
+
+describe("a page the browser unloads", () => {
+  /** Unloads the link's tab from behind, then comes back to it. */
+  async function unloadAndReturn(): Promise<void> {
+    await pretend.person.go(idOf(BIRCH));
+    await unloadTab(idOf(ACME));
+    await pretend.settle();
+    await pretend.person.go(idOf(ACME));
+  }
+
+  test("keeps its unanswered question, which can still move it", async () => {
+    await begin({ access: false });
+    await pretend.person.fromApp(ACME);
+    await unloadAndReturn();
+    expect(await questionOn(ACME)).toMatchObject({ kind: "wrong", url: ACME, asked: ACME });
+    expect(pretend.badge(idOf(ACME))).toBe("•");
+
+    const answering = press(ACME, { move: HOME });
+    await pretend.settle();
+    await reply("done");
+    expect(await answering).toMatchObject({ ok: true });
+    expect(urls()).toEqual([BIRCH]);
+  });
+
+  test("shows a card that waits for an answer again", async () => {
+    await begin();
+    await pretend.person.fromApp(ACME, { title: "You need access" });
+    await unloadAndReturn();
+    expect(kinds()).toEqual(["wrong", "wrong"]);
+    expect(pretend.cardOn(idOf(ACME))?.kind).toBe("wrong");
+  });
+
+  test("still loses the question to another page opened at the same address", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    await unloadAndReturn();
+    await pretend.person.navigate(idOf(ACME), ACME);
+    expect(tabId).not.toBe(idOf(ACME));
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+});
+
+describe('where "Wrong profile?" is asked', () => {
+  async function choose(change: { ask?: "card" | "icon" | "never"; otherLink?: string }) {
+    const settings = await loadSettings(NOON);
+    const { otherLink, ...local } = change;
+    await saveSettings({ ...settings, ...local, shared: { ...settings.shared, otherLink } });
+  }
+
+  test("on the icon, when that's chosen, though the page could show a card", async () => {
+    await begin();
+    await choose({ ask: "icon" });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("•");
+    expect(await questionOn(ACME)).toMatchObject({ kind: "wrong" });
+  });
+
+  test("nowhere, when never is chosen", async () => {
+    await begin();
+    await choose({ ask: "never" });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("");
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+
+  test("a question already waiting goes once never is chosen", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    expect(pretend.badge(tabId)).toBe("•");
+    await choose({ ask: "never" });
+    await lookAgain();
+    expect(await questionOn(ACME)).toBeUndefined();
+    expect(pretend.badge(tabId)).toBe("");
+  });
+
+  test("not in the home of other links for a page it can open", async () => {
+    await begin();
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "Quarterly report" });
+    expect(pretend.cards()).toEqual([]);
+    expect(pretend.badge(tabId)).toBe("");
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+
+  test("in the home of other links for a page it can't open", async () => {
+    await begin();
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "You need access" });
+    expect(pretend.cards()).toMatchObject([{ tabId, card: { kind: "wrong", stays: true } }]);
+  });
+
+  test("still for a link whose rule's profile has gone, whatever other links do", async () => {
+    await begin({ rules: [{ ...acmeGoesHome, then: { profile: "gone" } }] });
+    await choose({ otherLink: HERE });
+    const tabId = await pretend.person.fromApp(ACME, { title: "Quarterly report" });
+    expect(pretend.cards()).toMatchObject([{ tabId, card: { kind: "wrong" } }]);
+  });
+});
 
 describe("with website access, a question", () => {
   test("is a card on its page, shown once", async () => {
@@ -537,17 +637,18 @@ describe("a page another profile's card sent here", () => {
     vi.spyOn(tabsView, "useTabs").mockReturnValue({
       status: "ready",
       open: await open(),
+      duplicates: new Set(),
       closedCount: 0,
       snoozed: [],
       currentTabId: null,
     });
-    const html = renderToStaticMarkup(createElement(RulesPage));
+    const html = renderToStaticMarkup(createElement(Settings));
     expect(html).not.toContain(`data-rule="${rule!.id}"`);
     expect(html).toContain(">acme.example</button>");
     expect(html).toContain(">report</button>");
     if (linksOn) expect(html).toContain('data-rule="acme"');
     else {
-      expect(html).toContain(">Turn on</button>");
+      expect(html).toContain('role="switch" aria-checked="false"');
       expect(html).not.toContain('data-rule="acme"');
     }
     expect((await loadSettings(0)).linksOn).toBe(linksOn);

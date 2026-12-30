@@ -29,9 +29,11 @@ const test = base.extend<{ profiles: TwoProfiles }>({
         then: { profile: (await otherProfile(first, true)).id },
       };
       await send(first, { do: "edit", edit: { type: "save-rule", rule } });
-      await first.getByRole("button", { name: "Turn on", exact: true }).press("Enter");
+      await first.getByRole("button", { name: /^Links/ }).press("Enter");
+      const linking = first.getByRole("switch", { name: "Open each link in the right profile" });
+      await linking.press("Enter");
       await first.getByRole("button", { name: "Turn on without the card" }).press("Enter");
-      await wait(first.getByRole("button", { name: "Turn off" })).toBeVisible();
+      await wait(linking).toBeChecked();
       await use(profiles);
     });
   },

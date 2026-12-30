@@ -1,0 +1,162 @@
+/* The mock's sheet, which is its 1160px page less the margins. */
+.sheet {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  max-width: 1112px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--surface);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px 14px;
+  border-right: 1px solid var(--line);
+}
+
+.side h1 {
+  padding-left: 10px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav button:hover {
+  background: var(--hover);
+}
+
+.nav button[aria-current="page"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.nav svg {
+  flex: none;
+}
+
+.nav span {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.nav small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav button[aria-current="page"] small {
+  color: inherit;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 30px 34px 0;
+}
+
+.failed {
+  margin-top: 28px;
+}
+
+.ruleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.otherLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.message {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  max-width: 420px;
+  margin: auto auto 0;
+  padding-top: 20px;
+}
+
+.end {
+  height: 30px;
+}
+
+/* Without this, focus can land underneath the message and Chrome won't scroll it out. */
+:global(html):has(.message) {
+  scroll-padding-bottom: 64px;
+}
+
+@media (max-width: 900px) {
+  .sheet {
+    grid-template-columns: 202px minmax(0, 1fr);
+  }
+
+  .side {
+    padding: 24px 10px;
+  }
+
+  .pane {
+    padding: 28px 22px 0;
+  }
+}
+
+@media (max-width: 620px) {
+  .sheet {
+    display: block;
+  }
+
+  .side {
+    gap: 12px;
+    padding: 18px 14px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .side h1 {
+    padding-left: 2px;
+  }
+
+  .nav {
+    flex-flow: row wrap;
+  }
+
+  .nav svg,
+  .nav small {
+    display: none;
+  }
+
+  .pane {
+    padding: 22px 16px 0;
+  }
+}
+
+/* The list above it draws the line between them. */
+.join > ul {
+  border-top: 0;
+}

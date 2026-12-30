@@ -23,6 +23,7 @@ import {
   type SavedTab,
   type SnoozedTab,
   type Undo,
+  wasClosedAsDuplicate,
 } from "./saved-tab";
 import { saveShared } from "./shared";
 
@@ -41,7 +42,7 @@ const NO_MARKS: Marks = {
 };
 /** Only these. A whole record would also bring its state and tab id. */
 const marksOf = (
-  { kept, pinnedBy, putIn, parkedIn, movedByHand, dormant, group }: OpenTab,
+  { kept, pinnedBy, putIn, parkedIn, movedByHand, dormant, group }: SavedTab,
   live: LiveTab[],
 ): Marks => ({
   kept,
@@ -168,7 +169,12 @@ export function reopen(
   where: Partial<Place>,
 ): Promise<Answer> {
   return answering(async () => {
-    await openAgain(keeper, tab, where, NO_MARKS);
+    if (tab.state === "closed" && wasClosedAsDuplicate(tab.why)) {
+      const { live } = await keeper.sync();
+      await openAgain(keeper, { ...tab, askedForCopy: true }, tab, marksOf(tab, live));
+    } else {
+      await openAgain(keeper, tab, where, NO_MARKS);
+    }
     return { ok: true, undo: null };
   });
 }
@@ -251,12 +257,13 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       return { ok: false, problem: "gone" };
     }
     if (saved?.id !== id) return { ok: false, problem: "gone" };
-    if (saved.shared) {
+    if (saved.shared || saved.prefs) {
       const at = now();
       const { shared } = await loadSettings(at);
       // Later than the value it replaces, so that it wins in the other profiles too.
       const changedAt = Math.max(at, shared.changedAt + 1);
-      await saveShared(keeper, { ...saved.shared, changedAt }, null, at);
+      const previous = saved.shared ? { ...saved.shared, changedAt } : null;
+      await saveShared(keeper, previous, null, at, saved.prefs);
       return { ok: true, undo: null };
     }
 
@@ -269,6 +276,15 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
     const toOpen: { before: OpenTab; tab: AwayTab }[] = [];
     for (const before of saved.before) {
       const tab = latest.get(before.key);
+      if (
+        saved.onlyClosed &&
+        (tab?.state !== "closed" ||
+          (tab.why.kind !== "unused" && !wasClosedAsDuplicate(tab.why)) ||
+          tab.closedAt !== saved.madeAt ||
+          tab.url !== before.url)
+      ) {
+        continue;
+      }
       if (before.state !== "open") {
         if (tab?.state === "open") toSendBack.push({ before, tab });
         // A tab that moved on and was closed has this key now, and stays listed.
@@ -281,6 +297,11 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       else return { ok: false, problem: "gone" };
     }
 
+    if (saved.onlyClosed && toOpen.length === 0) {
+      await dropUndo(keeper);
+      return { ok: false, problem: "gone" };
+    }
+
     if (toSendBack.length > 0) {
       const problem = await sendBack(keeper, toSendBack, id);
       if (problem) return { ok: false, problem };
@@ -291,7 +312,11 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       const joined = before.group && regrouped.get(before.group.id);
       const marks = marksOf(before, live);
       if (joined && marks.parkedIn !== undefined) marks.parkedIn = joined.id;
-      await openAgain(keeper, tab, { ...before, group: joined ?? before.group }, marks);
+      const reopening =
+        tab.state === "closed" && wasClosedAsDuplicate(tab.why)
+          ? { ...tab, askedForCopy: true }
+          : tab;
+      await openAgain(keeper, reopening, { ...before, group: joined ?? before.group }, marks);
       const [opened] = await store.get([before.key]);
       if (before.group && opened?.group) regrouped.set(before.group.id, opened.group);
     }

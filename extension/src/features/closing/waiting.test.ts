@@ -17,8 +17,9 @@ import * as timers from "../../chrome/timers";
 import * as toolbar from "../../chrome/toolbar";
 import * as typed from "../../chrome/typed";
 import * as watching from "../../chrome/watch";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import type { OpenTab } from "../../tabs/saved-tab";
+import { answerTo } from "../../tabs/useAction";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { closingFeature } from "./round";
 
@@ -51,7 +52,7 @@ function expectLogged(times: number): void {
   logged.mockClear();
 }
 
-const start = () => pretend.start(() => background.main());
+const start = () => pretend.start(() => startFeatures());
 
 const save = (shared: Partial<Shared> = {}) =>
   saveSettings({
@@ -637,7 +638,7 @@ describe("Close all", () => {
       await pretend.settle();
       expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} open`, `${CEDAR} unused`]);
       const undo = await (await openStore()).undo();
-      expect(answer).toEqual({ ok: true, undo: undo?.id });
+      expect(answer).toEqual({ ok: true, undo: undo?.id, partial: true });
       expect(undo?.before.map(({ url }) => url)).toEqual([CEDAR]);
     },
   );
@@ -659,6 +660,67 @@ describe("Close all", () => {
     await pretend.settle();
     expect(await listed()).toEqual([`${ACME} open`, `${BIRCH} person`, `${CEDAR} unused`]);
   });
+
+  test("offers Undo when the batch takes longer than an ordinary popup action", async () => {
+    await begin([BIRCH, CEDAR], { access: false });
+    await pretend.tick(LIMIT);
+    const real = chromeTabs.unloadTab;
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const last = idOf(CEDAR);
+    vi.spyOn(chromeTabs, "unloadTab").mockImplementation(async (tabId) => {
+      if (tabId === last) {
+        reached.resolve();
+        await release.promise;
+      }
+      return real(tabId);
+    });
+    const answered = answerTo({ do: "close-waiting" });
+    await reached.promise;
+    await pretend.tick(10_001);
+    release.resolve();
+    expect(await answered).toEqual({ ok: true, undo: expect.any(String) });
+    expect(urls()).toEqual([ACME]);
+  });
+
+  test.each([false, true])(
+    "keeps Undo after a later close save fails (Undo update also fails: %s)",
+    async (undoUpdateFails) => {
+      await begin([BIRCH, CEDAR, DELL], { access: false });
+      await pretend.tick(LIMIT);
+      const removed = chromeTabs.removeTab;
+      vi.spyOn(chromeTabs, "removeTab").mockImplementationOnce(async (tabId) => {
+        await removed(tabId);
+        // The next write records the first close. The one after marks the second tab.
+        pretend.fail("save", "The disk is full.", 1);
+        if (undoUpdateFails) pretend.fail("save", "The disk is still full.");
+      });
+      const answer = await ask({ do: "close-waiting" });
+      expectLogged(1);
+      expect(await listed()).toEqual([
+        `${ACME} open`,
+        `${BIRCH} unused`,
+        `${CEDAR} waits: unknown`,
+        `${DELL} waits: unknown`,
+      ]);
+      expect(answer).toEqual({ ok: true, undo: expect.any(String), partial: true });
+      const store = await openStore();
+      expect((await store.undo())?.before.map(({ url }) => url)).toEqual(
+        undoUpdateFails ? [BIRCH, CEDAR, DELL] : [BIRCH],
+      );
+      const cedarId = idOf(CEDAR);
+      await pretend.person.group([cedarId], "Trip");
+      if (!answer.ok || answer.undo === null) throw new Error("There is no undo.");
+      expect(await ask({ do: "undo", id: answer.undo })).toEqual({ ok: true, undo: null });
+      await pretend.settle();
+      expect(urls()).toEqual([ACME, BIRCH, CEDAR, DELL]);
+      expect(pretend.tabs()).toContainEqual(
+        expect.objectContaining({ tabId: cedarId, group: "Trip" }),
+      );
+      expect((await recordOf(CEDAR)).waiting?.why).toBe("unknown");
+      expect((await recordOf(DELL)).waiting?.why).toBe("unknown");
+    },
+  );
 
   test("closes nothing when it can't be saved, and says so", async () => {
     await begin([BIRCH], { texts: [BIRCH] });

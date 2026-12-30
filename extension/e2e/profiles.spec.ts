@@ -49,10 +49,19 @@ async function showsRules(page: Page, ...ids: string[]) {
   for (const id of ids) await wait(rows.filter({ hasText: `${id}.example` })).toHaveCount(1);
 }
 
-const line = (page: Page) => page.locator("[data-sharing]");
-const tryAgain = (page: Page) => line(page).getByRole("button", { name: "Try again" });
+const fix = (page: Page) => page.locator("[data-helper]");
+const tryAgain = (page: Page) => fix(page).getByRole("button", { name: "Try again" });
+const listed = (page: Page) =>
+  page.getByRole("region", { name: "Profiles with Layby" }).getByRole("listitem");
 
-/** Opens the Rules page in the profile whose background code this is. */
+/** Opens one of Settings' panes, whose menu button can end in a count or "Off". */
+const showPane = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click();
+
+/** Opens Settings in the profile whose background code this is. */
 async function openRules(context: BrowserContext, worker: Worker): Promise<Page> {
   const known = new Set(context.pages());
   const address = `chrome-extension://${idFromKey(build)}/rules.html`;
@@ -110,20 +119,24 @@ test(
       const secondName = info_cache["Profile 1"]!.name;
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
       const first = await openRules(context, worker);
-      await wait(line(first)).toContainText("Rules not shared");
+      await showPane(first, "Profiles");
+      await wait(fix(first)).toHaveAttribute("data-helper", "missing");
       await addRule(first, "mail");
       const second = await openSecond();
-      await wait(line(second)).toContainText("Rules not shared");
+      await showPane(second, "Profiles");
+      await wait(fix(second)).toHaveAttribute("data-helper", "missing");
       await addRule(second, "docs");
 
       execFileSync(helper, ["install", "--browser-folder", folder]);
       await tryAgain(first).press("Enter");
-      await wait(line(first)).toHaveText("No other profile has Layby yet");
-      await wait(line(first)).toBeFocused();
+      await wait(listed(first)).toHaveText([/This profile$/]);
+      await wait(first.getByRole("heading", { name: "Profiles", exact: true })).toBeFocused();
       await tryAgain(second).press("Enter");
 
-      await wait(line(second)).toHaveText(`Shared with ${firstName}`);
-      await wait(line(first)).toHaveText(`Shared with ${secondName}`);
+      await wait(listed(second)).toHaveText([/This profile$/, `${firstName}Open now`]);
+      await wait(listed(first)).toHaveText([/This profile$/, `${secondName}Open now`]);
+      await showPane(first, "Rules");
+      await showPane(second, "Rules");
       await showsRules(first, "mail", "docs");
       await showsRules(second, "mail", "docs");
 

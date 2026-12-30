@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
-import { firstSquare, parseSnooze, sayShortly, sayTime, SQUARES, squares } from "./snooze";
+import {
+  firstSquare,
+  parseSnooze,
+  sayShortly,
+  sayStart,
+  sayTime,
+  SQUARES,
+  squares,
+} from "./snooze";
 
 // The tables below make dates as the file loads, so the zone is set first.
 vi.stubEnv("TZ", "America/New_York");
@@ -138,7 +146,7 @@ test("the squares are seven days at 9 am, 2 pm and 6 pm, with those gone marked"
       at: new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour),
       past: day < gone,
     }));
-  expect(SQUARES).toEqual({ days: 7, hours: [9, 14, 18] });
+  expect(SQUARES).toEqual({ days: 7 });
   expect(squares(tuesday)).toEqual([...row(9, 1), ...row(14, 1), ...row(18, 0)]);
 });
 
@@ -171,4 +179,41 @@ test.each([
 ])("from %s, %s is said as %s", (now, at, long, short) => {
   expect(sayTime(at, now)).toBe(long);
   expect(sayShortly(at, now)).toBe(short);
+});
+
+const own = { morning: 7, afternoon: 13, evening: 19, tonight: 22 };
+
+test.each([
+  ["tomorrow", new Date(2026, 11, 30, 7)],
+  ["fri", new Date(2027, 0, 1, 7)],
+  ["tonight", new Date(2026, 11, 29, 22)],
+])("with times of its own, %s means them", (text, at) => {
+  expect(parseSnooze(text, new Date(2026, 11, 29, 14, 10), own)).toEqual(at);
+});
+
+test("with times of its own, the grid's rows and first square use them", () => {
+  const now = new Date(2026, 11, 29, 14, 10);
+  const rows = squares(now, own).filter(({ day }) => day === 0);
+
+  expect(rows.map(({ hour }) => hour)).toEqual([7, 13, 19]);
+  expect(firstSquare(now, own)).toEqual(new Date(2026, 11, 30, 7));
+});
+
+test("once today has no time left, the grid begins tomorrow", () => {
+  const grid = squares(dec(29, 18));
+
+  expect(grid.filter(({ day }) => day === 0).map(({ at }) => at)).toEqual([
+    dec(30),
+    dec(30, 14),
+    dec(30, 18),
+  ]);
+  expect(grid.some(({ past }) => past)).toBe(false);
+});
+
+test.each([
+  [dec(30, 14, 10), "tomorrow, 2:10 pm"],
+  [jan(4, 14, 10), "Monday, 2:10 pm"],
+  [jan(5, 14, 10), "Tuesday, Jan 5, 2:10 pm"],
+])("a first week ending %s is said as %s", (at, said) => {
+  expect(sayStart(at, tuesday)).toBe(said);
 });

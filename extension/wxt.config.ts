@@ -19,6 +19,7 @@ export default defineConfig({
       "nativeMessaging",
       "webNavigation",
       "scripting",
+      "offscreen",
     ],
     optional_host_permissions: ["http://*/*", "https://*/*"],
     // A public key, so every build keeps one id and the saved tabs and rules stay with it.
@@ -26,6 +27,7 @@ export default defineConfig({
     incognito: "not_allowed",
     action: { default_title: "Layby" },
     commands: {
+      _execute_action: { suggested_key: { default: "Alt+L" } },
       snooze: { suggested_key: { default: "Alt+S" }, description: "Snooze this tab" },
     },
   },

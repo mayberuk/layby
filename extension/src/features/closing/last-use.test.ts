@@ -4,7 +4,7 @@ import { ask } from "../../chrome/messages";
 import { saveSettings } from "../../chrome/settings";
 import { openStore } from "../../chrome/store";
 import * as chromeTabs from "../../chrome/tabs";
-import background from "../../entrypoints/background";
+import { startFeatures } from "../../testing/features";
 import { type PretendChrome, pretendChrome } from "../../testing/pretend-chrome";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -121,7 +121,7 @@ async function run(seed: number) {
     ),
   }));
   pretend.pageAccess(true);
-  const start = () => pretend.start(() => background.main());
+  const start = () => pretend.start(() => startFeatures());
   const reopenLast = () => person.reopenLast();
   await saveSettings({
     ...newSettings(NOON - 30 * DAY),

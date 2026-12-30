@@ -197,6 +197,7 @@ test("the manifest keeps website access optional and disallows incognito", () =>
       "nativeMessaging",
       "webNavigation",
       "scripting",
+      "offscreen",
     ],
     optional_host_permissions: ["http://*/*", "https://*/*"],
   });

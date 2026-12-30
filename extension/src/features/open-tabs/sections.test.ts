@@ -85,6 +85,7 @@ const closingIn = (title: string, ms: number, more: Partial<OpenTab> = {}) =>
 const input = (more: Partial<SectionsInput>): SectionsInput => ({
   open: [],
   snoozed: [],
+  duplicates: new Set(),
   shared: newShared(),
   watch: { awakeSince: LONG_AGO, editedAt: LONG_AGO, dueAt: null },
   installedAt: LONG_AGO,
@@ -249,6 +250,50 @@ describe("sections", () => {
 
   test("with nothing to list there are no headings", () => {
     expect(listed({})).toEqual([]);
+  });
+});
+
+describe("closing switches and duplicates", () => {
+  const firstWeek = NOW - DAY;
+
+  test("when both switches are off, the popup shows open tabs without deadlines", () => {
+    const old = open("old", { lastUsed: NOW - 9 * DAY });
+    const shared = {
+      ...withRules(rule({ close: 20 * MINUTE })),
+      closesUnused: false,
+      closesDuplicates: false,
+    };
+
+    expect(listed({ open: [old], shared })).toEqual([["Open tabs", ["old: No limit"]]]);
+    expect(describeCurrent(old, shared).line).toBe("Stays open");
+    expect(wouldHaveClosed(input({ open: [old], shared, installedAt: firstWeek }))).toBeNull();
+  });
+
+  test("a duplicate's countdown and first-week reason follow its one-hour limit", () => {
+    const copy = open("older copy", { lastUsed: NOW - 40 * MINUTE });
+    const winner = open("current copy", { url: copy.url, active: true });
+    const shared = { ...newShared(), closesUnused: false };
+    const tabs = {
+      open: [copy, winner],
+      currentTabId: winner.tabId,
+      duplicates: new Set([copy.key]),
+      shared,
+    };
+
+    expect(listed(tabs)).toEqual([["Closes today", ["older copy: 20 min"]]]);
+    expect(listed({ ...tabs, shared: newShared() })).toEqual([
+      ["Closes today", ["older copy: 20 min"]],
+    ]);
+    expect(listed({ ...tabs, shared: withRules(rule({ close: 20 * MINUTE })) })).toEqual([
+      ["Closes today", ["older copy: 1 min"]],
+    ]);
+    expect(listed({ ...tabs, shared: { ...newShared(), closesDuplicates: false } })).toEqual([
+      ["Later", ["older copy: 3 days"]],
+    ]);
+    expect(wouldHaveClosed(input({ ...tabs, installedAt: firstWeek }))?.tabs).toEqual([]);
+    expect(
+      wouldHaveClosed(input({ ...tabs, installedAt: firstWeek, now: NOW + 20 * MINUTE }))?.tabs,
+    ).toEqual([{ tab: copy, why: "Same address as another tab" }]);
   });
 });
 

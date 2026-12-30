@@ -1,55 +1,30 @@
-import { LIMITS, readRules, type Edit, type Shared } from "@layby/shared";
+import type { Shared } from "@layby/shared";
 import { ArrowRight } from "lucide-react";
-import type { OpenTab } from "../../tabs/saved-tab";
-import { Select } from "../../ui/Select";
+import { LinkButton } from "../../ui/Rows";
 import css from "./AnyOtherTab.module.css";
 import { ACTION_WORDS } from "./words";
 
-const options = (limits: readonly number[]) => [
-  ...limits.map((ms) => ({ value: String(ms), text: ACTION_WORDS.close.length(ms) })),
-  { value: "never", text: "never" },
-];
-
-const limit = (value: string) => (value === "never" ? null : Number(value));
+const says = (ms: number | null) => (ms === null ? "never" : ACTION_WORDS.close.length(ms));
 
 /** The rule list's last row, so it is four cells that the list lays out. */
-export function AnyOtherTab(props: {
-  shared: Shared;
-  tabs: OpenTab[];
-  onEdit: (edit: Edit) => void;
-}) {
-  const { dormantAfter, closeAfter } = props.shared;
-  const rules = readRules(props.shared);
-  const count = props.tabs.filter((tab) => rules.settle(tab).matched.length === 0).length;
-  const longer = LIMITS.filter((ms) => dormantAfter === null || ms > dormantAfter);
+export function AnyOtherTab(props: { shared: Shared; onChange: () => void }) {
+  const { dormantAfter, closeAfter, closesUnused } = props.shared;
 
   return (
     <>
-      <span>
-        Any other tab<small>Dormant tabs wait in a collapsed group until you click one.</small>
-      </span>
+      <span>Any other tab</span>
       <ArrowRight size={16} aria-hidden="true" />
       <span>
-        <span className={css.limit}>
-          dormant after
-          <Select
-            label="Dormant after"
-            value={String(dormantAfter ?? "never")}
-            options={options(LIMITS)}
-            onChange={(value) => props.onEdit({ type: "limits", dormantAfter: limit(value) })}
-          />
-        </span>
-        <span className={css.limit}>
-          closes after
-          <Select
-            label="Closes after"
-            value={String(closeAfter ?? "never")}
-            options={options(longer)}
-            onChange={(value) => props.onEdit({ type: "limits", closeAfter: limit(value) })}
-          />
-        </span>
+        {closesUnused === false ? (
+          <span>stays open</span>
+        ) : (
+          <>
+            <span className={css.limit}>dormant after {says(dormantAfter)}</span>
+            <span className={css.limit}>closes after {says(closeAfter)}</span>
+          </>
+        )}
       </span>
-      <small>{count > 0 ? `${count} open` : ""}</small>
+      <LinkButton onClick={props.onChange}>Change</LinkButton>
     </>
   );
 }

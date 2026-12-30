@@ -1,56 +1,73 @@
-import { closesAt, LATE, limitFor, overdueAt } from "@layby/shared";
-import { isOwnPage } from "../../chrome/pages";
+import { closesAt, LATE, overdueAt } from "@layby/shared";
 import type { LiveTab } from "../../chrome/tabs";
 import type { MayClose } from "../../tabs/close";
+import { closingLimit, closingReason, duplicateKeys, type Reason } from "../../tabs/closing";
 import type { Round } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 
 type Limits = Pick<Round, "settings" | "rules">;
 type Given = Limits & Pick<Round, "watch">;
 
-function limitOf(tab: OpenTab, { settings, rules }: Limits): number | null {
-  if (tab.sending || tab.active || tab.audible || isOwnPage(tab.url)) return null;
-  return limitFor({ outcome: rules.settle(tab) }, settings.shared);
+function reasonOf(
+  tab: OpenTab,
+  { settings, rules }: Limits,
+  duplicates: ReadonlySet<string>,
+): Reason | null {
+  if (tab.active || tab.audible) return null;
+  return closingReason(tab, settings.shared, rules.settle(tab), duplicates.has(tab.key));
 }
 
-/** When a tab closes, and for how long it will have been unused. Null while nothing would close it. */
 export function closingOf(
   tab: OpenTab,
   given: Given,
   now: number,
-): { at: number; limit: number } | null {
+  duplicates = new Set<string>(),
+): { at: number; why: Reason } | null {
+  const why = reasonOf(tab, given, duplicates);
+  if (!why) return null;
   const { settings, watch } = given;
-  const limit = limitOf(tab, given);
-  const at = closesAt({ ...tab, inUse: false }, limit, watch, settings.installedAt, now);
-  if (limit === null || at === null) return null;
-  return { at: Math.max(at, tab.notBefore ?? 0), limit };
+  const at = closesAt(
+    { ...tab, inUse: false },
+    closingLimit(why),
+    watch,
+    settings.installedAt,
+    now,
+  );
+  return at === null ? null : { at: Math.max(at, tab.notBefore ?? 0), why };
 }
 
-/**
- * The limit a tab waiting for an answer is still past, or null once it needs no answer. The waits
- * after waking or an edit don't count, because they only hold back closing without an answer.
- */
-export function waitingLimit(tab: OpenTab, given: Limits, now: number): number | null {
+/** After a person answers, the waits after waking or an edit no longer apply. */
+export function waitingReason(
+  tab: OpenTab,
+  given: Limits,
+  now: number,
+  duplicates: ReadonlySet<string>,
+): Reason | null {
   if (tab.waiting?.url !== tab.url) return null;
-  const limit = limitOf(tab, given);
-  const due = overdueAt({ ...tab, inUse: false }, limit);
-  return due !== null && due <= now ? limit : null;
+  const why = reasonOf(tab, given, duplicates);
+  const due = why && overdueAt({ ...tab, inUse: false }, closingLimit(why));
+  return due !== null && due <= now ? why : null;
 }
 
 const isInUse = (live: LiveTab) => live.pinned || live.active || live.audible;
 
-/** Looks at the tab as Chrome shows it at the moment of closing. */
-export function mayCloseUnused(round: Round): MayClose {
-  return (tab, live, _all, now) => {
+export function mayCloseUnused(round: Round, reasons: ReadonlyMap<string, Reason>): MayClose {
+  return (tab, live, all, now, saved) => {
     if (isInUse(live)) return false;
     // The computer slept since the round began, and overdue tabs wait after that.
     if (now - round.now > LATE) return false;
-    const closing = closingOf(tab, round, now);
-    return closing !== null && closing.at <= now;
+    const why = reasons.get(tab.key);
+    const duplicates = why?.kind === "duplicate" ? duplicateKeys(saved, all) : new Set<string>();
+    const closing = closingOf(tab, round, now, duplicates);
+    return closing !== null && closing.at <= now && closing.why.kind === why?.kind;
   };
 }
 
-/** For a tab the person chose to close. */
-export function mayCloseWaiting(given: Limits): MayClose {
-  return (tab, live, _all, now) => !isInUse(live) && waitingLimit(tab, given, now) !== null;
+export function mayCloseWaiting(given: Limits, reasons: ReadonlyMap<string, Reason>): MayClose {
+  return (tab, live, all, now, saved) => {
+    if (isInUse(live)) return false;
+    const why = reasons.get(tab.key);
+    const duplicates = why?.kind === "duplicate" ? duplicateKeys(saved, all) : new Set<string>();
+    return why !== undefined && waitingReason(tab, given, now, duplicates)?.kind === why.kind;
+  };
 }

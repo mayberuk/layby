@@ -71,7 +71,7 @@ function apart() {
     if (records.shared()) send(me);
   }
   const add = (me: string, id: string) => edit(me, { type: "save-rule", rule: rule(id) });
-  return { has, open, edit, add, sent: () => sent };
+  return { has, open, send, edit, add, sent: () => sent };
 }
 
 describe("two profiles that meet for the first time", () => {
@@ -218,6 +218,101 @@ test.each<[string, unknown]>([
   ["a color Layby doesn't have", { ...value({}), groups: [{ id: "g", name: "G", color: "grey" }] }],
 ])("a value that is or has %s is ignored", (_, raw) => {
   expect(arriving({ changedAt: 500, value: raw }, newShared(), "home", 1000)).toBeNull();
+});
+
+describe("sharing while some profiles still use version 1", () => {
+  const choices = {
+    closesUnused: false,
+    closesDuplicates: false,
+    otherLink: "home",
+    snooze: { morning: 10, afternoon: 15, evening: 19, tonight: 21 },
+  };
+
+  test.each([false, true])(
+    "keeps the new choices when a version 1 edit arrives (join: %s)",
+    (join) => {
+      const mine = value({ ...choices, rules: [rule("home")], members: ["home"] });
+      const theirs = {
+        changedAt: 200,
+        rules: [rule("acme")],
+        groups: [],
+        order: ["other", "dormant"],
+        dormantAfter: 12 * 3_600_000,
+        closeAfter: null,
+        linksJoinGroup: false,
+        members: join ? ["acme"] : ["home", "acme"],
+      };
+
+      const next = arriving(copy(theirs), mine, "home", 1000);
+
+      expect(next?.isJoined).toBe(true);
+      expect(next!.shared.changedAt).toBeGreaterThan(200);
+      expect(next?.shared).toMatchObject({ ...choices, closeAfter: null });
+      expect(sites(next?.shared)).toEqual(
+        join ? ["acme.example", "home.example"] : ["acme.example"],
+      );
+    },
+  );
+
+  test.each([
+    ["the one that was on version 1", ["acme", "home"]],
+    ["the other", ["home", "acme"]],
+  ])("both keep a switched-off choice when %s opens first", (_, order) => {
+    const { has, open, send } = apart();
+    has.home = value({ ...choices, rules: [rule("x")], members: ["home", "acme"] });
+    open("home");
+    // Version 1 saves an edit without the new choices.
+    has.acme = {
+      ...has.home,
+      closesUnused: undefined,
+      closesDuplicates: undefined,
+      otherLink: undefined,
+      snooze: undefined,
+      changedAt: 500,
+    };
+    send("acme");
+
+    // The first one opens again, to get what the second sent back.
+    for (const name of [...order, order[0]!]) open(name);
+
+    expect(has.home).toMatchObject(choices);
+    expect(has.acme).toMatchObject(choices);
+  });
+
+  test("a version 1 edit leaves open profiles with the same choices", () => {
+    const { has, send } = network({
+      home: value({ ...choices, members: ["home", "acme", "old"] }),
+      acme: value({ ...choices, members: ["home", "acme", "old"] }),
+      old: value({ changedAt: 200, members: ["home", "acme", "old"] }),
+    });
+
+    send("old");
+
+    expect(has.home).toMatchObject(choices);
+    expect(has.acme).toEqual(has.home);
+  });
+
+  test("an explicit reset reaches other profiles even if another field is absent", () => {
+    const mine = value({ ...choices, members: ["home", "acme"] });
+    const theirs = applyEdit(
+      value({ ...choices, snooze: undefined, members: ["home", "acme"] }),
+      {
+        type: "batch",
+        edits: [
+          { type: "switches", closesUnused: true, closesDuplicates: true },
+          { type: "other-link", profile: null },
+        ],
+      },
+      200,
+    );
+
+    expect(arriving(copy(theirs), mine, "home", 1000)?.shared).toMatchObject({
+      closesUnused: true,
+      closesDuplicates: true,
+      otherLink: null,
+      snooze: choices.snooze,
+    });
+  });
 });
 
 describe("what a profile sends", () => {

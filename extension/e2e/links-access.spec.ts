@@ -54,10 +54,19 @@ async function send(page: Page, message: object): Promise<void> {
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const explanation = (page: Page) =>
   page.getByRole("group", { name: "Chrome will ask about all your websites" });
-const offer = (page: Page) => button(page, "Show a card on the page instead");
-const linkRule = (page: Page) => page.locator('[data-links] [data-rule="acme"]');
+const linking = (page: Page) =>
+  page.getByRole("switch", { name: "Open each link in the right profile" });
+/** On the "Wrong profile?" row, while its card can't be shown. */
+const offer = (page: Page) => button(page, "Allow");
+const onClosing = (page: Page) => page.getByRole("group", { name: "Website access" });
+const linkRule = (page: Page) => page.locator('[data-link-rules] [data-rule="acme"]');
+const showPane = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click();
 
-/** The Rules page with one link rule, links off, and a helper that isn't installed yet. */
+/** Settings at Links with one link rule, links off, and a helper that isn't installed yet. */
 const test = base.extend<{ rules: { page: Page; installHelper: () => void } }>({
   rules: async ({}, use) => {
     const folder = await mkdtemp(join(tmpdir(), "layby-"));
@@ -78,6 +87,7 @@ const test = base.extend<{ rules: { page: Page; installHelper: () => void } }>({
         then: { profile: "home" },
       };
       await send(page, { do: "edit", edit: { type: "save-rule", rule } });
+      await showPane(page, "Links");
       await use({
         page,
         installHelper: () =>
@@ -94,34 +104,35 @@ test(
   "Chrome's question comes after the helper and Layby's explanation, and a refusal keeps links on",
   { tag: "@smoke" },
   async ({ rules: { page, installHelper } }) => {
-    await button(page, "Turn on").press("Enter");
+    await linking(page).press("Enter");
     await expect(page.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
     await expect(explanation(page)).toHaveCount(0);
 
     installHelper();
-    await button(page, "Check now").press("Enter");
+    await button(page, "Try again").press("Enter");
     await expect(explanation(page)).toBeFocused();
     await expect(explanation(page)).toContainText("Read and change all your data on all websites");
-    await expect(button(page, "Turn off")).toHaveCount(0);
+    await expect(linking(page)).not.toBeChecked();
     expect(await asked(page)).toEqual([]);
 
     await button(page, "Continue to Chrome’s question").press("Enter");
-    await expect(button(page, "Turn off")).toBeVisible();
+    await expect(linking(page)).toBeChecked();
     await expect(linkRule(page)).toBeVisible();
     await expect(offer(page)).toBeVisible();
     await expect(explanation(page)).toHaveCount(0);
     expect(await asked(page)).toEqual([{ wanted: WEBSITES, inClick: true }]);
 
     await offer(page).press("Enter");
-    await expect(explanation(page)).toBeFocused();
-    await expect(button(page, "Turn on without the card")).toHaveCount(0);
+    await expect(onClosing(page)).toBeFocused();
     expect(await asked(page)).toHaveLength(1);
 
     await grantNext(page);
     await button(page, "Continue to Chrome’s question").press("Enter");
-    await expect(explanation(page)).toHaveCount(0);
-    await expect(offer(page)).toHaveCount(0);
+    await expect(onClosing(page)).toHaveCount(0);
+    await expect(page.getByText("Allowed", { exact: true })).toBeVisible();
+    await showPane(page, "Links");
     await expect(linkRule(page)).toBeVisible();
+    await expect(offer(page)).toHaveCount(0);
     expect(await asked(page)).toHaveLength(2);
   },
 );
@@ -130,34 +141,34 @@ test("Cancel leaves links off, and links can go on without the card", async ({
   rules: { page, installHelper },
 }) => {
   installHelper();
-  await button(page, "Turn on").press("Enter");
+  await linking(page).press("Enter");
   // The page may have asked the helper before it was installed.
-  await expect(button(page, "Check now").or(explanation(page))).toBeVisible();
-  if (await button(page, "Check now").isVisible()) await button(page, "Check now").press("Enter");
+  await expect(button(page, "Try again").or(explanation(page))).toBeVisible();
+  if (await button(page, "Try again").isVisible()) await button(page, "Try again").press("Enter");
 
   await button(page, "Cancel").press("Enter");
-  await expect(button(page, "Turn on")).toBeVisible();
+  await expect(linking(page)).not.toBeChecked();
   await expect(explanation(page)).toHaveCount(0);
   await expect(offer(page)).toHaveCount(0);
 
-  await button(page, "Turn on").press("Enter");
+  await linking(page).press("Enter");
   await button(page, "Turn on without the card").press("Enter");
-  await expect(button(page, "Turn off")).toBeVisible();
+  await expect(linking(page)).toBeChecked();
   await expect(linkRule(page)).toBeVisible();
   await expect(offer(page)).toBeVisible();
   expect(await asked(page)).toEqual([]);
 });
 
 for (const on of [false, true]) {
-  test(`the Move link opens helper setup with links ${on ? "on" : "off"}`, async ({
+  test(`the Move link opens Profiles at the install command with links ${on ? "on" : "off"}`, async ({
     rules: { page },
   }) => {
     if (on) await send(page, { do: "links", on });
 
     await page.goto(`${page.url()}#helper`);
 
-    await expect(page.getByRole("heading", { name: "First, install the helper" })).toBeVisible();
-    await expect(button(page, "Check now")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toBeVisible();
+    await expect(page.locator('[data-helper="missing"] code')).toContainText("install.sh");
     expect(await asked(page)).toEqual([]);
   });
 }
@@ -165,16 +176,19 @@ for (const on of [false, true]) {
 test("links already on without access offer the card", async ({ rules: { page } }) => {
   await send(page, { do: "links", on: true });
   await page.reload();
+  await showPane(page, "Links");
 
   await expect(offer(page)).toBeVisible();
   await expect(linkRule(page)).toBeVisible();
   await expect(explanation(page)).toHaveCount(0);
 
   await offer(page).press("Enter");
-  await expect(explanation(page)).toBeFocused();
+  await expect(onClosing(page)).toBeFocused();
   await button(page, "Cancel").press("Enter");
+  await expect(onClosing(page)).toHaveCount(0);
+  await showPane(page, "Links");
   await expect(offer(page)).toBeVisible();
-  await expect(button(page, "Turn off")).toBeVisible();
+  await expect(linking(page)).toBeChecked();
   expect(await asked(page)).toEqual([]);
 });
 
@@ -183,19 +197,20 @@ test("once Chrome grants access, links go on and aren't explained again", async 
 }) => {
   installHelper();
   await grantNext(page);
-  await button(page, "Turn on").press("Enter");
+  await linking(page).press("Enter");
   // The page may have asked the helper before it was installed.
-  await expect(button(page, "Check now").or(explanation(page))).toBeVisible();
-  if (await button(page, "Check now").isVisible()) await button(page, "Check now").press("Enter");
+  await expect(button(page, "Try again").or(explanation(page))).toBeVisible();
+  if (await button(page, "Try again").isVisible()) await button(page, "Try again").press("Enter");
 
   await button(page, "Continue to Chrome’s question").press("Enter");
-  await expect(button(page, "Turn off")).toBeVisible();
+  await expect(linking(page)).toBeChecked();
   await expect(linkRule(page)).toBeVisible();
   await expect(offer(page)).toHaveCount(0);
 
-  await button(page, "Turn off").press("Enter");
-  await button(page, "Turn on").press("Enter");
-  await expect(button(page, "Turn off")).toBeVisible();
+  await linking(page).press("Enter");
+  await expect(linking(page)).not.toBeChecked();
+  await linking(page).press("Enter");
+  await expect(linking(page)).toBeChecked();
   await expect(explanation(page)).toHaveCount(0);
   await expect(offer(page)).toHaveCount(0);
   expect(await asked(page)).toEqual([{ wanted: WEBSITES, inClick: true }]);

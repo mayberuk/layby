@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FromHelper, SharedCopy } from "@layby/shared/protocol";
 
+import helperPackage from "../package.json" with { type: "json" };
+
 import { test } from "./profiles";
 
 // A closed profile has 60 seconds to answer, so a test must be allowed longer than that.
@@ -69,11 +71,60 @@ test("an address opens a profile that has no window, after telling it what to ex
   expect((await second.received())[0]).toEqual({
     type: "welcome",
     protocol: 1,
+    version: helperPackage.version,
+    can: ["search"],
+    name: second.name,
     others: [{ id: first.id, name: first.name, here: true }],
     shared: null,
     expect: [{ requestId: answer.requestId, from: first.id, url, reason: "rule" }],
   });
   expect(await copiesOf(second, url)).toBe(1);
+});
+
+test("a Chrome helper records the name in the browser with the mark", async ({
+  otherBrowser: { chromeFolder, folder, first },
+}) => {
+  const record = `Layby/v1/profiles/${first.id}.json`;
+  expect(existsSync(join(folder, record))).toBe(true);
+  expect(JSON.parse(readFileSync(join(folder, record), "utf8"))).toEqual({
+    id: first.id,
+    name: first.name,
+    folder: "Default",
+  });
+  expect(existsSync(join(chromeFolder, record))).toBe(false);
+});
+
+test("a Chrome helper reopens a closed profile in the browser with the mark", async ({
+  otherBrowser: { first, openSecond },
+}) => {
+  const second = await openSecond();
+  const isOpen = async () =>
+    (await others(first))?.some(({ id, here }) => id === second.id && here) ?? false;
+  await poll(isOpen).toBe(true);
+  await second.closeWindows();
+  await poll(isOpen).toBe(false);
+
+  const url = "https://acme.example/closed";
+  const answer = await first.ask(second.id, url);
+
+  expect(answer.result).toBe("done");
+  expect((await second.received())[0]).toMatchObject({
+    type: "welcome",
+    expect: [{ requestId: answer.requestId, from: first.id, url, reason: "rule" }],
+  });
+  expect(await copiesOf(second, url)).toBe(1);
+});
+
+test("two browsers using the same Chrome helper have separate profile lists", async ({
+  otherBrowser: { first, usingChrome },
+}) => {
+  await usingChrome(async ({ first: chrome }) => {
+    const url = "https://acme.example/other-browser";
+    expect((await chrome.ask(first.id, url)).result).toBe("no-such-profile");
+    expect((await first.ask(chrome.id, url)).result).toBe("no-such-profile");
+    expect(await others(chrome)).toEqual([]);
+    expect(await others(first)).toEqual([]);
+  });
 });
 
 test("rules changed while a profile is closed are there when it opens", async ({
@@ -98,6 +149,9 @@ test("rules changed while a profile is closed are there when it opens", async ({
   expect((await reopened.received())[0]).toEqual({
     type: "welcome",
     protocol: 1,
+    version: helperPackage.version,
+    can: ["search"],
+    name: second.name,
     others: [{ id: first.id, name: first.name, here: true }],
     shared: after,
     expect: [],

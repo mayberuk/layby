@@ -12,7 +12,11 @@ export const WhySchema = v.variant("kind", [
   v.object({ kind: v.literal("person") }),
   v.object({ kind: v.literal("quit") }),
   v.object({ kind: v.literal("unused"), ms: v.number() }),
-  v.object({ kind: v.literal("duplicate"), closedUrl: v.optional(v.string()) }),
+  v.object({
+    kind: v.literal("duplicate"),
+    closedUrl: v.optional(v.string()),
+    automatic: v.optional(v.literal(true)),
+  }),
   /** The other profile's id, and its name then. */
   v.object({ kind: v.literal("moved"), to: v.string(), name: v.string() }),
 ]);
@@ -78,6 +82,8 @@ const QuestionSchema = v.object({
   rule: v.optional(v.string()),
   /** Its card has been on the page. */
   shown: v.optional(v.boolean()),
+  /** The browser unloaded its page, so the next load is the same visit under a new document id. */
+  unloaded: v.optional(v.boolean()),
 });
 
 export const OpenTabSchema = v.object({
@@ -92,6 +98,8 @@ export const OpenTabSchema = v.object({
   /** Chrome refused to unload it, so automatic closing waits until then. */
   notBefore: v.optional(v.nullable(v.number()), null),
   arrival: v.optional(ArrivalSchema),
+  /** The address another app asked for, noted before a redirect while link handling is off. */
+  clicked: v.optional(v.string()),
   waiting: v.optional(
     v.object({
       at: v.number(),
@@ -100,6 +108,7 @@ export const OpenTabSchema = v.object({
     }),
   ),
   question: v.optional(QuestionSchema),
+  openingCopy: v.optional(v.literal(true)),
   /** Another profile was asked to open it. */
   sending: v.optional(v.object({ to: v.string(), at: v.number() })),
 });
@@ -144,11 +153,21 @@ export const UndoSchema = v.object({
   id: v.string(),
   madeAt: v.number(),
   before: v.array(SavedTabSchema),
+  // A Close all snapshot is saved before any removals, so it can include tabs that stayed open.
+  onlyClosed: v.optional(v.literal(true)),
   /** The shared settings from before an edit. */
   shared: v.optional(SharedSchema),
+  prefs: v.optional(
+    v.object({ ask: v.picklist(["card", "icon", "never"]), findable: v.boolean() }),
+  ),
 });
 
 export type Undo = v.InferOutput<typeof UndoSchema>;
+export type RestoredPrefs = NonNullable<Undo["prefs"]>;
+
+export function wasClosedAsDuplicate(why: Why): boolean {
+  return why.kind === "duplicate" && why.automatic === true;
+}
 
 export function readSavedTab(raw: unknown): SavedTab | null {
   try {
