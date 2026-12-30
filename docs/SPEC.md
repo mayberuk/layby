@@ -226,7 +226,7 @@ Settings has six panes. Each change is saved at once, with **Undo** where it can
 | Shortcuts and data | The keys Chrome has set, the version, **Clear all** for closed tabs, and saving the rules and settings to a file |
 
 - **(new)** Addresses that opened the Rules page still work: `rules.html` alone, after adding rules, or at one rule or tab opens the Rules pane, or the Links pane for a link rule.
-- **(new)** **Restore** reads a file Layby saved. It replaces the rules, groups, order, times and switches in every profile, and this profile's "Wrong profile?" and findable choices. Which profiles are connected stays as it was. **Undo** puts both back. Any other file is refused and changes nothing.
+- **(new)** **Restore** reads a file Layby saved. It replaces the rules, groups, order, times and switches in every profile, and this profile's "Wrong profile?" and findable choices. Which profiles are connected stays as it was. **Undo** puts both back. A failed restore or Undo leaves both as they were. Any other file is refused and changes nothing.
 - **(new)** A restored link rule that names a profile from another computer shows "another profile" until you pick one.
 
 ### Writing a rule

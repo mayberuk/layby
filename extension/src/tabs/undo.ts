@@ -257,12 +257,13 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       return { ok: false, problem: "gone" };
     }
     if (saved?.id !== id) return { ok: false, problem: "gone" };
-    if (saved.shared) {
+    if (saved.shared || saved.prefs) {
       const at = now();
       const { shared } = await loadSettings(at);
       // Later than the value it replaces, so that it wins in the other profiles too.
       const changedAt = Math.max(at, shared.changedAt + 1);
-      await saveShared(keeper, { ...saved.shared, changedAt }, null, at);
+      const previous = saved.shared ? { ...saved.shared, changedAt } : null;
+      await saveShared(keeper, previous, null, at, saved.prefs);
       return { ok: true, undo: null };
     }
 

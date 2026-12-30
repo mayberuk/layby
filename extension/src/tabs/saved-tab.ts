@@ -157,9 +157,13 @@ export const UndoSchema = v.object({
   onlyClosed: v.optional(v.literal(true)),
   /** The shared settings from before an edit. */
   shared: v.optional(SharedSchema),
+  prefs: v.optional(
+    v.object({ ask: v.picklist(["card", "icon", "never"]), findable: v.boolean() }),
+  ),
 });
 
 export type Undo = v.InferOutput<typeof UndoSchema>;
+export type RestoredPrefs = NonNullable<Undo["prefs"]>;
 
 export function wasClosedAsDuplicate(why: Why): boolean {
   return why.kind === "duplicate" && why.automatic === true;

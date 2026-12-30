@@ -1,5 +1,4 @@
 import {
-  applyEdit,
   type Edit,
   FIRST_WEEK,
   type Rule,
@@ -86,6 +85,7 @@ const NAMES: Record<Pane, string> = {
 
 const NEW_RULE = "[data-new] button";
 const NEW_LINK_RULE = "[data-new-link] button";
+const RESTORE_BUTTON = "[data-restore] button";
 const newRuleOf = (kind: Rule["when"]) => (kind === "link" ? NEW_LINK_RULE : NEW_RULE);
 const labelled = (label: string) => `[aria-label="${label}"]`;
 const TIME_LABELS = {
@@ -125,7 +125,7 @@ function placeOf(edit: Edit, shared: Shared): string {
     case "snooze-times":
       return labelled(TIME_LABELS[Object.keys(edit.times)[0] as keyof typeof TIME_LABELS]);
     case "restore":
-      return "[data-restore] button";
+      return RESTORE_BUTTON;
     case "pin-site":
       return NEW_RULE;
     case "batch": {
@@ -166,8 +166,6 @@ export function Settings() {
   /** The pane to show once the open editor has saved. */
   const leaving = useRef<(() => void) | null>(null);
   const undoPlace = useRef("");
-  /** The settings of this profile that a restore changed, which its Undo puts back too. */
-  const restored = useRef<Prefs | null>(null);
   const returnTo = useRef<string | null>(null);
   const wasEditing = useRef(false);
   const isRetrying = useRef(false);
@@ -221,7 +219,6 @@ export function Settings() {
   /** Before anything that changes what is saved. */
   function starting() {
     setNote(null);
-    restored.current = null;
   }
 
   async function send(change: Edit, said?: string): Promise<boolean> {
@@ -295,7 +292,6 @@ export function Settings() {
   }
 
   function undo(id: string) {
-    const prefs = restored.current;
     const place = undoPlace.current;
     const done = doneButton();
     const target = done ?? find(place);
@@ -303,10 +299,7 @@ export function Settings() {
     (target ?? fallback)?.focus();
     // The row an undo brings back isn't there yet.
     returnTo.current = target ? null : place;
-    restored.current = null;
-    void saves.add(run(() => ({ do: "undo", id }), "")).then((isUndone) => {
-      if (isUndone && prefs) void prefer(prefs);
-    });
+    void saves.add(run(() => ({ do: "undo", id }), ""));
   }
 
   function turnLinks(on: boolean): Promise<boolean> {
@@ -344,7 +337,7 @@ export function Settings() {
     setNote({ text: `Saved to ${FILE_NAME}.` });
   }
 
-  async function restore(file: File, current: Stored) {
+  async function restore(file: File) {
     starting();
     hide();
     const saved = readFile(await file.text().catch(() => ""));
@@ -352,15 +345,11 @@ export function Settings() {
       setNote({ text: "That isn’t a Layby settings file." });
       return;
     }
-    const { shared: from, ...prefs } = saved;
-    const before = { ask: current.ask ?? "card", findable: current.findable ?? true };
-    if (!(await prefer(prefs))) return;
-    const change: Edit = { type: "restore", shared: from };
-    const said = "Rules and settings restored.";
-    // An edit that changes nothing has no Undo of its own to carry the rest back.
-    if (applyEdit(current.shared, change, 1) === current.shared) {
-      setNote({ text: said, undo: () => void prefer(before) });
-    } else if (await send(change, said)) restored.current = before;
+    const { shared, ...prefs } = saved;
+    const didRestore = await saves.add(
+      run(() => ({ do: "restore", shared, prefs }), "Rules and settings restored."),
+    );
+    if (didRestore) undoPlace.current = RESTORE_BUTTON;
   }
 
   function retry() {
@@ -380,7 +369,6 @@ export function Settings() {
     const id = asked.get("undo");
     if (added && /^\d+$/.test(added) && id) {
       undoPlace.current = NEW_RULE;
-      restored.current = null;
       say(added === "1" ? "1 rule added." : `${added} rules added.`, id);
       return;
     }
@@ -714,7 +702,7 @@ export function Settings() {
             closedCount={tabs.closedCount}
             onClear={() => clearClosed(tabs.closedCount)}
             onSave={() => save(stored)}
-            onRestore={(file) => void restore(file, stored)}
+            onRestore={(file) => void restore(file)}
             onFailed={(words) => {
               setNote(null);
               say(words);

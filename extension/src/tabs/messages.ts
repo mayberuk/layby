@@ -1,4 +1,5 @@
-import type { Edit, Rule, RuleGroup, Settings } from "@layby/shared";
+import type { Edit, Rule, RuleGroup, Settings, Shared } from "@layby/shared";
+import type { RestoredPrefs } from "./saved-tab";
 
 export type Ask =
   | { do: "look" }
@@ -14,6 +15,7 @@ export type Ask =
   | { do: "remove"; key: string }
   | { do: "clear" }
   | { do: "edit"; edit: Edit }
+  | { do: "restore"; shared: Shared; prefs: RestoredPrefs }
   /** Settings about this profile alone. */
   | { do: "prefer"; prefs: Partial<Pick<Settings, "ask" | "findable" | "installedAt">> }
   /** Tries the helper again. */
