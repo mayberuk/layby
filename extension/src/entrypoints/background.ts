@@ -6,7 +6,11 @@ import { startBackground } from "../tabs/start";
 export default defineBackground({
   type: "module",
   main() {
-    startBackground(features);
+    // Waking the worker to check files doesn't start a tab round.
+    startBackground(features, (run) => {
+      chrome.runtime.onStartup.addListener(run);
+      chrome.runtime.onInstalled.addListener(run);
+    });
     watchForNewFiles();
   },
 });

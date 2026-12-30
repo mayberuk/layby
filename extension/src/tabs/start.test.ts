@@ -16,6 +16,7 @@ import { openStore } from "../chrome/store";
 import { setPinned } from "../chrome/tabs";
 import { setTimer } from "../chrome/timers";
 import { loadWatch, saveWatch } from "../chrome/watch";
+import { watchForNewFiles } from "../profiles/new-files";
 import { type PretendChrome, pretendChrome } from "../testing/pretend-chrome";
 import { arrange } from "./arrange";
 import { closeTabs } from "./close";
@@ -97,13 +98,36 @@ describe("a feature's round", () => {
     expect(rounds.at(-1)?.now).toBe(NOON + MINUTE);
   });
 
-  test("runs after any timer", async () => {
+  test("runs after a tab timer", async () => {
     const { feature, rounds } = watcher();
     await begin(feature);
     await setTimer("check", NOON + HOUR);
     await pretend.tick(HOUR);
     expect(rounds.map(({ now }) => now)).toEqual([NOON, NOON + HOUR]);
   });
+
+  test.each([true, false])(
+    "checking for new files runs no tab round (browser startup: %s)",
+    async (starting) => {
+      const { feature, rounds } = watcher();
+      const onDisk = vi.fn(async () => "2.0.0");
+      pretend = pretendChrome({ now: NOON, windows: [[{ url: ACME }]] });
+      await pretend.start(() => {
+        startBackground([feature], (run) => {
+          if (starting) run();
+        });
+        watchForNewFiles(onDisk);
+      });
+
+      await pretend.tick(MINUTE);
+      expect(onDisk).toHaveBeenCalledOnce();
+      expect(rounds.map(({ now }) => now)).toEqual(starting ? [NOON] : []);
+
+      await setTimer("check", NOON + 2 * MINUTE);
+      await pretend.tick(MINUTE);
+      expect(rounds.at(-1)?.now).toBe(NOON + 2 * MINUTE);
+    },
+  );
 
   test("runs after an edit, by the new rules", async () => {
     const { feature, rounds } = watcher();
