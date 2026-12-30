@@ -82,6 +82,8 @@ const QuestionSchema = v.object({
   rule: v.optional(v.string()),
   /** Its card has been on the page. */
   shown: v.optional(v.boolean()),
+  /** The browser unloaded its page, so the next load is the same visit under a new document id. */
+  unloaded: v.optional(v.boolean()),
 });
 
 export const OpenTabSchema = v.object({

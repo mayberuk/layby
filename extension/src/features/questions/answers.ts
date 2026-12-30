@@ -43,6 +43,8 @@ export function withoutQuestion(tab: OpenTab): OpenTab {
 export async function currentQuestion(tab: OpenTab): Promise<Question | null | undefined> {
   const { question } = tab;
   if (!question) return null;
+  // Until the reload is heard of, Chrome may still name a document that isn't the page's.
+  if (question.unloaded) return question.url === tab.url ? undefined : null;
   const documentId = await mainDocumentId(tab.tabId);
   if (documentId === undefined) return undefined;
   if (question.documentId !== undefined && question.documentId !== documentId) return null;

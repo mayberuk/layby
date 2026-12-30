@@ -14,7 +14,7 @@ import {
 import { ask } from "../../chrome/messages";
 import { loadSettings, saveSettings } from "../../chrome/settings";
 import * as stores from "../../chrome/store";
-import { liveTabs } from "../../chrome/tabs";
+import { liveTabs, unloadTab } from "../../chrome/tabs";
 import { loadWatch } from "../../chrome/watch";
 import background from "../../entrypoints/background";
 import { RulesPage } from "../../entrypoints/rules/RulesPage";
@@ -156,6 +156,47 @@ async function receive(url = ACME): Promise<void> {
   const requestId = crypto.randomUUID();
   await pretend.helper.say({ type: "open", requestId, from: HOME, url, reason: "card" });
 }
+
+describe("a page the browser unloads", () => {
+  /** Unloads the link's tab from behind, then comes back to it. */
+  async function unloadAndReturn(): Promise<void> {
+    await pretend.person.go(idOf(BIRCH));
+    await unloadTab(idOf(ACME));
+    await pretend.settle();
+    await pretend.person.go(idOf(ACME));
+  }
+
+  test("keeps its unanswered question, which can still move it", async () => {
+    await begin({ access: false });
+    await pretend.person.fromApp(ACME);
+    await unloadAndReturn();
+    expect(await questionOn(ACME)).toMatchObject({ kind: "wrong", url: ACME, asked: ACME });
+    expect(pretend.badge(idOf(ACME))).toBe("•");
+
+    const answering = press(ACME, { move: HOME });
+    await pretend.settle();
+    await reply("done");
+    expect(await answering).toMatchObject({ ok: true });
+    expect(urls()).toEqual([BIRCH]);
+  });
+
+  test("shows a card that waits for an answer again", async () => {
+    await begin();
+    await pretend.person.fromApp(ACME, { title: "You need access" });
+    await unloadAndReturn();
+    expect(kinds()).toEqual(["wrong", "wrong"]);
+    expect(pretend.cardOn(idOf(ACME))?.kind).toBe("wrong");
+  });
+
+  test("still loses the question to another page opened at the same address", async () => {
+    await begin({ access: false });
+    const tabId = await pretend.person.fromApp(ACME);
+    await unloadAndReturn();
+    await pretend.person.navigate(idOf(ACME), ACME);
+    expect(tabId).not.toBe(idOf(ACME));
+    expect(await questionOn(ACME)).toBeUndefined();
+  });
+});
 
 describe('where "Wrong profile?" is asked', () => {
   async function choose(change: { ask?: "card" | "icon" | "never"; otherLink?: string }) {

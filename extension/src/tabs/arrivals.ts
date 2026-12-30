@@ -21,9 +21,12 @@ export function noteStart(keeper: Keeper, { tabId, asked, url, by }: PageStart):
     // With links off nothing is decided, but a profile started with a link that redirects still
     // has to tell which tab it opened.
     const clicked = isFromApp && !isArrival && asked && asked !== url ? asked : undefined;
-    if (!arrival && !clicked && !tab.arrival && !tab.clicked) return false;
-    await keeper.store.write({ put: [{ ...tab, arrival, clicked }] });
-    return !!(arrival || clicked);
+    let { question } = tab;
+    const isReloaded = !!question?.unloaded && question.url === url;
+    if (question && isReloaded) question = { ...question, unloaded: false, documentId: undefined };
+    if (!arrival && !clicked && !tab.arrival && !tab.clicked && !isReloaded) return false;
+    await keeper.store.write({ put: [{ ...tab, arrival, clicked, question }] });
+    return !!(arrival || clicked || isReloaded);
   });
 }
 

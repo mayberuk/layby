@@ -94,6 +94,14 @@ async function round(given: Round): Promise<boolean> {
   for (const tab of saved) {
     const shown = byId.get(tab.tabId);
     if (!tab.question || !shown || !hasStarted(shown)) continue;
+    if (!shown.loaded) {
+      // Its card and icon mark went with the page, so both are due again.
+      tried.delete(questionId(tab.key, tab.question));
+      if (!tab.question.unloaded) {
+        put.push({ ...tab, question: { ...tab.question, unloaded: true, shown: false } });
+      }
+      continue;
+    }
     const question = await currentQuestion(tab);
     const isUndone = tab.question.kind === "rule-saved" && !rules.has(tab.question.rule ?? "");
     const wanted = question?.kind === "wrong" ? await isWanted({ ...tab, question }, given) : true;
