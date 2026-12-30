@@ -5,7 +5,7 @@ import type { Refusal } from "../../chrome/tabs";
 import { closeTabs } from "../../tabs/close";
 import type { Keeper } from "../../tabs/keeper";
 import type { Answer } from "../../tabs/messages";
-import type { OpenTab } from "../../tabs/saved-tab";
+import type { OpenTab, Undo } from "../../tabs/saved-tab";
 import { dropUndo, undoFor } from "../../tabs/undo";
 import { mayCloseWaiting, waitingLimit } from "./may-close";
 
@@ -33,34 +33,37 @@ export async function closeWaiting(keeper: Keeper): Promise<Answer> {
   });
   if (wanted.length === 0) return done;
 
-  const undo = undoFor(
-    wanted.map(({ tab }) => tab),
-    at,
-  );
+  const undo: Undo = {
+    ...undoFor(
+      wanted.map(({ tab }) => tab),
+      at,
+    ),
+    onlyClosed: true,
+  };
   await store.write({ undo });
-  const refused = new Set<Refusal | null>();
-  const hear = (_key: string, why: Refusal | null) => void refused.add(why);
-  let closed: string[];
+  const closed = new Set<string>();
+  const refused = new Set<Refusal>();
+  const hear = (key: string, why: Refusal | null) => {
+    if (why === null) closed.add(key);
+    else refused.add(why);
+  };
   try {
-    ({ closing: closed } = await closeTabs(
-      keeper,
-      wanted,
-      mayCloseWaiting(given),
-      hear,
-      "quietly",
-    ));
+    await closeTabs(keeper, wanted, mayCloseWaiting(given), hear, "quietly");
   } catch (error) {
-    await dropUndo(keeper);
-    throw error;
+    if (closed.size === 0) {
+      await dropUndo(keeper);
+      throw error;
+    }
+    console.error("Layby couldn't close all waiting tabs.", error);
   }
-  if (closed.length === 0) {
+  if (closed.size === 0) {
     await dropUndo(keeper);
     return { ok: false, problem: refused.has("dragging") ? "dragging" : "failed" };
   }
-  if (closed.length < wanted.length) {
-    const before = undo.before.filter(({ key }) => closed.includes(key));
-    // The tabs have closed by now, so failing to save this isn't a failure to close them.
+  if (closed.size < wanted.length) {
+    const before = undo.before.filter(({ key }) => closed.has(key));
     await store.write({ undo: { ...undo, before } }).catch(() => {});
+    return { ok: true, undo: undo.id, partial: true };
   }
   return { ok: true, undo: undo.id };
 }

@@ -269,6 +269,15 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
     const toOpen: { before: OpenTab; tab: AwayTab }[] = [];
     for (const before of saved.before) {
       const tab = latest.get(before.key);
+      if (
+        saved.onlyClosed &&
+        (tab?.state !== "closed" ||
+          tab.why.kind !== "unused" ||
+          tab.closedAt !== saved.madeAt ||
+          tab.url !== before.url)
+      ) {
+        continue;
+      }
       if (before.state !== "open") {
         if (tab?.state === "open") toSendBack.push({ before, tab });
         // A tab that moved on and was closed has this key now, and stays listed.
@@ -279,6 +288,11 @@ export function undo(keeper: Keeper, id: string): Promise<Answer> {
       } else if (tab?.state === "open") toPlace.push({ before, tab });
       else if (tab) toOpen.push({ before, tab });
       else return { ok: false, problem: "gone" };
+    }
+
+    if (saved.onlyClosed && toOpen.length === 0) {
+      await dropUndo(keeper);
+      return { ok: false, problem: "gone" };
     }
 
     if (toSendBack.length > 0) {

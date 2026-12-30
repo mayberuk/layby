@@ -62,9 +62,9 @@ async function closeQuietly(
     if (typeof unloaded === "string") return unloaded === "gone" ? "closing" : "stayed";
 
     const why = await removeTab(unloaded.tabId).then(() => null, refusal);
-    const isGone = why === null || why === "gone";
-    onAnswer(key, isGone ? null : why);
-    return isGone ? "closing" : "stayed";
+    if (why === null || why === "gone") return "closing";
+    onAnswer(key, why);
+    return "stayed";
   } finally {
     closing.delete(key);
   }
@@ -93,6 +93,7 @@ export async function closeTabs(
     for (const tab of tabs) {
       const list = await closeQuietly(keeper, tab, mayClose, onAnswer);
       if (list) result[list].push(tab.key);
+      if (list === "closing") onAnswer(tab.key, null);
     }
     await keeper.sync().catch(() => {});
     return result;

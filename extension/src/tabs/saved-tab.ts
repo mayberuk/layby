@@ -144,6 +144,8 @@ export const UndoSchema = v.object({
   id: v.string(),
   madeAt: v.number(),
   before: v.array(SavedTabSchema),
+  // A Close all snapshot is saved before any removals, so it can include tabs that stayed open.
+  onlyClosed: v.optional(v.literal(true)),
   /** The shared settings from before an edit. */
   shared: v.optional(SharedSchema),
 });

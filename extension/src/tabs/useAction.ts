@@ -56,13 +56,16 @@ const GIVE_UP_MOVING_AFTER = 70_000;
 const isMoving = (message: Ask) =>
   message.do === "move" || (message.do === "card" && typeof message.answer === "object");
 
-const answerTo = (message: Ask) =>
-  Promise.race([
+export function answerTo(message: Ask): Promise<Answer> {
+  // A batch can take longer than an ordinary action even while each tab is closing normally.
+  if (message.do === "close-waiting") return ask(message);
+  return Promise.race([
     ask(message),
     new Promise<Answer>((resolve) =>
       setTimeout(resolve, isMoving(message) ? GIVE_UP_MOVING_AFTER : GIVE_UP_AFTER, failed),
     ),
   ]);
+}
 
 export function useAction() {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -96,7 +99,9 @@ export function useAction() {
       const isFinal = answer.problem === "gone" || answer.problem === "moved";
       const retry = sent?.do === "undo" && !isFinal ? sent.id : null;
       next = { text: PROBLEMS[answer.problem], undo: retry };
-    } else if (answer.undo !== null) next = { text: done, undo: answer.undo, extra };
+    } else if (answer.undo !== null) {
+      next = { text: answer.partial ? "Some tabs stayed open." : done, undo: answer.undo, extra };
+    }
     // An edit that changed nothing leaves the last change's Undo on offer.
     const isUnchanged = answer.ok && answer.undo === null && (asked as Ask | null)?.do === "edit";
     // Rendered before returning, so that the caller can move the focus to Undo.

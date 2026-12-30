@@ -56,4 +56,6 @@ export type Problem =
   | "last-tab"
   | "changed";
 
-export type Answer = { ok: true; undo: string | null } | { ok: false; problem: Problem };
+export type Answer =
+  | { ok: true; undo: string | null; partial?: true }
+  | { ok: false; problem: Problem };
