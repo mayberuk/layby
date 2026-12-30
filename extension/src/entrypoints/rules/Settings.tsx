@@ -454,6 +454,7 @@ export function Settings() {
       now: now(),
       open: tabs.open,
       snoozed: tabs.snoozed,
+      duplicates: tabs.duplicates,
       currentTabId: tabs.currentTabId,
     });
 

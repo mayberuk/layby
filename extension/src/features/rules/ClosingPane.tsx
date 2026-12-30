@@ -71,7 +71,7 @@ export function ClosingPane(props: {
     <div data-closing>
       <PaneHead title="Closing" />
       <Lead>A tab Layby closes goes to Closed tabs, where you can find and reopen it.</Lead>
-      {closes && waiting && (
+      {waiting && (
         <div className={css.box}>
           <div>
             <p>

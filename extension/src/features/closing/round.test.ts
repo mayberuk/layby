@@ -20,7 +20,8 @@ import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { extensionOrigin } from "../../testing/runtime";
-import { mayCloseUnused, mayCloseWaiting, type Reason } from "./may-close";
+import type { Reason } from "../../tabs/closing";
+import { mayCloseUnused, mayCloseWaiting } from "./may-close";
 import { closingFeature } from "./round";
 
 const NOON = Date.UTC(2026, 11, 29, 12);

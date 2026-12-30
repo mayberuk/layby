@@ -73,6 +73,8 @@ Clicking the toolbar icon opens the popup. From top to bottom, it shows the foll
 
 Each row shows the time left, or "Pinned", "Kept" or "No limit". Times under 10 hours are bolder. **(new)** Just back rows say "Snoozed until now", Coming back rows give the time, such as "Fri 2 pm", and a dormant tab says "Dormant" under its title. Clicking a row goes to that tab.
 
+With both closing switches off, the current tab says "Stays open" and the other tabs have no countdowns. After Just back and Coming back, the remaining rows appear under **Open tabs**. When only duplicate closing is on, its countdowns and first-week entries still appear.
+
 Pinning, unpinning, snoozing and moving show a short message with **Undo**. If Layby can't read the tabs, the popup offers **Try again**. [Finding closed tabs and Undo](#3-finding-closed-tabs)
 
 ### Moving a tab
@@ -108,8 +110,8 @@ A tab closes when it hasn't been used for its time limit. "Used" means you were 
 - The limit comes from the highest matching rule that sets one. Otherwise it's the "Any other tab" limit, which starts at **3 days**.
 - The choices are 20 minutes, 2 hours, 12 hours, 1 day, 3 days and 2 weeks. "Any other tab" can also be **never**.
 - **Nothing closes in the first week** after Layby is installed. It shows what it would have closed, so people can fix their rules first. **(new)** **Start closing now**, on Settings' Closing pane, ends that week early in that profile.
-  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer.
-- **(new)** Closing unused tabs can be switched off on that pane, the same in every profile. Then no tab closes or goes dormant, dormant tabs wake, and the two times are hidden but kept. **Close duplicates** has a switch of its own.
+  - **(new)** The **Would have closed** list says when closing starts and why each tab is on it, including "Same address as another tab" for an overdue duplicate. Clicking a row goes to the tab. When the week ends, everything overdue closes at that moment, except tabs that may hold [typed text](#typed-text), which wait for an answer.
+- **(new)** Closing unused tabs can be switched off on that pane, the same in every profile. Usual time limits stop applying, dormant tabs wake, and the two times are hidden but kept. **Close duplicates** has a switch of its own.
 - Pinned and kept tabs never close. **(new)** Nor do Layby's own pages, such as Settings, which also never go dormant.
 - **(new)** Nor does the tab in front of each window, even when that window is behind another. So your last open tab never closes.
 - **(new)** A tab playing sound stays, and its time starts when the sound stops.

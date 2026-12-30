@@ -9,7 +9,7 @@ import {
   type Timed,
   type Watch,
 } from "@layby/shared";
-import { isOwnPage } from "../../chrome/pages";
+import { closingLimit, closingReason } from "../../tabs/closing";
 import type { OpenTab, SnoozedTab } from "../../tabs/saved-tab";
 
 const MINUTE = 60_000;
@@ -20,6 +20,7 @@ const SOON = 10 * HOUR;
 export type SectionsInput = {
   open: OpenTab[];
   snoozed: SnoozedTab[];
+  duplicates: ReadonlySet<string>;
   shared: Shared;
   linksOn?: boolean;
   watch: Watch;
@@ -29,7 +30,7 @@ export type SectionsInput = {
 };
 
 export type Section = {
-  title: "Just back" | "Coming back" | "Closes today" | "Closes tomorrow" | "Later";
+  title: "Just back" | "Coming back" | "Closes today" | "Closes tomorrow" | "Later" | "Open tabs";
   rows: { tab: OpenTab | SnoozedTab; value: string; soon: boolean; dormant: boolean }[];
 };
 
@@ -51,10 +52,12 @@ function span(ms: number): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
-function limitOf(tab: OpenTab, rules: Rules, shared: Shared): number | null {
-  if (isOwnPage(tab.url)) return null;
-  const { close } = rules.settle(tab);
-  return close === undefined ? shared.closeAfter : close;
+function reasonFor(tab: OpenTab, rules: Rules, { shared, duplicates }: SectionsInput) {
+  return closingReason(tab, shared, rules.settle(tab), duplicates.has(tab.key));
+}
+
+function closingIsOff(shared: Shared): boolean {
+  return shared.closesUnused === false && shared.closesDuplicates === false;
 }
 
 const timed = (tab: OpenTab): Timed => ({
@@ -96,7 +99,8 @@ export function sections(input: SectionsInput): Section[] {
   const closing = others
     .filter((tab) => tab.backAt === null)
     .map((tab) => {
-      const limit = limitOf(tab, rules, shared);
+      const why = reasonFor(tab, rules, input);
+      const limit = why && closingLimit(why);
       const due = closesAt(timed(tab), limit, watch, installedAt, now);
       const at = due === null ? null : Math.max(due, tab.notBefore ?? 0);
       const value = tab.pinned
@@ -126,7 +130,7 @@ export function sections(input: SectionsInput): Section[] {
     { title: "Coming back", rows: coming },
     { title: "Closes today", rows: closingOn(-Number.MAX_VALUE, 0) },
     { title: "Closes tomorrow", rows: closingOn(1, 1) },
-    { title: "Later", rows: closingOn(2, Number.MAX_VALUE) },
+    { title: closingIsOff(shared) ? "Open tabs" : "Later", rows: closingOn(2, Number.MAX_VALUE) },
   ];
   return all.filter(({ rows }) => rows.length > 0);
 }
@@ -136,17 +140,27 @@ export function wouldHaveClosed(
   input: SectionsInput,
 ): { starts: number; tabs: { tab: OpenTab; why: string }[] } | null {
   const starts = input.installedAt + FIRST_WEEK;
-  if (input.now >= starts) return null;
+  if (input.now >= starts || closingIsOff(input.shared)) return null;
   const rules = readRules(input.shared, input.linksOn);
   const tabs = input.open
     .flatMap((tab) => {
-      const limit = limitOf(tab, rules, input.shared);
-      const due = overdueAt(timed(tab), limit);
-      if (due === null || due > input.now || timed(tab).inUse) return [];
-      return [{ tab, due, why: `Unused for ${span(limit!)}` }];
+      const why = reasonFor(tab, rules, input);
+      const time = timed(tab);
+      if (!why || time.inUse) return [];
+      const limit = closingLimit(why);
+      const due = overdueAt(time, limit);
+      if (due === null || Math.max(due, tab.notBefore ?? 0) > input.now) return [];
+      return [
+        {
+          tab,
+          due,
+          why:
+            why.kind === "duplicate" ? "Same address as another tab" : `Unused for ${span(limit)}`,
+        },
+      ];
     })
     .toSorted((a, b) => a.due - b.due);
-  return { starts, tabs };
+  return { starts, tabs: tabs.map(({ tab, why }) => ({ tab, why })) };
 }
 
 /**
@@ -157,10 +171,12 @@ export function describeCurrent(
   tab: OpenTab,
   shared: Shared,
   linksOn?: boolean,
+  isDuplicate = false,
 ): { line: string; rule: string | null; site: string | null } {
   const rules = readRules(shared, linksOn);
   const outcome = rules.settle(tab);
-  const limit = limitOf(tab, rules, shared);
+  const why = closingReason(tab, shared, outcome, isDuplicate);
+  const limit = why && closingLimit(why);
   const where = tab.group?.title || (tab.pinned ? "Pinned" : "");
   const stays = tab.pinned || tab.kept || limit === null;
   const then = stays ? "stays open" : `closes after ${span(limit)} unused`;

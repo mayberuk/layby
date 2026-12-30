@@ -1,4 +1,4 @@
-import { sayTime, shownAddress } from "@layby/shared";
+import { readRules, sayTime, shownAddress } from "@layby/shared";
 import { ArrowLeft, ChevronRight, Search, Settings } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { now } from "../../chrome/clock";
@@ -8,6 +8,7 @@ import { openRules } from "../../chrome/pages";
 import { currentWindowId } from "../../chrome/tabs";
 import { popupView } from "../../chrome/toolbar";
 import { ClosedTabs } from "../../features/closed-tabs/ClosedTabs";
+import { waitingReason } from "../../features/closing/may-close";
 import { WaitingSection } from "../../features/closing/WaitingSection";
 import { WouldHaveClosed } from "../../features/first-week/WouldHaveClosed";
 import { MoveView } from "../../features/move/MoveView";
@@ -78,6 +79,7 @@ export function Popup() {
       ? {
           open: view.open,
           snoozed: view.snoozed,
+          duplicates: view.duplicates,
           shared: settings.settings.shared,
           linksOn: settings.settings.linksOn,
           watch: settings.watch,
@@ -87,11 +89,25 @@ export function Popup() {
         }
       : null;
   const current = input?.open.find((tab) => tab.tabId === input.currentTabId);
-  const described = input && current ? describeCurrent(current, input.shared, input.linksOn) : null;
-  const waiting =
-    input?.open.filter((tab) => tab.waiting && tab.tabId !== input.currentTabId) ?? [];
+  const described =
+    input && current
+      ? describeCurrent(current, input.shared, input.linksOn, input.duplicates.has(current.key))
+      : null;
+  const waiting: OpenTab[] = [];
+  if (input && settings.status === "ready") {
+    const given = { settings: settings.settings, rules: readRules(input.shared, input.linksOn) };
+    for (const tab of input.open) {
+      if (
+        tab.tabId !== input.currentTabId &&
+        waitingReason(tab, given, input.now, input.duplicates)
+      ) {
+        waiting.push(tab);
+      }
+    }
+  }
+  const waitingKeys = new Set(waiting.map(({ key }) => key));
   const headings = input
-    ? sections({ ...input, open: input.open.filter((tab) => !tab.waiting) })
+    ? sections({ ...input, open: input.open.filter((tab) => !waitingKeys.has(tab.key)) })
     : [];
   const week = input ? wouldHaveClosed(input) : null;
   const overdue = week?.tabs.length ?? 0;

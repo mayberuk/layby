@@ -7,10 +7,11 @@ import { markWaiting } from "../../chrome/toolbar";
 import { typedText } from "../../chrome/typed";
 import { saveWatch } from "../../chrome/watch";
 import { closeTabs, type MayClose } from "../../tabs/close";
+import { duplicateKeys, type Reason } from "../../tabs/closing";
 import type { Feature, Round } from "../../tabs/feature";
 import type { OpenTab } from "../../tabs/saved-tab";
 import { closeWaiting, keepWaiting, withoutWaiting } from "./answers";
-import { closingOf, duplicateKeys, mayCloseUnused, type Reason, waitingReason } from "./may-close";
+import { closingOf, mayCloseUnused, waitingReason } from "./may-close";
 
 const TIMER = "check";
 const ACCESS = "access-changed";
@@ -29,7 +30,7 @@ const usedSinceCheck = new Set<number>();
 /** The soonest time still ahead at which a tab closes or goes dormant. */
 function nextTime(round: Round): number | null {
   const { saved, live, settings, rules, now: at } = round;
-  const duplicates = duplicateKeys(saved, live, round);
+  const duplicates = duplicateKeys(saved, live);
   const times = saved.flatMap((tab) => [
     closingOf(tab, round, at, duplicates)?.at ?? null,
     dormantAt(
@@ -75,7 +76,7 @@ async function askOverdue(round: Round): Promise<{ empty: Overdue[]; isChanged: 
   isAccessNew = false;
   try {
     const loaded = new Set(live.filter((tab) => tab.loaded).map(({ tabId }) => tabId));
-    const duplicates = duplicateKeys(saved, live, round);
+    const duplicates = duplicateKeys(saved, live);
     const isStillWaiting = (tab: OpenTab) =>
       !isAskingAgain && waitingReason(tab, round, at, duplicates) !== null;
     const overdue = saved.flatMap((tab): Overdue[] => {

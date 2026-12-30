@@ -637,6 +637,7 @@ describe("a page another profile's card sent here", () => {
     vi.spyOn(tabsView, "useTabs").mockReturnValue({
       status: "ready",
       open: await open(),
+      duplicates: new Set(),
       closedCount: 0,
       snoozed: [],
       currentTabId: null,
