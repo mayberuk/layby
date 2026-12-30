@@ -9,6 +9,11 @@ export type ChromeCheck = {
 /** One list, run against both real Chromium and the pretend Chrome. */
 export const chromeChecks: ChromeCheck[] = [
   {
+    name: "the manifest gives Layby's version",
+    run: async () => chrome.runtime.getManifest().version,
+    expected: "2.0.0",
+  },
+  {
     name: "web access starts off and both permission events accept listeners",
     run: async () => {
       const changed = () => {};

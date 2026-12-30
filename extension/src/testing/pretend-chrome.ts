@@ -43,6 +43,9 @@ export type PretendChrome = {
     end(): Promise<void>;
   };
   update(): Promise<void>;
+  /** Layby's version in its manifest, and how often it has reloaded itself. */
+  version(to: string): void;
+  reloads(): number;
   pageAccess(on: boolean): void;
   refusePageAccess(on: boolean): void;
   /**
@@ -246,6 +249,8 @@ export function pretendChrome(
       end: () => byHand(() => helper.end()),
     },
     update: () => byHand(() => runtime.onInstalled.emit({ reason: "update" })),
+    version: runtime.version,
+    reloads: runtime.reloads,
     pageAccess: permissions.set,
     refusePageAccess: permissions.refuse,
     frames: tabs.frames,

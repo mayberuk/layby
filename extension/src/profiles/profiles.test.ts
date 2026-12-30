@@ -112,6 +112,7 @@ describe("saying hello", () => {
         profile: { id: profileId, name: "Unnamed profile" },
         mark: await mark(),
         shared: null,
+        version: "2.0.0",
       },
     ]);
   });

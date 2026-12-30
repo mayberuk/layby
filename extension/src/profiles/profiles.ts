@@ -14,9 +14,11 @@ import { type HelperEnd, type Line, openLine, saveMark } from "../chrome/helper"
 import { type HelperState, type ProfilesView, saveProfiles } from "../chrome/session";
 import { loadSettings, saveSettings } from "../chrome/settings";
 import { setTimer, soon } from "../chrome/timers";
+import { ownVersion, reloadFor } from "../chrome/updates";
 import type { Keeper } from "../tabs/keeper";
 import { saveArrived } from "../tabs/shared";
 import { findHere, showHere } from "./find";
+import { isLater } from "./later";
 import { receivePage } from "./receive";
 import { arriving, copyOf } from "./sharing";
 
@@ -211,6 +213,15 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
           send({ type: "answer", requestId: message.requestId, result });
         });
         break;
+      case "update":
+        // In turn, so that no save is halfway.
+        if (!isLater(message.version, ownVersion())) break;
+        keeper
+          .inTurn(() => reloadFor(message.version))
+          .catch((error: unknown) => {
+            console.error("Layby couldn't reload itself after an update.", error);
+          });
+        break;
       case "replaced":
         leave("stopped");
         soon(RECONNECT);
@@ -244,6 +255,7 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
         profile: { id: me, name: UNNAMED },
         mark,
         shared: copyOf(shared, me),
+        version: ownVersion(),
       });
     });
   }
