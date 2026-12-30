@@ -65,7 +65,9 @@ export function ProfilesPane(props: {
           note="Search finds tabs in the ones that are open. Their names come from Chrome."
         >
           <Rows>
-            <Row title="This profile">{() => <Scope>Open now</Scope>}</Row>
+            <Row title={view.name ?? "This profile"}>
+              {() => <Scope>{view.name === undefined ? "Open now" : "This profile"}</Scope>}
+            </Row>
             {view.others.map(({ id, name, here }) => (
               <Row key={id} title={name}>
                 {() => <Scope>{here ? "Open now" : "Closed"}</Scope>}

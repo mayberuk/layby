@@ -54,7 +54,7 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
   let line: Line | null = null;
   let me = "";
   let waiting: ReturnType<typeof setTimeout> | undefined;
-  let about: Pick<ProfilesView, "version" | "can"> = {};
+  let about: Pick<ProfilesView, "version" | "can" | "name"> = {};
   let searching: { requestId: string; done: (found: FoundProfile[]) => void } | null = null;
 
   function show(next: HelperState, others: OtherProfile[] = []): void {
@@ -160,6 +160,7 @@ export function createProfiles(keeper: Keeper, changed: () => void): Profiles {
         about = {
           ...(message.version !== undefined && { version: message.version }),
           ...(message.can && { can: message.can }),
+          ...(message.name !== undefined && { name: message.name }),
         };
         for (const item of message.expect) expected.set(item.requestId, item);
         show("here", message.others);

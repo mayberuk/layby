@@ -129,12 +129,12 @@ test(
 
       execFileSync(helper, ["install", "--browser-folder", folder]);
       await tryAgain(first).press("Enter");
-      await wait(listed(first)).toHaveText([/^This profile/]);
+      await wait(listed(first)).toHaveText([/This profile$/]);
       await wait(first.getByRole("heading", { name: "Profiles", exact: true })).toBeFocused();
       await tryAgain(second).press("Enter");
 
-      await wait(listed(second)).toHaveText([/^This profile/, `${firstName}Open now`]);
-      await wait(listed(first)).toHaveText([/^This profile/, `${secondName}Open now`]);
+      await wait(listed(second)).toHaveText([/This profile$/, `${firstName}Open now`]);
+      await wait(listed(first)).toHaveText([/This profile$/, `${secondName}Open now`]);
       await showPane(first, "Rules");
       await showPane(second, "Rules");
       await showsRules(first, "mail", "docs");

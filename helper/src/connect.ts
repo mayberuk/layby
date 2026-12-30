@@ -122,6 +122,7 @@ async function joinProfiles(
     protocol: PROTOCOL,
     version: helperVersion,
     can: ["search"],
+    name: profile.name,
   };
   if (!folder) {
     send({ ...welcome, others: [], expect: [], shared: null });

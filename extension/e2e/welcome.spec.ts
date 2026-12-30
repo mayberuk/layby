@@ -22,6 +22,13 @@ async function firstRun(context: BrowserContext, urls: string[]): Promise<Page> 
   await loaded(welcome);
   await welcome.reload();
   await welcome.bringToFront();
+  if (urls.includes(CALENDAR)) {
+    await welcome.getByRole("checkbox", { name: /calendar\.example/ }).waitFor({ timeout: 8000 }).catch(async () => {
+      console.log("PROBE-PAGE", JSON.stringify(await welcome.locator("body").innerText()));
+      console.log("PROBE-TABS", JSON.stringify(await welcome.evaluate(async () => (await chrome.tabs.query({})).map((t) => [t.url, t.status]))));
+      console.log("PROBE-VIEW", JSON.stringify(await welcome.evaluate(() => chrome.runtime.sendMessage({ do: "look" }))));
+    });
+  }
   return welcome;
 }
 

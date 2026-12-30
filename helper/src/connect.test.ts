@@ -46,6 +46,7 @@ const welcome = {
   protocol: 1,
   version,
   can: ["search"],
+  name: expect.any(String),
   others: [],
   shared: null,
   expect: [],
@@ -305,7 +306,12 @@ describe("connected helper", () => {
 
   test("welcome advertises search and the helper version on protocol 1", async () => {
     const client = profile(acme, "Default");
-    expect(await client.next("welcome")).toMatchObject({ protocol: 1, version, can: ["search"] });
+    expect(await client.next("welcome")).toMatchObject({
+      protocol: 1,
+      version,
+      can: ["search"],
+      name: "Acme",
+    });
   });
 
   test("install sends replaced and lets the browser connect again", async () => {

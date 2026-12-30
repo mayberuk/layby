@@ -479,6 +479,21 @@ describe("what pages are told", () => {
   });
 });
 
+describe("this profile's name", () => {
+  test("comes from the helper's welcome", async () => {
+    await start();
+    await pretend.helper.say({
+      type: "welcome",
+      protocol: 1,
+      others: [],
+      shared: null,
+      expect: [],
+      name: "Acme",
+    });
+    expect(await loadProfiles()).toEqual({ helper: "here", others: [], name: "Acme" });
+  });
+});
+
 describe("connecting again", () => {
   test("happens a minute after a line that worked drops", async () => {
     await connect();

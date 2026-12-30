@@ -67,7 +67,7 @@ export function MorePane(props: {
             {() =>
               props.alike !== null && (
                 <Ok icon={<Check size={16} aria-hidden="true" />}>
-                  Same in all {props.alike} profiles
+                  Same in {props.alike === 2 ? "both" : `all ${props.alike}`} profiles
                 </Ok>
               )
             }

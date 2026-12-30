@@ -64,6 +64,8 @@ export const FromHelperSchema = v.variant("type", [
     /** The helper's own version and what it can do. A version 1 helper sends neither. */
     version: v.optional(VersionSchema),
     can: v.optional(v.array(v.string())),
+    /** This profile's name, as the helper found it. */
+    name: v.optional(v.string()),
   }),
   v.object({ type: v.literal("wrong-version"), protocol: v.number() }),
   v.object({ type: v.literal("others"), others: v.array(OtherProfileSchema) }),
