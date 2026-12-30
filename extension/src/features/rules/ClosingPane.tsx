@@ -202,7 +202,7 @@ export function ClosingPane(props: {
                 <strong>Chrome will ask about all your websites</strong>
               </p>
               <ul>
-                <li>Its words: “Read and change all your data on all websites”</li>
+                <li>Chrome will say: “Read and change all your data on all websites”</li>
                 <li>Layby uses it to look for typed text, and to show its link card</li>
                 <li>Nothing leaves your computer</li>
               </ul>

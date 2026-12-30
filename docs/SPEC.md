@@ -139,10 +139,11 @@ Before closing an overdue tab, Layby looks in the page for typed text. It only l
 - **(new)** If a tab comes to the front before the check looks at its page, it can't close on that check.
 - So without website access, nothing closes by itself.
 - **(new)** **One question covers all waiting tabs.** The popup lists them under **Ready to close**, each marked "Typed text" or "Can't check", with **Close all** and **Keep all**. The toolbar icon shows how many are waiting.
-- **(new)** If any waiting tab has typed text, the popup says “Closing loses typed text” beside **Close all**. **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
+- **(new)** The popup says “Closing loses typed text” beside **Close all**, also when every tab is "Can't check", because Layby can't tell what those hold. **Close all** can be undone, which reopens the pages without the typed text. **Keep all** counts them as used now.
 - **(new)** The popup waits for **Close all** to finish. If only some of the tabs close, **Undo** brings back the ones Layby closed.
+- **(new)** When a tab says "Can't check", one line says why. Without website access, it says nothing in the list closes by itself. With access, it says Layby couldn't look into the page.
 - **(new)** Using a waiting tab, or taking it to another page, takes it off the list.
-- **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to read all websites”. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
+- **(new)** Without website access, **Check for typed text** in the popup opens a panel in **Ready to close** that says “Chrome will ask to ‘Read and change all your data on all websites’”, that this is optional, and that Layby looks for typed text and then closes the tabs that have none. **Continue** asks Chrome and **Cancel** closes the panel. When access changes, Layby checks the waiting tabs again.
 - **Known limits:** a page that draws its text on a canvas may show as holding nothing, and then closes. **(new)** Ticked boxes, choices from lists, dates and chosen files aren't looked at.
 
 ## 3. Finding closed tabs
