@@ -56,7 +56,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 
 Clicking the toolbar icon opens the popup. From top to bottom, it shows the following.
 
-1. **Search**, for any tab, open or closed.
+1. **Search**, for any tab, open or closed. **(new)** The gear beside it opens Settings.
 2. **The current tab**, under its [question about a link](#8-links-from-other-apps) if it has one. It shows the tab's group, how long it can stay unused, and a link to **Edit rule** or **Make a rule**.
 3. **Buttons:**
    - **Snooze** sends it away until later.
@@ -155,6 +155,8 @@ Closing is only safe if finding is easy.
 
 - Search covers the title, address and group name of open, snoozed and closed tabs, in that order. Each result says Open, Dormant, Snoozed or Closed, and matches in the title and address are highlighted. **(new)** Clicking a snoozed result opens it now.
 - **(new)** When you type several words, all must match. They can appear in any order and in different fields.
+- **(new)** Search also finds open tabs in your other open profiles, listed under this profile's open tabs, each saying "Open in" and the profile's name. Picking one brings that tab and its window to the front. This needs the [helper](#sharing-between-profiles). With an older helper, or none, search covers this profile only.
+- **(new)** Only the tabs that match what you typed are sent, at most 20 from each profile, and nothing about them is saved. A profile can keep its tabs out of other profiles' searches.
 - The Closed tabs list shows the newest first. Each row says why it closed, such as "Closed by you" or "Unused for 3 days". A link to a page that's [already open](#9-no-duplicates) says "Same address as another tab".
 - **(new)** Tabs that were open when Chrome quit and didn't come back say "Open when Chrome quit".
 - **(new)** Blank pages, new-tab pages and Layby's own pages stay out of the closed list.
