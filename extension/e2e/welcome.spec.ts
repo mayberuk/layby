@@ -173,6 +173,8 @@ for (const [problem, words] of [
 
 test("a rule that arrived meanwhile isn't counted as added", async ({ context }) => {
   const page = await firstRun(context, [CALENDAR, "http://localhost.example/", ...GITLAB]);
+  // The page makes its suggestions once, and a rule that arrives before then takes one away.
+  await expect(button(page, "Add 2 rules and start")).toBeVisible();
   await page.evaluate(() =>
     chrome.runtime.sendMessage({
       do: "edit",
