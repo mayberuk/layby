@@ -302,9 +302,14 @@ export const scenes: Record<string, Scene> = {
   move: {
     windows: [
       [
-        tab("docs.example.com/retry-budget", "Quarterly summary of every retry budget", 0, {
-          active: true,
-        }),
+        tab(
+          "docs.example.com/retry-budget",
+          "Quarterly summary of every retry budget ".repeat(3),
+          0,
+          {
+            active: true,
+          },
+        ),
       ],
     ],
     shared: everydayRules,
