@@ -595,6 +595,13 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 
 **Why the card is inside the page:** both ways were tested in Chromium 161 on Linux. When an extension opens its own toolbar popup, the popup takes the keyboard, and it closes as soon as you click the page. A card inside the page did neither.
 
+### Updating
+
+- **(new)** Replace Layby's files in the folder it's loaded from, and each open profile reloads it by itself within about two minutes. It needs no helper.
+- **(new)** It looks at its manifest once a minute, and reloads when two looks in a row find the same other version, older or newer. Files replaced without a new version number don't count.
+- **(new)** It reloads once for a version. If that didn't bring it, it doesn't try again.
+- **(new)** Coming from version 1, press **Reload** on Chrome's extensions page once in each profile.
+
 ### Permissions and privacy
 
 - Layby asks to see tab titles and addresses, manage tab groups, store data, set timers and talk to its helper.
@@ -602,6 +609,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - **(new)** The `favicon` permission lets Layby show page icons from Chrome's own store without making network requests.
 - **(new)** The `webNavigation` permission tells Layby how each page was opened, which is how it knows a link from another app.
 - **(new)** The `scripting` permission lets Layby put its card in a page and check for typed text, on sites you've given it access to. It adds no warning.
+- **(new)** The `offscreen` permission lets Layby open a hidden page to see [whether its files were replaced](#updating). It adds no warning.
 - **(new)** Layby is off in incognito windows. It only records tabs in normal windows.
 - Nothing leaves your computer. There's no account, server or usage tracking.
 
