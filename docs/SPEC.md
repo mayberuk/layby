@@ -379,6 +379,7 @@ Chrome opens a link from chat or email in whichever profile you used last. Layby
 - Each profile chooses where it's asked: on the page (unless changed), only on Layby's icon, or never. "Never" also drops a question that's waiting.
 - It sits inside the page, at the top right, and doesn't take the keyboard. Typing carries on in the page.
 - It stays open if you click elsewhere on the page.
+- **(new)** A mouse click on it counts only once it has been clearly in view for half a second, and not while the page covers, fades, distorts or moves it. A page can then not place it unseen over a button of its own. The keyboard always works.
 - **(new)** Without website access, and on pages that don't allow a card, the tab's toolbar icon is marked, and the popup shows the same question.
 - **(new)** The card waits until its tab is in front. A minute after the link, only the icon is marked.
 - It offers the other profiles in a dropdown, already set to where that site last went. If there's no history, it uses the first other profile.
@@ -428,6 +429,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - When the other profile doesn't confirm, the link is still open where it landed.
 - A tab you opened inside Chrome never triggers the question.
 - Typing in the page while the card is showing goes to the page.
+- A click doesn't count while the page covers, fades or moves the card.
 - Without the helper, everything else in Layby still works.
 - Chrome's warning never appears before Layby's explanation, including when starting from [**Check for typed text**](#typed-text).
 
