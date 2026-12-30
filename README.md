@@ -9,16 +9,16 @@ Layby is a Chrome extension that groups your tabs by rules, closes the ones you 
 You need Chrome or Chromium 127 or newer, or Helium built on Chromium 127 or newer.
 
 1. Download **[layby-chrome.zip](https://github.com/mayberuk/layby/releases/latest/download/layby-chrome.zip)**. Don't use GitHub's "Source code" zip or the green **Code** button: neither holds an extension you can load.
-2. Unzip it. On Windows, right-click it and choose **Extract All**. Put the folder somewhere you'll keep it, such as Documents. Chrome runs Layby from that folder, so don't delete or move it.
+2. Unzip it into a folder of its own. Double-clicking does that on a Mac; on Windows, right-click it and choose **Extract All**. Put the folder somewhere you'll keep it, such as Documents. Chrome runs Layby from that folder, so don't delete or move it.
 3. In Chrome, type `chrome://extensions` in the address bar and press Enter. GitHub can't link to it.
 4. Turn on **Developer mode**, at the top right, and leave it on.
 5. Press **Load unpacked**, at the top left, and pick the unzipped folder: the one with `manifest.json` directly inside. If Chrome says the manifest file is missing, open the folder and pick the one inside it.
 
    ![Chrome's extensions page: Developer mode is the switch at the top right, Load unpacked the button at the top left](docs/install/load-unpacked.png)
 
-6. Pin Layby: press the puzzle-piece button beside the address bar, then the pin next to Layby.
+6. Pin Layby: press the puzzle-piece button beside the address bar, then the pin next to Layby, if it isn't pinned already.
 
-A tab headed **Welcome to Layby** opens by itself. Keep or untick the rules it suggests, then press the button at the bottom. Nothing closes in the first week: Layby only shows what it would have closed.
+A tab headed **Welcome to Layby** opens by itself. Keep or untick the rules it suggests, then press the button at the bottom. With no websites open it suggests none: press **Start**. Layby's Rules page opens, and you're done. Nothing closes in the first week: Layby only shows what it would have closed.
 
 ![The welcome page that opens after installing](docs/install/welcome.png)
 
@@ -55,10 +55,6 @@ The helper's copy of your profiles and rules stays in a `Layby` folder in the br
 Layby also pins tabs by rules and brings snoozed ones back.
 
 Layby never takes tabs out of your groups: it never ungroups, and deleting a rule leaves its tabs grouped. It asks before closing a tab with typed text, or one it can't check. It can check only with access to your websites, which is optional, so without it unused tabs wait for your answer.
-
-![The Layby popup, listing tabs by when they close](docs/mocks/tabs.png)
-
-The picture is from the clickable prototype.
 
 | Read | For |
 | --- | --- |
