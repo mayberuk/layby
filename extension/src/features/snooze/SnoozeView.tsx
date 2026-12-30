@@ -30,14 +30,17 @@ export function SnoozeView(props: {
   // Null until the person chooses, so the first square follows the times once they're read.
   const [picked, setChoice] = useState<Choice | null>(null);
   const choice = picked ?? firstChoice(now, times);
+  // A time, not a place in the grid: the grid moves on a day once today's last time passes.
   const [focused, setFocused] = useState<number | null>(null);
   const time = chosenTime(choice, now, times);
   const grid = squares(now, times);
   const chosen = grid.findIndex((square) => square.at.getTime() === time?.getTime());
   // The one square that Tab reaches. A past one can't take the focus.
-  const stop = [focused ?? -1, chosen, grid.findIndex((square) => !square.past)].find(
-    (index) => grid[index]?.past === false,
-  );
+  const stop = [
+    grid.findIndex((square) => square.at.getTime() === focused),
+    chosen,
+    grid.findIndex((square) => !square.past),
+  ].find((index) => grid[index]?.past === false);
 
   // Keys used here stop here, so the popup around this view doesn't act on them as well.
   function claim(event: KeyboardEvent) {
@@ -118,14 +121,14 @@ export function SnoozeView(props: {
                   const index = row * SQUARES.days + square.day;
                   return (
                     <button
-                      key={square.day}
+                      key={square.at.getTime()}
                       type="button"
                       className={css.square}
                       aria-label={capitalised(sayTime(square.at, now))}
                       aria-pressed={index === chosen}
                       disabled={square.past}
                       tabIndex={index === stop ? 0 : -1}
-                      onFocus={() => setFocused(index)}
+                      onFocus={() => setFocused(square.at.getTime())}
                       onClick={() => setChoice(pressed(square.at))}
                     />
                   );

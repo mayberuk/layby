@@ -281,6 +281,23 @@ test("the shortcut opens the popup at Snooze, and Escape goes back", async ({
   await expect(current(popup)).toBeVisible();
 });
 
+test("focus stays on its day when the grid moves on to tomorrow", async ({ context, origin }) => {
+  // Tomorrow, so the background's real clock never sees a snooze time that has passed.
+  const evening = new Date(Date.now() + DAY);
+  evening.setHours(17, 59, 0, 0);
+  const { popup } = await openPopup(context, origin);
+  await popup.clock.install({ time: evening });
+  await popup.reload();
+  await button(popup, "Snooze").click();
+  await button(popup, "Tomorrow, 9:00 am").focus();
+
+  await popup.clock.fastForward(2 * MINUTE);
+
+  await expect(popup.getByRole("group", { name: "Day and time" })).toBeVisible();
+  await expect(popup.locator("button:disabled")).toHaveCount(0);
+  await expect(popup.locator("button:focus")).toHaveAccessibleName("Tomorrow, 9:00 am");
+});
+
 test("opening the popup takes the mark off the icon", async ({ context, origin }) => {
   const { popup } = await openPopup(context, origin);
   const badge = () => popup.evaluate(() => chrome.action.getBadgeText({}));
@@ -312,7 +329,8 @@ test("the first week lists what would have closed, and a row goes to the tab", a
   await footer.click();
   await expect(popup.getByRole("heading", { name: "Would have closed" })).toBeVisible();
   await expect(
-    popup.getByText(/^Closing starts on \w+day, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d (am|pm)\.$/),
+    // No date when the fast-forward has crossed midnight, which leaves six days.
+    popup.getByText(/^Closing starts on \w+day(, \w{3} \d{1,2})?, \d{1,2}:\d\d (am|pm)\.$/),
   ).toBeVisible();
   await expect(popup.locator("[data-row]")).toHaveText(["Birch notesUnused for 20 minutes"]);
   await expect(button(popup, "Back to tabs")).toBeFocused();
