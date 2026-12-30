@@ -5,7 +5,7 @@ import { saveSettings } from "../src/chrome/settings";
 import { openStore } from "../src/chrome/store";
 import { mountCard } from "../src/entrypoints/card/mount";
 import { Popup } from "../src/entrypoints/popup/Popup";
-import { RulesPage } from "../src/entrypoints/rules/RulesPage";
+import { Settings } from "../src/entrypoints/rules/Settings";
 import { features } from "../src/features";
 import type { Feature } from "../src/tabs/feature";
 import type { Card } from "../src/tabs/messages";
@@ -105,9 +105,20 @@ async function play(scene: Scene): Promise<void> {
     }
   };
   const pretend = pretendChrome({ now: NOW, windows: scene.windows });
+  // What Settings reads about Layby itself, which the pretend Chrome has no part of.
+  // By name, because only `src/chrome/` may use the global.
+  const api = Reflect.get(globalThis, "chrome") as { runtime: object; commands: object };
+  Object.assign(api.runtime, { getManifest: () => ({ version: "2.0.0" }) });
+  Object.assign(api.commands, {
+    getAll: () =>
+      Promise.resolve([
+        { name: "_execute_action", shortcut: "Alt+L" },
+        { name: "snooze", shortcut: "Alt+S" },
+      ]),
+  });
   if (scene.rules) {
     const { rules: shared, linksOn } = scene;
-    await saveSettings({ version: 1, installedAt: NOW, shared, linksOn });
+    await saveSettings({ version: 1, installedAt: scene.installedAt ?? NOW, shared, linksOn });
   } else {
     const installedAt = scene.installedAt ?? NOW - 30 * 24 * 60 * 60_000;
     await saveSettings({ version: 1, installedAt, shared: scene.shared ?? newShared() });
@@ -142,7 +153,7 @@ async function play(scene: Scene): Promise<void> {
   if (scene.rules) document.body.style.padding = "0";
   root.render(
     scene.rules ? (
-      <RulesPage />
+      <Settings />
     ) : (
       <div
         style={{
@@ -160,7 +171,7 @@ async function play(scene: Scene): Promise<void> {
   );
   if (scene.type) typeInto(await until(() => document.querySelector("input")), scene.type);
   await until(() =>
-    document.querySelector("[data-popup], [data-rules]")?.textContent?.includes(scene.shows),
+    document.querySelector("[data-popup], [data-settings]")?.textContent?.includes(scene.shows),
   );
   await document.fonts.ready;
   document.documentElement.dataset.scene = name;

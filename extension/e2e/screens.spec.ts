@@ -53,11 +53,17 @@ for (const scene of [
   }
 }
 
-const rulesScenes = [
+const settingsScenes = [
   "rules",
-  "rules-shared",
-  "rules-alone",
-  "rules-not-answering",
+  "settings-closing",
+  "settings-closing-off",
+  "settings-closing-explain",
+  "settings-snooze",
+  "settings-data",
+  "profiles-working",
+  "profiles-missing",
+  "profiles-old",
+  "profiles-silent",
   "links-helper",
   "links-on",
   "links-helper-lost",
@@ -68,18 +74,16 @@ const rulesScenes = [
   "rules-long",
 ];
 
-for (const scene of rulesScenes) {
+for (const scene of settingsScenes) {
   for (const { suffix, surface, scheme } of themes) {
     test(`${scene}${suffix} opens cleanly with targets big enough`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       const errors = await open(page, `${scene}${suffix}`);
 
-      await expect(page.locator("[data-rules]")).toHaveCSS("background-color", surface);
-      // A dropdown's hidden input isn't pressed, and a checkbox is pressed by its whole label.
+      await expect(page.locator("[data-settings]")).toHaveCSS("background-color", surface);
+      // Neither a dropdown's hidden input nor the file chooser's is pressed.
       const sizes = await page
-        .locator(
-          'button, input:not([aria-hidden="true"]):not([type="checkbox"]), a[href], select, label:has(input[type="checkbox"])',
-        )
+        .locator('button, input:not([aria-hidden="true"]):not([hidden]), a[href], select')
         .evaluateAll((found) => found.map((each) => each.getBoundingClientRect().toJSON()));
       expect(sizes.length).toBeGreaterThan(0);
       expect(sizes.filter(({ width, height }) => width < 24 || height < 24)).toEqual([]);
@@ -91,7 +95,7 @@ for (const scene of rulesScenes) {
 const savedRows = (page: Page) => page.locator("[data-rule]");
 const anyOther = (page: Page) => page.getByRole("listitem").filter({ hasText: "Any other tab" });
 
-test("the Rules page lists the made-up rules, what they match, and the order", async ({ page }) => {
+test("the Rules pane lists the made-up rules, what they match, and the order", async ({ page }) => {
   await open(page, "rules");
 
   await expect(savedRows(page)).toHaveText([
@@ -111,46 +115,36 @@ test("the Rules page lists the made-up rules, what they match, and the order", a
     "Other tabs",
     "Dormant",
   ]);
-  await expect(page.getByRole("heading", { name: "Links from other apps" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Rules/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
-const SETUP = "In the Layby folder./layby-helper install";
+const INSTALL =
+  "curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh";
 
-for (const [scene, line] of [
-  ["rules", `Rules not shared${SETUP}Try again`],
-  ["rules-shared", "Shared with Acme and Home"],
-  ["rules-alone", "No other profile has Layby yet"],
-  ["rules-not-answering", `Helper not answering${SETUP}Try again`],
+for (const [scene, status, command] of [
+  ["profiles-missing", "Not installed", INSTALL],
+  ["profiles-old", "Needs an update", INSTALL],
+  ["profiles-silent", "Not answering", "~/.layby/layby-helper check"],
 ] as const) {
-  test(`the ${scene} scene says where sharing stands`, async ({ page }) => {
+  test(`the ${scene} scene says what is wrong with the helper`, async ({ page }) => {
     await open(page, scene);
 
-    await expect(page.locator("[data-sharing]")).toHaveText(line);
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+    await expect(page.locator("[data-helper] code")).toHaveText(command);
   });
 }
 
-test("each Try again with no helper shows that it looked again", async ({ page }) => {
-  await open(page, "rules");
-  const line = page.locator("[data-sharing]");
-  const status = line.getByRole("status");
-  // A word can come and go between two looks at the page, so each one is recorded.
-  await status.evaluate((element) => {
-    const said: string[] = [];
-    Object.assign(window, { said });
-    new MutationObserver(() => said.push(element.textContent)).observe(element, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-  });
-  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
-  const once = ["Looking for the helper…", "Looked again, still no helper"];
-
-  await line.getByRole("button", { name: "Try again" }).click();
-  await expect.poll(said).toEqual(once);
-  await line.getByRole("button", { name: "Try again" }).click();
-  await expect.poll(said).toEqual([...once, ...once]);
+test("Try again with no helper shows that it looked again, each time", async ({ page }) => {
+  await open(page, "profiles-missing");
+  const fix = page.locator("[data-helper]");
+  for (let press = 0; press < 2; press++) {
+    await fix.getByRole("button", { name: "Try again" }).click();
+    await expect(fix.getByRole("button", { name: "Looking…" })).toBeDisabled();
+    await expect(fix.getByRole("button", { name: "Try again" })).toBeEnabled();
+  }
 });
 
 test("the editor scene has the mock's two conditions and their matches", async ({ page }) => {
