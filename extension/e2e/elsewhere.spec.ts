@@ -4,13 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { chromiumProgram, screen, throwawayBrowserFolder } from "../../helper/e2e/chromium.ts";
 import { idFromKey, test } from "./extension.ts";
 
 const build = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url));
 const HOME = "8b6a3b0e-3f0c-4f9e-9f57-2f1f5d3a1c11";
 
-/** Stands for a helper that can search, with one tab open in a profile named Home. */
-const standIn = (log: string) => `#!${process.execPath}
+/**
+ * Stands for a helper that can search, with one tab open in a profile named Home. With `newer`, it
+ * says each time that another profile runs that version, then asks for a search.
+ */
+const standIn = (log: string, newer: string | null) => `#!${process.execPath}
 const { appendFileSync } = require("node:fs");
 let held = Buffer.alloc(0);
 function send(message) {
@@ -31,12 +35,41 @@ process.stdin.on("data", (chunk) => {
     const { type, requestId } = message;
     if (type === "hello") {
       send({ type: "welcome", protocol: 1, others, shared: null, expect: [], version: "2.0.0", can: ["search"] });
+      const newer = ${JSON.stringify(newer)};
+      if (newer) {
+        send({ type: "update", version: newer });
+        send({ type: "find", requestId: "${HOME}", from: "${HOME}", query: "nothing like this" });
+      }
     }
     if (type === "search") send({ type: "results", requestId, profiles: [{ id: "${HOME}", name: "Home", tabs: [tab] }] });
     if (type === "show") send({ type: "answer", requestId, result: "done" });
   }
 });
 `;
+
+/** Puts the stand-in where this browser data folder looks for helpers. Returns what it heard. */
+async function install(
+  folder: string,
+  newer: string | null = null,
+): Promise<() => Promise<string>> {
+  const log = join(folder, "heard.jsonl");
+  const program = join(folder, "stand-in.cjs");
+  await writeFile(log, "");
+  await writeFile(program, standIn(log, newer));
+  await chmod(program, 0o755);
+  await mkdir(join(folder, "NativeMessagingHosts"), { recursive: true });
+  await writeFile(
+    join(folder, "NativeMessagingHosts", "layby.helper.json"),
+    JSON.stringify({
+      name: "layby.helper",
+      description: "Stands for Layby's helper in a test",
+      path: program,
+      type: "stdio",
+      allowed_origins: [`chrome-extension://${await idFromKey(build)}/`],
+    }),
+  );
+  return () => readFile(log, "utf8");
+}
 
 test("the popup's gear opens Settings", async ({ context, origin }) => {
   const popup = await context.newPage();
@@ -48,22 +81,8 @@ test("the popup's gear opens Settings", async ({ context, origin }) => {
 
 test("search finds a tab in another profile and asks it to show it @smoke", async () => {
   const folder = await mkdtemp(join(tmpdir(), "layby-"));
-  const log = join(folder, "heard.jsonl");
-  const program = join(folder, "stand-in.cjs");
+  const heard = await install(folder);
   const id = await idFromKey(build);
-  await writeFile(program, standIn(log));
-  await chmod(program, 0o755);
-  await mkdir(join(folder, "NativeMessagingHosts"));
-  await writeFile(
-    join(folder, "NativeMessagingHosts", "layby.helper.json"),
-    JSON.stringify({
-      name: "layby.helper",
-      description: "Stands for Layby's helper in a test",
-      path: program,
-      type: "stdio",
-      allowed_origins: [`chrome-extension://${id}/`],
-    }),
-  );
   const context = await chromium.launchPersistentContext(folder, {
     channel: "chromium",
     args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
@@ -76,8 +95,36 @@ test("search finds a tab in another profile and asks it to show it @smoke", asyn
     await expect(result).toContainText("Open in Home");
     await result.click();
     await expect
-      .poll(() => readFile(log, "utf8"))
+      .poll(heard)
       .toMatch(new RegExp(`"type":"show","requestId":"[^"]+","to":"${HOME}","tab":7`));
+  } finally {
+    await context.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("reloads by itself for a newer version, comes back, and doesn't loop", async () => {
+  // Installed as "Load unpacked", which is what a reload keeps.
+  const folder = await throwawayBrowserFolder(build, ["Default"]);
+  const heard = await install(folder, "9.0.0");
+  const context = await chromium.launchPersistentContext(folder, {
+    executablePath: chromiumProgram,
+    headless: false,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    env: await screen(),
+  });
+  try {
+    const types = async () =>
+      (await heard())
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).type);
+    // The answer after the second hello shows it read the same news again and stayed.
+    await expect
+      .poll(async () => (await types()).join(), { timeout: 20_000 })
+      .toMatch(/^hello,(.*,)?hello,(.*,)?found$/);
+    expect((await types()).filter((type) => type === "hello")).toHaveLength(2);
   } finally {
     await context.close();
     await rm(folder, { recursive: true, force: true });

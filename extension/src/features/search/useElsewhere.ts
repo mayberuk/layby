@@ -14,12 +14,13 @@ const NOTHING = { asked: "", found: [] as FoundProfile[] };
 export function useElsewhere(query: string): Elsewhere {
   const profiles = useProfiles();
   const typed = query.trim();
-  // Asked again when the helper comes back, or a profile opens or closes.
-  const around = [profiles.helper, ...profiles.others.filter((each) => each.here).map((e) => e.id)];
-  const asked = typed && `${around.join()} ${typed}`;
+  const canSearch = profiles.helper === "here" && profiles.can?.includes("search") === true;
+  // Asked again when a profile opens or closes.
+  const around = profiles.others.filter((each) => each.here).map((each) => each.id);
+  const asked = typed && canSearch ? `${around.join()} ${typed}` : "";
   const [answered, setAnswered] = useState(NOTHING);
   // So that the next search doesn't start with what the last one found.
-  if (!typed && answered !== NOTHING) setAnswered(NOTHING);
+  if (!asked && answered !== NOTHING) setAnswered(NOTHING);
 
   useEffect(() => {
     if (!asked) return;
@@ -30,5 +31,5 @@ export function useElsewhere(query: string): Elsewhere {
     return () => void (isStale = true);
   }, [asked, typed]);
 
-  return { found: answered.found, isAnswered: answered.asked === asked };
+  return { found: asked ? answered.found : [], isAnswered: !asked || answered.asked === asked };
 }
