@@ -4,31 +4,31 @@ Chrome keeps profiles apart. The helper is a small program on your computer that
 
 Chrome starts one helper for each profile and talks to it over standard input and output. The messages are defined in [messages.ts](../shared/src/protocol/messages.ts).
 
-## Build, install and remove
+## Install, update and remove
 
-You need [Vite+](https://viteplus.dev/guide/), which provides the `vp` command.
-
-Build the helper and install it, in a terminal, in the Layby folder:
+In a terminal, run this command to install or update the helper on an Apple silicon Mac, Intel Mac or x64 Linux computer.
 
 ```sh
-vp install && vp run helper:install
+curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh
 ```
 
-Then load Layby once in each profile, if it isn't there yet. Run `vp run build`, open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and choose `extension/.output/chrome-mv3`. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
+The script checks the download and installs the helper at `~/.layby/layby-helper`. It registers the helper for Helium, Chrome, Chrome Beta and Chromium where it finds their data folders. Your saved profiles and rules stay in those folders.
 
-The install allows Layby's own id, which the `key` in its manifest keeps the same on every computer. To allow a different one, run `./helper/dist/layby-helper install --extension <id>`.
+Load the Layby extension from its separate zip in each profile. Unzip it, open `chrome://extensions`, turn on Developer mode, then choose **Load unpacked** and select the extracted folder.
 
-Remove it:
+Check which browsers use the helper and which profiles are connected.
 
 ```sh
-./helper/dist/layby-helper uninstall
+~/.layby/layby-helper check
 ```
 
-- Both act on every Chrome, Chrome Beta and Chromium folder they find. Add `--browser-folder <folder>` to act on one browser data folder only, including one that isn't in the list below.
-- Chrome runs the program from where you installed it. If you move or delete the checkout, install again.
-- Installing again replaces the start script and the allowed extension, and keeps the saved profiles and rules.
-- Restart the browser after reinstalling, or profiles that were open while you removed the helper stay hidden from the others.
-- Removing takes away what makes Chrome run the helper. The saved profiles and the helper's copy of the rules stay in the browser folder's `Layby` folder; delete it by hand if you want them gone.
+To remove the browser registrations, run `~/.layby/layby-helper uninstall`. The saved profiles and the helper's copy of the rules stay in the browser folder's `Layby` folder.
+
+### Build from the checkout
+
+With [Vite+](https://viteplus.dev/guide/) installed, run `vp install && vp run helper:install` in the Layby folder. Load `extension/.output/chrome-mv3` as the unpacked extension. On a Mac, press Cmd+Shift+. in the file picker to show the hidden `.output` folder.
+
+To install for one browser data folder or a different extension ID, run `./helper/dist/layby-helper install --browser-folder <folder> --extension <id>`. To remove the registrations from the checkout, run `./helper/dist/layby-helper uninstall`.
 
 ## How the helpers find each other
 

@@ -416,7 +416,7 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - Turning it off keeps the rules.
 - Each profile has its own switch. With it off, no link leaves that profile, and link rules do nothing there.
 - **(new)** Turning links off keeps website access, because the [typed text check](#typed-text) uses it too.
-- The install command in the mock is a placeholder until the helper has a name in Homebrew.
+- [One command installs or updates the helper](../helper/README.md#install-update-and-remove) on Apple silicon and Intel Macs and x64 Linux. The installer checks the download against the checksum from the same release before replacing the helper.
 
 **Done when**
 - A link with a rule ends up in the right profile, whichever profile was used last and even if the right one isn't open.
@@ -525,7 +525,7 @@ macOS and Linux come first.
 | Rules and settings | Chrome's extension storage, checked with Valibot |
 | Search, snooze times, dragging and pattern matching | Our own code |
 | Tests in a real browser | Playwright with Chromium |
-| Helper | Runs on Bun, compiled to a single file and installed from the checkout with one command. **(new)** Homebrew later |
+| Helper | Runs on Bun, compiled to one file per supported system and installed from GitHub releases |
 
 **The everyday commands:** `vp check` for formatting, linting and types, `vp test` for unit tests, `vp run dev` or `vp run build` for the extension, and `vp run e2e` for the browser tests. The ones with `run` are scripts that call WXT, because it has its own commands and doesn't use `vp dev` or `vp build`.
 
