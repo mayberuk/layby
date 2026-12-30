@@ -135,6 +135,14 @@ test("going to a tab brings it to the front", async () => {
   expect(pretend.tabs().map((tab) => tab.active)).toEqual([false, true]);
 });
 
+test("a setting of this profile alone is saved beside the rest", async () => {
+  await begin([ACME]);
+  const before = await loadSettings(NOON);
+  expect(await answer(keeper, { do: "prefer", prefs: { findable: false } })).toEqual(done);
+  await answer(keeper, { do: "prefer", prefs: { ask: "icon" } });
+  expect(await loadSettings(NOON)).toEqual({ ...before, findable: false, ask: "icon" });
+});
+
 describe("pinning", () => {
   test("pins the tab for the person, and can be undone", async () => {
     await begin([ACME, BIRCH]);
