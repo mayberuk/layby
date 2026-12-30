@@ -25,7 +25,12 @@ install_layby() (
   program="$directory/layby-helper"
   work="$directory/.install"
   mkdir -p "$directory"
-  mkdir "$work" || fail "Could not reserve $work for this install."
+  if ! mkdir "$work"; then
+    if [ -d "$work" ]; then
+      fail "Could not reserve $work. If no install is running, delete that folder and try again. Keep a copy of any previous helper saved in it before deleting it."
+    fi
+    fail "Could not reserve $work for this install."
+  fi
 
   replacing=no
   trap '

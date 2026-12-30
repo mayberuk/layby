@@ -146,6 +146,14 @@ try {
   }
 
   const previous = statSync(program).ino;
+  const interrupted = join(home, ".layby/.install");
+  mkdirSync(interrupted);
+  const blocked = install();
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /If no install is running, delete that folder and try again/);
+  assert(existsSync(interrupted), "A second install must leave the first install's folder alone.");
+  assert.equal(statSync(program).ino, previous);
+  rmSync(interrupted, { recursive: true });
   const checked = readFileSync(checksum, "utf8");
   writeFileSync(checksum, `${"0".repeat(64)}  ${asset}\n`);
   const mismatch = install();
