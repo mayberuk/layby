@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { HELPER_NAME } from "@layby/shared/protocol";
 import * as v from "valibot";
@@ -35,13 +36,28 @@ export function browserFolders(
   system: "linux" | "darwin",
   home: string,
   configHome: string | undefined,
+  heliumConfigHome?: string,
 ): string[] {
   if (system === "darwin") {
     const support = join(home, "Library", "Application Support");
-    return ["Google/Chrome", "Google/Chrome Beta", "Chromium"].map((name) => join(support, name));
+    return ["Google/Chrome", "Google/Chrome Beta", "Chromium", "net.imput.helium"].map((name) =>
+      join(support, name),
+    );
   }
   const config = configHome || join(home, ".config");
-  return ["google-chrome", "google-chrome-beta", "chromium"].map((name) => join(config, name));
+  return [
+    ...["google-chrome", "google-chrome-beta", "chromium"].map((name) => join(config, name)),
+    join(heliumConfigHome || config, "net.imput.helium"),
+  ];
+}
+
+export function knownBrowserFolders(): string[] {
+  return browserFolders(
+    process.platform === "darwin" ? "darwin" : "linux",
+    homedir(),
+    process.env.XDG_CONFIG_HOME,
+    process.env.HELIUM_CONFIG_HOME,
+  ).map((folder) => resolve(folder));
 }
 
 function isFile(path: string): boolean {

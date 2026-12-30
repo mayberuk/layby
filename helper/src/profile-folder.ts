@@ -1,5 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+
+import { readProfileName } from "./profile-name";
 
 // Anything that vanishes or can't be read counts as empty.
 function list(folder: string): string[] {
@@ -41,4 +44,23 @@ export function findProfileFolder(
     );
   });
   return found ?? null;
+}
+
+export async function locateProfile(candidates: string[], extensionId: string, mark: string) {
+  const deadline = Date.now() + 1_000;
+  let location: { browserFolder: string; folder: string } | undefined;
+  for (;;) {
+    if (!location) {
+      for (const browserFolder of candidates) {
+        const folder = findProfileFolder(browserFolder, extensionId, mark);
+        if (folder) {
+          location = { browserFolder, folder };
+          break;
+        }
+      }
+    }
+    const name = location ? readProfileName(location.browserFolder, location.folder) : null;
+    if (name || Date.now() >= deadline) return location ? { ...location, name } : null;
+    await setTimeout(100);
+  }
 }

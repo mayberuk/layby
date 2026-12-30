@@ -319,6 +319,7 @@ test.each([
       "/home/acme/.config/google-chrome",
       "/home/acme/.config/google-chrome-beta",
       "/home/acme/.config/chromium",
+      "/home/acme/.config/net.imput.helium",
     ],
   ],
   [
@@ -328,12 +329,18 @@ test.each([
       "/home/acme/.config/google-chrome",
       "/home/acme/.config/google-chrome-beta",
       "/home/acme/.config/chromium",
+      "/home/acme/.config/net.imput.helium",
     ],
   ],
   [
     "linux",
     "/data/acme",
-    ["/data/acme/google-chrome", "/data/acme/google-chrome-beta", "/data/acme/chromium"],
+    [
+      "/data/acme/google-chrome",
+      "/data/acme/google-chrome-beta",
+      "/data/acme/chromium",
+      "/data/acme/net.imput.helium",
+    ],
   ],
   [
     "darwin",
@@ -342,10 +349,20 @@ test.each([
       "/home/acme/Library/Application Support/Google/Chrome",
       "/home/acme/Library/Application Support/Google/Chrome Beta",
       "/home/acme/Library/Application Support/Chromium",
+      "/home/acme/Library/Application Support/net.imput.helium",
     ],
   ],
 ] as const)("the browser folders on %s with configHome %j", (system, configHome, folders) => {
   expect(browserFolders(system, "/home/acme", configHome)).toEqual(folders);
+});
+
+test("Helium can use its own Linux config home", () => {
+  expect(browserFolders("linux", "/home/acme", "/data/acme", "/data/helium")).toEqual([
+    "/data/acme/google-chrome",
+    "/data/acme/google-chrome-beta",
+    "/data/acme/chromium",
+    "/data/helium/net.imput.helium",
+  ]);
 });
 
 test("a path entry that can't be looked into is passed over", () => {

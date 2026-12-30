@@ -1,14 +1,16 @@
 import { statSync } from "node:fs";
-import { homedir } from "node:os";
+
 import { resolve } from "node:path";
 import { EXTENSION_ID } from "@layby/shared/protocol";
 
 import { connect } from "./connect";
-import { browserFolders, installIn, programPath, uninstallFrom } from "./install";
+import { installIn, knownBrowserFolders, programPath, uninstallFrom } from "./install";
+import { readSavedProfiles } from "./records";
 
 function usage(): never {
   console.error("layby-helper install [--extension <id>] [--browser-folder <folder>]");
   console.error("layby-helper uninstall [--browser-folder <folder>]");
+  console.error("layby-helper check [--browser-folder <folder>]");
   process.exit(2);
 }
 
@@ -18,14 +20,11 @@ function fail(message: string): never {
 }
 
 function folders(folder?: string): string[] {
-  const system = process.platform === "darwin" ? "darwin" : "linux";
-  const candidates = folder
-    ? [resolve(folder)]
-    : browserFolders(system, homedir(), process.env.XDG_CONFIG_HOME);
+  const candidates = folder ? [resolve(folder)] : knownBrowserFolders();
   const found = candidates.filter((path) =>
     statSync(path, { throwIfNoEntry: false })?.isDirectory(),
   );
-  if (!found.length) fail("No Chrome or Chromium found. Name its folder with --browser-folder.");
+  if (!found.length) fail("No supported browser found. Name its folder with --browser-folder.");
   return found;
 }
 
@@ -41,6 +40,23 @@ function uninstall(folder?: string) {
   for (const path of folders(folder)) {
     const result = uninstallFrom(path) ? "Uninstalled from" : "Nothing to uninstall in";
     process.stdout.write(`${result} ${path}\n`);
+  }
+}
+
+function check(folder?: string) {
+  for (const path of folders(folder)) {
+    process.stdout.write(`${path}\n`);
+    for (const profile of readSavedProfiles(path)) {
+      if (!profile.folder || profile.lookup === "folder") {
+        process.stdout.write(
+          `  ${profile.name}: Could not find the profile folder. Install the helper for this browser and reload Layby.\n`,
+        );
+      } else if (profile.lookup === "name") {
+        process.stdout.write(
+          `  ${profile.name}: Could not read the browser's profile name. Open the profile in the browser and reload Layby.\n`,
+        );
+      }
+    }
   }
 }
 
@@ -64,6 +80,7 @@ if (command === "connect") {
   try {
     if (command === "install") install(extension ?? EXTENSION_ID, folder);
     else if (command === "uninstall") uninstall(folder);
+    else if (command === "check") check(folder);
     else usage();
   } catch (error) {
     fail(error instanceof Error ? error.message : "Couldn't update Layby.");

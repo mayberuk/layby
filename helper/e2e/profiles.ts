@@ -1,6 +1,7 @@
 import { chromium, expect, test as base, type BrowserContext, type Worker } from "@playwright/test";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FromHelper, SharedCopy } from "@layby/shared/protocol";
@@ -126,55 +127,108 @@ async function members(context: BrowserContext) {
   };
 }
 
-export const test = base.extend<{ allowed: string; profiles: Profiles }>({
+async function usingProfiles(
+  folder: string,
+  environment: Record<string, string>,
+  use: (profiles: Profiles) => Promise<void>,
+) {
+  const context = await chromium.launchPersistentContext(folder, {
+    executablePath: chromiumProgram,
+    headless: false,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: [
+      // Without this, the profile installed last is the one that opens.
+      "--profile-directory=Default",
+      // No test address leaves the computer.
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+      // Playwright's own list keeps a profile loaded after its last window closes. The last of
+      // each switch wins.
+      "--disable-features=",
+      "--enable-features=DestroyProfileOnBrowserClose",
+    ],
+    env: environment,
+  });
+  const starts: ChildProcess[] = [];
+  try {
+    const member = await members(context);
+    const localState = readFileSync(join(folder, "Local State"), "utf8");
+    const { info_cache } = (JSON.parse(localState) as LocalState).profile;
+    const first = await member(
+      async () => context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker")),
+      info_cache["Default"]!.name,
+    );
+    const openSecond = () =>
+      member(async () => {
+        const coming = context.waitForEvent("serviceworker", { timeout: 0 });
+        // No sandbox, as Playwright starts the first one, where the system forbids Chromium's.
+        const args = ["--no-sandbox", `--user-data-dir=${folder}`, "--profile-directory=Profile 1"];
+        starts.push(spawn(chromiumProgram, args, { stdio: "ignore", env: environment }));
+        return coming;
+      }, info_cache["Profile 1"]!.name);
+    await use({ folder, first, openSecond });
+  } finally {
+    for (const start of starts) start.kill();
+    await context.close();
+  }
+}
+
+export const test = base.extend<{
+  allowed: string;
+  profiles: Profiles;
+  otherBrowser: Profiles & {
+    chromeFolder: string;
+    usingChrome: (use: (profiles: Profiles) => Promise<void>) => Promise<void>;
+  };
+}>({
   /** The extension id the helper is installed for. */
   allowed: [idFromKey(extension), { option: true }],
   profiles: async ({ allowed }, use) => {
-    const folder = await throwawayBrowserFolder(extension, ["Default", "Profile 1"]);
-    execFileSync(helper, ["install", "--extension", allowed, "--browser-folder", folder]);
-    const environment = await screen();
-    const context = await chromium.launchPersistentContext(folder, {
-      executablePath: chromiumProgram,
-      headless: false,
-      ignoreDefaultArgs: ["--disable-extensions"],
-      args: [
-        // Without this, the profile installed last is the one that opens.
-        "--profile-directory=Default",
-        // No test address leaves the computer.
-        "--host-resolver-rules=MAP * ~NOTFOUND",
-        // Playwright's own list keeps a profile loaded after its last window closes. The last of
-        // each switch wins.
-        "--disable-features=",
-        "--enable-features=DestroyProfileOnBrowserClose",
-      ],
-      env: environment,
-    });
-    const starts: ChildProcess[] = [];
+    const folder = mkdtempSync(join(tmpdir(), "layby-"));
     try {
-      const member = await members(context);
-      const localState = readFileSync(join(folder, "Local State"), "utf8");
-      const { info_cache } = (JSON.parse(localState) as LocalState).profile;
-      const first = await member(
-        async () => context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker")),
-        info_cache["Default"]!.name,
-      );
-      const openSecond = () =>
-        member(async () => {
-          const coming = context.waitForEvent("serviceworker", { timeout: 0 });
-          // No sandbox, as Playwright starts the first one, where the system forbids Chromium's.
-          const args = [
-            "--no-sandbox",
-            `--user-data-dir=${folder}`,
-            "--profile-directory=Profile 1",
-          ];
-          starts.push(spawn(chromiumProgram, args, { stdio: "ignore", env: environment }));
-          return coming;
-        }, info_cache["Profile 1"]!.name);
-      await use({ folder, first, openSecond });
+      const environment = await screen();
+      await throwawayBrowserFolder(extension, ["Default", "Profile 1"], folder, environment);
+      execFileSync(helper, ["install", "--extension", allowed, "--browser-folder", folder]);
+      await usingProfiles(folder, environment, use);
     } finally {
-      for (const start of starts) start.kill();
-      await context.close();
       rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+    }
+  },
+  otherBrowser: async ({ allowed }, use) => {
+    const root = mkdtempSync(join(tmpdir(), "layby-browsers-"));
+    const config = join(root, "config");
+    const support =
+      process.platform === "darwin" ? join(root, "Library", "Application Support") : config;
+    const chromeFolder = join(
+      support,
+      process.platform === "darwin" ? "Google/Chrome" : "google-chrome",
+    );
+    const folder = join(support, "net.imput.helium");
+    const environment = {
+      ...(await screen()),
+      HOME: root,
+      XDG_CONFIG_HOME: config,
+      HELIUM_CONFIG_HOME: config,
+    };
+    try {
+      mkdirSync(chromeFolder, { recursive: true });
+      execFileSync(helper, ["install", "--extension", allowed, "--browser-folder", chromeFolder]);
+      await throwawayBrowserFolder(extension, ["Default", "Profile 1"], folder, environment);
+      const manifest = "NativeMessagingHosts/layby.helper.json";
+      mkdirSync(join(folder, "NativeMessagingHosts"), { recursive: true });
+      // Chromium stands in for Helium and needs a copy of the host manifest Helium would find.
+      copyFileSync(join(chromeFolder, manifest), join(folder, manifest));
+      await usingProfiles(folder, environment, async (profiles) =>
+        use({
+          ...profiles,
+          chromeFolder,
+          async usingChrome(useChrome) {
+            await throwawayBrowserFolder(extension, ["Default"], chromeFolder, environment);
+            await usingProfiles(chromeFolder, environment, useChrome);
+          },
+        }),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
   },
 });

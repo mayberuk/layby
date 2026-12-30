@@ -141,8 +141,8 @@ test("installing without an id allows Layby's own", () => {
 });
 
 const usage =
-  "layby-helper install [--extension <id>] [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\n";
-const missing = "No Chrome or Chromium found. Name its folder with --browser-folder.\n";
+  "layby-helper install [--extension <id>] [--browser-folder <folder>]\nlayby-helper uninstall [--browser-folder <folder>]\nlayby-helper check [--browser-folder <folder>]\n";
+const missing = "No supported browser found. Name its folder with --browser-folder.\n";
 test.each([
   { args: ["install"], status: 1, stderr: missing },
   { args: ["install", "--extension"], status: 1, stderr: "Add --extension with Layby's id.\n" },
@@ -227,7 +227,14 @@ function browserStarted() {
 }
 
 describe("connected helper", () => {
+  const stateFile = () => join(folder, "Local State");
   beforeEach(() => {
+    const info_cache = {
+      Default: { name: acme.name },
+      "Profile 1": { name: home.name },
+      "Profile 2": { name: freelance.name },
+    };
+    writeFileSync(stateFile(), JSON.stringify({ profile: { info_cache } }));
     expect(run("install", "--extension", extension, "--browser-folder", ".")).toEqual({
       status: 0,
       stdout: `Installed in ${folder}\n`,
@@ -273,7 +280,8 @@ describe("connected helper", () => {
     ["missing", null],
     ["broken", '{"profile":'],
   ])("with Local State %s, a profile stays unnamed", async (_, localState) => {
-    if (localState !== null) writeFileSync(join(folder, "Local State"), localState);
+    if (localState === null) rmSync(stateFile());
+    else writeFileSync(stateFile(), localState);
     const a = profile({ ...acme, name: "Unnamed profile" }, "Default");
     expect(await a.next()).toEqual(welcome);
     profile({ ...home, name: "Unnamed profile" }, "Profile 1");
@@ -291,8 +299,11 @@ describe("connected helper", () => {
     expect(await a.next()).toEqual({ type: "others", others: [online(renamed)] });
     await b.stop();
     expect(await a.next()).toEqual({ type: "others", others: [offline(renamed)] });
-    const back = profile(renamed, null);
+    const back = profile({ ...home, name: "Unnamed profile" }, null);
     expect(await back.next()).toEqual({ ...welcome, others: [online(acme)] });
+    const checked = run("check", "--browser-folder", ".");
+    expect(checked.status).toBe(0);
+    expect(checked.stdout).toContain("Studio: Could not find the profile folder.");
     expect(await a.next()).toEqual({ type: "others", others: [online(renamed)] });
     await back.stop();
     expect(await a.next()).toEqual({ type: "others", others: [offline(renamed)] });
@@ -305,9 +316,50 @@ describe("connected helper", () => {
     expect(await a.next()).toEqual({ type: "others", others: [offline(renamed)] });
   });
 
-  test("names sort first, ids break ties and a never-located profile leaves no closed entry", async () => {
-    const { a, b } = await pair();
-    const c = profile(freelance, null);
+  test("a profile located in a different browser replaces its old unlocated entry", async () => {
+    const helium = join(
+      folder,
+      process.platform === "darwin" ? "Library/Application Support" : "",
+      "net.imput.helium",
+    );
+    const storage = join(helium, "Default", "Local Extension Settings", extension);
+    mkdirSync(storage, { recursive: true });
+    writeFileSync(
+      join(helium, "Local State"),
+      JSON.stringify({ profile: { info_cache: { Default: { name: "Studio" } } } }),
+    );
+    const legacy = join(folder, "Layby", "v1", "profiles");
+    mkdirSync(legacy, { recursive: true });
+    const stale = join(legacy, `${acme.id}.json`);
+    writeFileSync(stale, JSON.stringify({ ...acme, name: "Unnamed profile", folder: null }));
+    const client = launch();
+    writeFileSync(join(storage, "000003.log"), mark);
+    client.send(hello(acme));
+    expect(await client.next()).toEqual(welcome);
+    expect(existsSync(stale)).toBe(false);
+    const correct = join(helium, "Layby", "v1", "profiles", `${acme.id}.json`);
+    expect(JSON.parse(readFileSync(correct, "utf8"))).toEqual({
+      id: acme.id,
+      name: "Studio",
+      folder: "Default",
+    });
+  });
+
+  test("an unlocated profile cannot join the browser that supplied its helper", async () => {
+    const { a } = await pair();
+    const c = profile(freelance, null, { changedAt: 1, value: ["freelance.example"] });
+    expect(await c.next()).toEqual(welcome);
+    c.send({ ...open, to: acme.id });
+    expect(await c.next()).toEqual({ ...done, result: "no-such-profile" });
+    expect(a.messages).toEqual([]);
+    expect(run("check", "--browser-folder", ".").stdout).toContain(
+      "Freelance: Could not find the profile folder.",
+    );
+  });
+
+  test("names sort first and ids break ties", async () => {
+    const { a } = await pair();
+    const c = profile(freelance, "Profile 2");
     expect(await c.next()).toEqual({ ...welcome, others: [online(acme), online(home)] });
     expect(await a.next()).toEqual({ type: "others", others: [online(freelance), online(home)] });
     c.send({ type: "rename", name: "Home" }, { type: "rename", name: "Home" });
@@ -316,10 +368,10 @@ describe("connected helper", () => {
       others: [online(home), online({ ...freelance, name: "Home" })],
     });
     await c.stop();
-    expect(await a.next()).toEqual({ type: "others", others: [online(home)] });
-    a.send({ ...open, to: freelance.id });
-    expect(await a.next()).toEqual({ ...done, result: "no-such-profile" });
-    expect(await b.next()).toEqual({ type: "others", others: [online(acme), online(freelance)] });
+    expect(await a.next()).toEqual({
+      type: "others",
+      others: [online(home), offline({ ...freelance, name: "Home" })],
+    });
   });
 
   test("two open requests return only their own first answer, even in reverse order", async () => {
@@ -455,7 +507,7 @@ describe("connected helper", () => {
     const again = profile(acme, "Default");
     expect(await again.next()).toEqual({ ...welcome, others: [online(home)] });
     expect(await b.next()).toEqual({ type: "others", others: [online(acme)] });
-    const c = profile(freelance, null);
+    const c = profile(freelance, "Profile 2");
     expect(await c.next()).toEqual({ ...welcome, others: [online(acme), online(home)] });
     expect(await again.next()).toEqual({
       type: "others",

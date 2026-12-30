@@ -24,7 +24,9 @@ export function buildPrograms() {
 }
 
 export function start(browser: string, folder: string, origin: string) {
-  const child = spawn(browser, [folder, origin]);
+  const child = spawn(browser, [folder, origin], {
+    env: { ...process.env, HOME: folder, XDG_CONFIG_HOME: folder, HELIUM_CONFIG_HOME: folder },
+  });
   const messages: FromHelper[] = [];
   const joinParts = createJoiner();
   let bytesRead = 0;

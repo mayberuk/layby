@@ -73,8 +73,9 @@ Everything is written inside the browser's own data folder:
 | Chrome | `~/.config/google-chrome` | `~/Library/Application Support/Google/Chrome` |
 | Chrome Beta | `~/.config/google-chrome-beta` | `~/Library/Application Support/Google/Chrome Beta` |
 | Chromium | `~/.config/chromium` | `~/Library/Application Support/Chromium` |
+| Helium | `~/.config/net.imput.helium` | `~/Library/Application Support/net.imput.helium` |
 
-On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
+On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set. Helium uses `$HELIUM_CONFIG_HOME` first.
 
 | File in that folder | What it is |
 | --- | --- |
@@ -88,11 +89,13 @@ On Linux, `$XDG_CONFIG_HOME` replaces `~/.config` when it's set.
 
 The helper needs to know which profile folder it's serving, so it can open that profile later. Chrome doesn't say.
 
-So Layby saves a random one-time mark in its own storage, then sends the same mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` in each profile for it. The folder that has the mark is the right one.
+Layby saves a random one-time mark in its own storage and sends the mark to the helper. The helper searches `<profile folder>/Local Extension Settings/<id>/*.log` first in the browser's install folder, then in the other browser folders it knows. It puts shared rules, profile records and live connections in the browser folder that holds the mark and uses that folder to reopen closed profiles.
 
 It uses nothing else in those files, and never writes to them. It also checks which profile folders still exist, so a deleted profile leaves the list.
 
-To name the profile, it reads the `Local State` file in the browser's data folder, and takes only that folder's name from it (`profile.info_cache.<folder>.name`). It never writes to it. If the name can't be read, the profile keeps the one Layby sent, "Unnamed profile". A profile renamed in Chrome shows its new name the next time it connects.
+To name the profile, the helper reads only `profile.info_cache.<folder>.name` from the browser's `Local State` file. The helper gives the mark and name about a second to appear. If the name still can't be read, the profile keeps its saved name, or uses "Unnamed profile" on its first connection. A profile renamed in the browser shows its new name the next time it connects.
+
+Run `./helper/dist/layby-helper check` to see unresolved profile folders or names. Add `--browser-folder <folder>` to check a custom folder.
 
 ## What keeps it private
 

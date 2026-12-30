@@ -13,20 +13,19 @@ import {
 
 import { openArguments, parentProgram, startBrowser, webAddress } from "./browser";
 import { createReader, frame } from "./frames";
-import { allowedExtension } from "./install";
+import { allowedExtension, knownBrowserFolders } from "./install";
 import { meet, type PeerMessage } from "./peers";
-import { findProfileFolder } from "./profile-folder";
-import { readProfileName } from "./profile-name";
-import { openRecords } from "./records";
+import { locateProfile } from "./profile-folder";
+import { forgetUnlocated, openRecords, readSavedProfile } from "./records";
 import { createRequests } from "./requests";
 
 type Hello = Extract<ToHelper, { type: "hello" }>;
 type Send = (message: FromHelper) => void;
 
-export async function connect(browserFolder: string, origin: string): Promise<void> {
+export async function connect(installedFolder: string, origin: string): Promise<void> {
   process.umask(0o077);
   const program = parentProgram();
-  const extension = allowedExtension(browserFolder);
+  const extension = allowedExtension(installedFolder);
   if (!extension || origin !== `chrome-extension://${extension}/`) process.exit(1);
 
   let sequence = 0;
@@ -53,7 +52,7 @@ export async function connect(browserFolder: string, origin: string): Promise<vo
           incompatible = true;
           send({ type: "wrong-version", protocol: PROTOCOL });
         } else {
-          session = joinProfiles(browserFolder, extension, program, message, send);
+          session = joinProfiles(installedFolder, extension, program, message, send);
         }
       }
     },
@@ -70,17 +69,51 @@ export async function connect(browserFolder: string, origin: string): Promise<vo
 }
 
 async function joinProfiles(
-  browserFolder: string,
+  installedFolder: string,
   extension: string,
   program: string | null,
   hello: Hello,
   send: Send,
 ) {
-  const folder = findProfileFolder(browserFolder, extension, hello.mark);
-  const chromeName = folder ? readProfileName(browserFolder, folder) : null;
-  const profile = { ...hello.profile, name: chromeName ?? hello.profile.name };
+  const candidates = [...new Set([installedFolder, ...knownBrowserFolders()])];
+  const id = hello.profile.id;
+  const location = await locateProfile(candidates, extension, hello.mark);
+  const savedLocations = location
+    ? []
+    : candidates.flatMap((browserFolder) => {
+        const saved = readSavedProfile(browserFolder, id);
+        return saved?.folder ? [{ browserFolder, folder: saved.folder }] : [];
+      });
+  const previous = savedLocations.length === 1 ? savedLocations[0] : undefined;
+  const { browserFolder, folder } = location ??
+    previous ?? {
+      browserFolder: installedFolder,
+      folder: null,
+    };
+  const savedProfile = readSavedProfile(browserFolder, id);
+  const profile = {
+    id,
+    name: location?.name ?? savedProfile?.name ?? hello.profile.name,
+  };
+  const lookup = location ? (location.name ? undefined : "name") : "folder";
   const records = openRecords(browserFolder);
-  records.save({ ...profile, folder });
+  records.save({ ...profile, folder, lookup });
+  if (location) {
+    for (const candidate of candidates) {
+      if (candidate !== browserFolder) forgetUnlocated(candidate, id);
+    }
+  }
+  if (!folder) {
+    send({ type: "welcome", protocol: PROTOCOL, others: [], expect: [], shared: null });
+    return {
+      receive(message: Exclude<ToHelper, Hello>) {
+        if (message.type === "open") {
+          send({ type: "answer", requestId: message.requestId, result: "no-such-profile" });
+        }
+      },
+      stop() {},
+    };
+  }
   const saved = records.shared();
   const initial = saved && isNewer(saved, hello.shared) ? saved : null;
   let shared = initial ?? hello.shared;
@@ -226,7 +259,7 @@ async function joinProfiles(
       switch (message.type) {
         case "rename":
           profile.name = message.name;
-          records.save({ ...profile, folder });
+          records.save({ ...profile, folder, lookup });
           peers.tellAll(message);
           break;
         case "share":
