@@ -38,7 +38,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 | [First run](#10-first-run) | Suggests rules | [First run](mocks/first-run.html) |
 | [Shared rules](#sharing-between-profiles) | Keeps the rules the same in every profile | Not drawn |
 
-**Not built:** ["Close these sooner?"](#suggestions), snoozing until a pipeline finishes, and a choice for [any other link](#8-links-from-other-apps). The rest of the table is built.
+**Left out of version 2:** ["Close these sooner?"](#suggestions) and snoozing until a pipeline finishes. The rest of the table is built.
 
 ## How to read this spec
 
@@ -283,7 +283,7 @@ Capital letters never matter. For "address is like", the address is shown in par
 
 ### Sharing between profiles
 
-Rules, groups, tab order, time limits, snooze times, the closing switches, where any other link opens and the links checkbox are the same in every profile of one browser on one computer. Tabs, open, snoozed or closed, stay in their profile. Sharing needs the [helper](../helper/README.md), installed once with `vp install && vp run helper:install`. Without it, each profile keeps its own rules, and everything else works.
+Rules, groups, tab order, time limits, snooze times, the closing switches, where any other link opens and the links checkbox are the same in every profile of one browser on one computer. Tabs, open, snoozed or closed, stay in their profile. Sharing needs the [helper](../helper/README.md), installed [with one command](../helper/README.md#install-update-and-remove). Without it, each profile keeps its own rules, and everything else works.
 
 - **(new)** A change reaches the other open profiles at once, and their tabs follow it. A closed profile gets it when it next opens.
 - **(new)** **The first meeting keeps both sets.** When a profile with rules of its own meets rules that don't include them, the set changed last goes on top, with its time limits, tab order and links checkbox. The other set's rules go below. Rules that do the same thing appear once, and groups with the same name become one. So profiles with 4 and 10 different rules each end with 14.
@@ -437,7 +437,7 @@ Link handling is off until someone turns it on, on Settings' Links pane. The pan
 | No helper yet | One command to copy. Layby carries on by itself once the helper answers | [Install the helper](mocks/links-helper.html) |
 | Ready to ask Chrome | What Chrome's warning will say, why Layby needs it, and **Turn on without the card**. Skipped if Layby has access already | [Before Chrome's warning](mocks/links-access.html) |
 | On | **Ask "Wrong profile?"** (on the page, on Layby's icon, or never), then the link rules with **Any other link**. Without website access, the card choice has an **Allow** that goes to the Closing pane | [Rules](mocks/rules.html) |
-| Helper not answering | Where links go for now, with **Try again**. The rules stay listed. **Not built:** **Install it again** | [Not answering](mocks/links-helper-lost.html) |
+| Helper not answering | Where links go for now, with **Try again**. The rules stay listed, and Settings' Profiles pane says what to run | [Not answering](mocks/links-helper-lost.html) |
 
 - Turning it off keeps the rules.
 - Each profile has its own switch. With it off, no link leaves that profile, and link rules do nothing there.
@@ -631,7 +631,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 - **The demo clock acts as if the computer stayed on all night**, so tabs have already closed by 9 am. After a sleep or restart, they'd still be open with 2 hours left.
 - **The first-run page has no name box.** [First run](#10-first-run)
 - **Cards don't name this profile.** Layby doesn't know its own name, so they say "Opened here" and "Moved here".
-- **Any other link and "Close these sooner?"** aren't built.
+- **"Close these sooner?"** isn't built.
 - **Links may flash in the wrong profile first.** The prototype opens them straight in the right one. In Chrome, the link opens first and Layby then moves it.
 - **The prototype gets some rarer cases on the Links screen wrong.** Build what the spec says:
   - With link handling off, link rules do nothing at all, including their pin and group actions.
@@ -662,7 +662,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run and closing duplicates are built. "Close these sooner?" and snoozing until a pipeline finishes aren't.
+Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run and closing duplicates are built. Version 2 leaves out "Close these sooner?" and snoozing until a pipeline finishes.
 
 ## Later, maybe, and no
 

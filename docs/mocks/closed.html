@@ -269,7 +269,7 @@ function editor(r,i,n){const more=Object.keys(DO).filter(a=>!act(r,a)&&!(a=='pro
  <div class="edf"><button class="btn main" data-a="edit" data-v="">Done</button><button class="btn" data-a="up" data-v="${r.id}" ${i?'':'disabled'}>${ico('arrow-up')}Move up</button><button class="btn" data-a="down" data-v="${r.id}" ${i<n-1?'':'disabled'}>${ico('arrow-down')}Move down</button><button class="btn" data-a="drop" data-v="${r.id}">Delete</button></div></div>`}
 const starter=()=>{const l=[...S.tabs].sort((a,b)=>!!covered(a)-!!covered(b));return `<div class="ed new"><div class="say2"><b>Start from a tab</b><ul class="pick">${l.map(t=>`<li><button class="hit" data-a="from" data-v="${t.id}">${fav(t.k)}<span class="n"><span class="tt">${esc(t.t)}</span><small>${esc(t.u)}</small></span>${covered(t)?val('Has a rule'):''}</button></li>`).join('')}</ul></div><div class="edf"><button class="btn" data-a="blank">Start blank</button><button class="btn" data-a="cancel">Cancel</button></div></div>`};
 
-const INSTALL='brew install layby-helper && layby-helper setup';
+const INSTALL='curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh';
 const box=(h,body,btns)=>`<div class="box"><b>${h}</b>${body}<div class="edf">${btns}</div></div>`;
 const btn=(a,t,c='')=>`<button class="btn${c&&' '+c}" data-a="${a}">${t}</button>`;
 /* Chrome's own warning is alarming, so this is read before Chrome shows it. */

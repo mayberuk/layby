@@ -37,7 +37,13 @@ vp run dev
 
 ## Share rules between profiles
 
-This builds Layby and installs the [helper](helper/README.md), on Linux or macOS. Run it in a terminal, in the Layby folder:
+The [helper](helper/README.md) connects your profiles, on Linux or macOS. To install or update it from the latest release, run this in a terminal:
+
+```sh
+curl -fsSL https://github.com/mayberuk/layby/releases/latest/download/install.sh | sh
+```
+
+[The helper's README](helper/README.md#install-update-and-remove) says how to load the release's extension. To build both from a checkout instead, run this in the Layby folder:
 
 ```sh
 vp install && vp run helper:install
