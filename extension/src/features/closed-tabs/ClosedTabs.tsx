@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useRef } from "react";
 import { faviconUrl } from "../../chrome/favicon";
-import type { ClosedTab } from "../../tabs/saved-tab";
+import { type ClosedTab, wasClosedAsDuplicate } from "../../tabs/saved-tab";
 import { shownAddress } from "@layby/shared";
 import { RowList } from "../../ui/RowList";
 import { TabRow } from "../../ui/TabRow";
@@ -83,7 +83,7 @@ export function ClosedTabs(props: {
                   title={title}
                   titleText={title}
                   detail={whyClosed(tab.why)}
-                  value="Reopen"
+                  value={wasClosedAsDuplicate(tab.why) ? "Undo" : "Reopen"}
                   action
                   onOpen={() => props.onReopen(tab.key, title)}
                   onRemove={() => void remove(tab, title)}

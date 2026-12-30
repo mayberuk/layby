@@ -38,7 +38,7 @@ It should feel calm. Layby lives behind one toolbar icon. The only thing it ever
 | [First run](#10-first-run) | Suggests rules | [First run](mocks/first-run.html) |
 | [Shared rules](#sharing-between-profiles) | Keeps the rules the same in every profile | Not drawn |
 
-**Not built:** closing [duplicates you browsed to](#9-no-duplicates), ["Close these sooner?"](#suggestions), snoozing until a pipeline finishes, and a choice for [any other link](#8-links-from-other-apps). The rest of the table is built.
+**Not built:** ["Close these sooner?"](#suggestions), snoozing until a pipeline finishes, and a choice for [any other link](#8-links-from-other-apps). The rest of the table is built.
 
 ## How to read this spec
 
@@ -437,11 +437,13 @@ Link handling is off until someone turns it on in the Links section of the Rules
 - The whole address must match, including anything after `?`, because different values there often mean different pages. **(new)** The address clicked or the one it led to can match.
 - **(new)** When only the page the link led to is already open, Closed tabs keeps the clicked address so you can reopen it.
 - **(new)** A rule that names another profile comes first: the link goes there.
-- **Not built:** closing duplicates you browsed to. The plan was for the copy used less recently to close after an hour unused, unless pinned or kept. For now Layby leaves them alone.
+- When a whole address is open more than once in this profile, Layby keeps the most recently used copy and closes less recently used copies after an hour unused. The [automatic closing protections](#2-automatic-closing) apply. A copy with typed text or that Layby can't check waits in **Ready to close**.
+- **Close duplicates** in Settings is on by default. Turn it off to leave duplicate closing to your usual time limits.
+- A copy Layby closes this way says "Same address as another tab" in **Closed tabs**. **Undo** on that row restores its place and group and keeps it from being closed as a duplicate again.
 
 **Done when**
 - Two addresses that differ only after `?` are treated as different pages.
-- "Open another copy" never leads to that copy being closed as a duplicate. (Nothing closes duplicates yet.)
+- "Open another copy" never leads to that copy being closed as a duplicate.
 
 ## 10. First run
 
@@ -626,7 +628,7 @@ See [what the restart experiment showed](DECISIONS.md#what-the-restart-experimen
 6. **The helper**, built alongside steps 3 to 5, then Move, link rules, "Wrong profile?" and already-open links.
 7. **Suggestions**, first run, and snoozing until a pipeline finishes.
 
-Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run is built. "Close these sooner?" and snoozing until a pipeline finishes aren't, nor is closing duplicates you browsed to.
+Steps 2 to 6 are built, and 2 to 5 are useful without the helper. From step 7, first run and closing duplicates are built. "Close these sooner?" and snoozing until a pipeline finishes aren't.
 
 ## Later, maybe, and no
 

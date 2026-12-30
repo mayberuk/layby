@@ -20,7 +20,7 @@ import type { OpenTab } from "../../tabs/saved-tab";
 import { startBackground } from "../../tabs/start";
 import { type PretendChrome, type PretendTab, pretendChrome } from "../../testing/pretend-chrome";
 import { extensionOrigin } from "../../testing/runtime";
-import { mayCloseUnused, mayCloseWaiting } from "./may-close";
+import { mayCloseUnused, mayCloseWaiting, type Reason } from "./may-close";
 import { closingFeature } from "./round";
 
 const NOON = Date.UTC(2026, 11, 29, 12);
@@ -532,9 +532,16 @@ test.each([
       if (!tab || !live) throw new Error("Birch isn't open.");
       const shown = { ...live, ...change };
       const waiting = { at: round.now, url: BIRCH, why: "text" as const };
+      const reasons = new Map<string, Reason>([[tab.key, { kind: "unused", ms: 2 * HOUR }]]);
       mayClose = [
-        mayCloseUnused(round)(tab, shown, round.live, round.now),
-        mayCloseWaiting(round)({ ...tab, waiting }, shown, round.live, round.now),
+        mayCloseUnused(round, reasons)(tab, shown, round.live, round.now, round.saved),
+        mayCloseWaiting(round, reasons)(
+          { ...tab, waiting },
+          shown,
+          round.live,
+          round.now,
+          round.saved,
+        ),
       ];
       return false;
     },

@@ -12,7 +12,11 @@ export const WhySchema = v.variant("kind", [
   v.object({ kind: v.literal("person") }),
   v.object({ kind: v.literal("quit") }),
   v.object({ kind: v.literal("unused"), ms: v.number() }),
-  v.object({ kind: v.literal("duplicate"), closedUrl: v.optional(v.string()) }),
+  v.object({
+    kind: v.literal("duplicate"),
+    closedUrl: v.optional(v.string()),
+    automatic: v.optional(v.literal(true)),
+  }),
   /** The other profile's id, and its name then. */
   v.object({ kind: v.literal("moved"), to: v.string(), name: v.string() }),
 ]);
@@ -151,6 +155,10 @@ export const UndoSchema = v.object({
 });
 
 export type Undo = v.InferOutput<typeof UndoSchema>;
+
+export function wasClosedAsDuplicate(why: Why): boolean {
+  return why.kind === "duplicate" && why.automatic === true;
+}
 
 export function readSavedTab(raw: unknown): SavedTab | null {
   try {

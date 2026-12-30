@@ -10,7 +10,13 @@ import {
 import type { Keeper } from "./keeper";
 import type { Leaving, OpenTab } from "./saved-tab";
 
-export type MayClose = (tab: OpenTab, live: LiveTab, all: LiveTab[], now: number) => boolean;
+export type MayClose = (
+  tab: OpenTab,
+  live: LiveTab,
+  all: LiveTab[],
+  now: number,
+  saved: OpenTab[],
+) => boolean;
 
 type Wanted = { key: string; leaving: Leaving };
 type OnAnswer = (key: string, refused: Refusal | null) => void;
@@ -34,7 +40,7 @@ async function closeQuietly(
     if (!tab || !shown) return "gone";
     // A comparison takes the mark off a tab that went to another page.
     if (closing.has(key) && !tab.leaving) return "stays";
-    return mayClose(tab, shown, live, now()) ? tab : "stays";
+    return mayClose(tab, shown, live, now(), saved) ? tab : "stays";
   }
 
   const before = await look();
@@ -118,7 +124,7 @@ export async function closeTabs(
     const { key, tabId } = tab;
     const live = byId.get(tabId);
     if (!live) continue;
-    if (!mayClose(tab, live, all, now())) {
+    if (!mayClose(tab, live, all, now(), saved)) {
       closing.delete(key);
       stayed.add(key);
       continue;

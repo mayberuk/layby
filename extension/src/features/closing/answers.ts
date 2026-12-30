@@ -7,7 +7,7 @@ import type { Keeper } from "../../tabs/keeper";
 import type { Answer } from "../../tabs/messages";
 import type { OpenTab, Undo } from "../../tabs/saved-tab";
 import { dropUndo, undoFor } from "../../tabs/undo";
-import { mayCloseWaiting, waitingLimit } from "./may-close";
+import { duplicateKeys, mayCloseWaiting, waitingReason } from "./may-close";
 
 const done: Answer = { ok: true, undo: null };
 
@@ -20,15 +20,15 @@ export function withoutWaiting(tab: OpenTab): OpenTab {
 
 export async function closeWaiting(keeper: Keeper): Promise<Answer> {
   const { store } = keeper;
-  const { saved } = await keeper.sync();
+  const { saved, live } = await keeper.sync();
   const at = now();
   const settings = await loadSettings(at);
   const given = { settings, rules: readRules(settings.shared, settings.linksOn) };
+  const duplicates = duplicateKeys(saved, live, given);
   // Undo opens them in this order, so that each finds its place.
   const wanted = saved.toSorted(byPlace).flatMap((tab) => {
-    const ms = waitingLimit(tab, given, at);
-    if (ms === null) return [];
-    const why = { kind: "unused" as const, ms };
+    const why = waitingReason(tab, given, at, duplicates);
+    if (!why) return [];
     return [{ tab, key: tab.key, leaving: { to: "closed" as const, why, closedAt: at } }];
   });
   if (wanted.length === 0) return done;
@@ -48,7 +48,8 @@ export async function closeWaiting(keeper: Keeper): Promise<Answer> {
     else refused.add(why);
   };
   try {
-    await closeTabs(keeper, wanted, mayCloseWaiting(given), hear, "quietly");
+    const reasons = new Map(wanted.map(({ key, leaving }) => [key, leaving.why]));
+    await closeTabs(keeper, wanted, mayCloseWaiting(given, reasons), hear, "quietly");
   } catch (error) {
     if (closed.size === 0) {
       await dropUndo(keeper);
