@@ -100,6 +100,8 @@ test("search finds a tab in another profile and asks it to show it @smoke", asyn
 });
 
 test("reloads by itself once its files are replaced with another version", async () => {
+  // Layby waits 30 seconds between the two looks, which is Playwright's whole usual limit.
+  test.setTimeout(120_000);
   const work = await mkdtemp(join(tmpdir(), "layby-files-"));
   const files = join(work, "extension");
   await cp(build, files, { recursive: true });
