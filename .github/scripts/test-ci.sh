@@ -174,10 +174,15 @@ equal 'the plan gave no answer' 1 "$(verdict "$(needs success '' skipped skipped
 
 echo '# the workflow'
 workflow="$root/.github/workflows/ci.yml"
-jobs=$(awk '/^jobs:/ { on=1; next } on && /^  [a-z-]+:$/ { gsub(/[ :]/, ""); print }' "$workflow")
+jobs=$(awk '/^jobs:/ { on=1; next } on && /^  [a-z0-9_-]+:$/ { gsub(/[ :]/, ""); print }' "$workflow")
 tested=$(grep -vxE 'ci-ok|record' <<<"$jobs" | paste -sd, - | sed 's/,/, /g')
 equal 'the final check waits for every job' "[$tested]" \
   "$(awk '$0 == "  ci-ok:" { on=1 } on && /^    needs:/ { sub(/^    needs: /, ""); print; exit }' "$workflow")"
 equal 'every job has a time limit' "$(wc -l <<<"$jobs")" "$(grep -c '^    timeout-minutes:' "$workflow")"
+
+condition=$(awk '$0 == "  record:" { on=1 } on && /^    if:/ { take=1; next } take && /^    runs-on:/ { exit } take' "$workflow" | xargs)
+equal 'only a tree that was tested, and never from a fork, is recorded' \
+  '!cancelled() && needs.ci-ok.result == success && (github.event_name == push || (needs.plan.outputs.run == true && github.event.pull_request.head.repo.full_name == github.repository))' \
+  "$condition"
 
 exit "$failures"
