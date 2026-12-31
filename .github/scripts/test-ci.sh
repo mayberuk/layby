@@ -143,7 +143,7 @@ land topic
 equal 'docs only over a main that passed' run=false "$(push "$base")"
 for event in schedule workflow_dispatch; do
   equal "$event runs everything on a main that passed" run=true \
-    "$(GITHUB_EVENT_NAME=$event GITHUB_SHA=$(sha main) BEFORE_SHA='' bash "$script" plan)"
+    "$(GITHUB_EVENT_NAME=$event GITHUB_SHA=$(sha main) BEFORE_SHA=$base bash "$script" plan)"
 done
 rm "$API/statuses-$base"
 equal 'docs only over a main with no pass runs everything' run=true "$(push "$base")"
