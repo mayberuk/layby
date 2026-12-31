@@ -13,13 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/ci.sh plan | tee -a "$GITHUB_OUTPUT"
+
   check:
+    # Runs too if the plan job fails: no answer means test.
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: bash .github/scripts/test-ci.sh
       - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           run-install: false
@@ -35,6 +59,8 @@ jobs:
       - run: vp run e2e
 
   mac:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -52,6 +78,8 @@ jobs:
       - run: vp -C helper run e2e
 
   helper-install:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,3 +106,38 @@ jobs:
         env:
           ASSET: ${{ matrix.asset }}
         run: bun .github/scripts/test-helper-install.ts "$ASSET"
+
+  # The one check to require: it reports on every run, whatever was skipped.
+  ci-ok:
+    needs: [plan, check, mac, helper-install]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash .github/scripts/ci.sh verdict
+
+  # Remembers the tree that passed, so main need not test it again. Forks' tokens cannot write it.
+  record:
+    needs: [plan, ci-ok]
+    if: >-
+      !cancelled() && needs.ci-ok.result == 'success' && (github.event_name == 'push' ||
+      (needs.plan.outputs.run == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/ci.sh record
