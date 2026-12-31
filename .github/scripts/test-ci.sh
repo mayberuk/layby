@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-exit 1
 # Runs ci.sh against real git history and a stand-in for `gh` that keeps statuses on disk.
 set -euo pipefail
 
@@ -142,6 +141,10 @@ fresh README.md
 record_main "$base"
 land topic
 equal 'docs only over a main that passed' run=false "$(push "$base")"
+for event in schedule workflow_dispatch; do
+  equal "$event runs everything on a main that passed" run=true \
+    "$(GITHUB_EVENT_NAME=$event GITHUB_SHA=$(sha main) BEFORE_SHA=$base bash "$script" plan)"
+done
 rm "$API/statuses-$base"
 equal 'docs only over a main with no pass runs everything' run=true "$(push "$base")"
 equal 'an unknown previous commit runs everything' run=true \
