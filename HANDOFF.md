@@ -28,7 +28,7 @@ If they disagree, the spec wins over the mocks, and [its list of differences](do
 - A link no rule names can go to the profile chosen for **Any other link**.
 - Layby reloads by itself once its files are replaced. The helper installs and updates with one command from the latest GitHub release, and `layby-helper check` says what's wrong. [The helper](helper/README.md)
 - **Left out of version 2:** "Close these sooner?" and snoozing until a pipeline finishes.
-- GitHub runs checks, builds and browser tests on pushes to `main` and pull requests.
+- GitHub runs checks, builds and browser tests on pull requests and pushes to `main`. They are skipped for docs-only changes, and on `main` when the same code already passed on the pull request. `ci-ok` is the check that always reports.
 
 ### What wasn't done
 
