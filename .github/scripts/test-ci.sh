@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+exit 1
 # Runs ci.sh against real git history and a stand-in for `gh` that keeps statuses on disk.
 set -euo pipefail
 
