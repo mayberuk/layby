@@ -6,6 +6,7 @@ How to write a single test is in [the testing rules](../rules/testing.md). This 
 
 ## Test Commands
 
+- Complete check: CI `ci-ok`
 - Lint: `vp check`
 - Precheck: `vp check && vp test run --changed={part_base}`
 - Unit: `vp test run`
