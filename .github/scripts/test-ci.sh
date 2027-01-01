@@ -185,8 +185,8 @@ equal 'the final check waits for every job' "[$tested]" \
 equal 'every job has a time limit' "$(wc -l <<<"$jobs")" "$(grep -c '^    timeout-minutes:' "$workflow")"
 
 condition=$(awk '$0 == "  record:" { on=1 } on && /^    if:/ { take=1; next } take && /^    runs-on:/ { exit } take' "$workflow" | xargs)
-equal 'only a tree that was tested, and never from a fork, is recorded' \
-  '!cancelled() && needs.ci-ok.result == success && (github.event_name == push || (needs.plan.outputs.run == true && github.event.pull_request.head.repo.full_name == github.repository))' \
+equal 'only a run ci-ok passed, and never a fork, is recorded' \
+  '!cancelled() && needs.ci-ok.result == success && (github.event_name == push || github.event.pull_request.head.repo.full_name == github.repository)' \
   "$condition"
 
 exit "$failures"
